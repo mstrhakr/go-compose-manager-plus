@@ -5,7 +5,7 @@ weight = 7
 # UPD: Image Update Checks
 
 **Status:** Draft / bounded default check behavior, pull-target accuracy,
-pull-on-check scenario and setting inheritance, and rebuild-on-update default
+pull-on-check scenarios and setting inheritance, and rebuild-on-update default
 and inheritance approved; update execution and other settings details awaiting review
 
 **Baseline:** Owner refinement on 2026-11-24, informed by the local source
@@ -139,6 +139,25 @@ complete save, fallback or execution policies.
 
 **Enforcement:** Not implemented or verified.
 
+### UPD-006: Pull-On-Check For A Newer Build Base
+
+When pull-on-check is On, an app was built from base image A, and the check
+accurately identifies a newer base B without an explicit Compose policy
+conflict, use the same setting to download B. Downloading B alone does not
+rebuild the app or update its container; report that the base is downloaded
+and a rebuild is required, not that an application update is ready to apply.
+
+**Approval:** On 2026-11-24 the owner selected the shared pull-on-check setting
+for this scenario, rather than a separate base-download setting.
+
+**Source provenance:** Source UPD-CHECK-05 distinguishes base freshness from
+application-image readiness. This standalone decision does not approve the
+whole proposed source requirement or its build-base detection approach.
+
+**Enforcement:** Not implemented or verified. Base identification, explicit
+Compose policy conflicts, failures and unsupported build contexts remain to
+be refined.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted identity and Compose
@@ -173,6 +192,9 @@ complete save, fallback or execution policies.
 - A stack inheriting rebuild-on-update follows changes to the global default;
   an explicitly On or Off stack retains its own choice. Saving the preference
   does not itself build or update the stack.
+- Under UPD-006, downloading newer base B does not build the app or change its
+  existing container and is reported as requiring a rebuild, not as a ready
+  application update.
 
 ## Decisions
 
@@ -182,7 +204,9 @@ complete save, fallback or execution policies.
   selects global-default and per-stack inheritance for that preference.
 - 2026-11-24: Owner selected Off by default for proactive rebuild-on-update;
   UPD-005 selects a global default and per-stack inheritance. Explicit Compose
-  policies, fallback and base-image behavior remain open.
+  policies, fallback and remaining base-image behavior remain open.
+- 2026-11-24: Owner selected the same pull-on-check setting to download an
+  accurately detected newer build base in the bounded UPD-006 scenario.
 
 ## Verification
 

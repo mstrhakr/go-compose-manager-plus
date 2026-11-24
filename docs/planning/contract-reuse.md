@@ -73,6 +73,8 @@ execution remain open. [UPD-004](../contracts/image-updates.md#upd-004-rebuild-o
 selects an Off default for proactive rebuilding, not the source plugin's
 complete build or fallback policy. [UPD-005](../contracts/image-updates.md#upd-005-rebuild-on-update-setting-inheritance)
 selects global-default and per-stack inheritance for rebuilding.
+[UPD-006](../contracts/image-updates.md#upd-006-pull-on-check-for-a-newer-build-base)
+uses pull-on-check for a bounded base download without claiming the app is built.
 
 Later owner clarification in PROJ-008/009 limits the extra activation gate to
 discovery-added stacks. Explicit manual additions and cloning a repository as a

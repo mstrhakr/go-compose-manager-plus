@@ -900,6 +900,10 @@ The owner also selected global-default and per-stack inherit/on/off choices for
 rebuild-on-update; [UPD-005](../contracts/image-updates.md#upd-005-rebuild-on-update-setting-inheritance)
 records this without adopting the source's remaining build policies.
 
+The owner selected the existing pull-on-check setting for an accurately
+identified newer build base; [UPD-006](../contracts/image-updates.md#upd-006-pull-on-check-for-a-newer-build-base)
+distinguishes base download from rebuilding or applying an app image.
+
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 
 - `03-compose-file.md`: preferred/default Compose filenames, ordered merging and
