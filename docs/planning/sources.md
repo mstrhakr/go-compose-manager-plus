@@ -974,7 +974,9 @@ request that does not interrupt action-stopping work.
 records that direction. The owner subsequently chose to allow cancellation while
 Down runs, followed by a short buffer after cancellation is disabled and before
 folder deletion; approximately 200 ms was suggested, not fixed. Race handling
-and force-path safety remain under review.
+was subsequently refined as an atomic server decision between accepting
+cancellation and reaching the cutoff, with late cancellation reported.
+Force-path safety remains under review.
 
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 

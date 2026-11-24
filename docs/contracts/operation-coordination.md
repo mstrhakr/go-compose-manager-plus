@@ -118,17 +118,24 @@ After successful Down, disable cancellation before folder deletion and leave a
 short buffer between that transition and starting deletion. The owner suggested
 approximately 200 ms; the exact duration remains to be decided.
 
-Stopping an action is not a rollback of effects it already produced. The exact
-handling of a cancellation racing the cutoff, criteria for safe transition to
-Down, failures or uncertain stopping, queued work, and external clients remain
-undecided. This interaction direction does not by itself approve an executor or
-the complete force path.
+The server must atomically decide whether cancellation is accepted or the
+cutoff is reached. If cancellation wins, the folder must not be deleted; if
+the cutoff wins, a later cancellation must be reported as too late. A delay
+alone does not settle a race, and a Cancel click is not an accepted cancellation
+until the server confirms it.
+
+Stopping an action is not a rollback of effects it already produced. Criteria
+for safe transition to Down, failures or uncertain stopping, queued work, and
+external clients remain undecided. This interaction direction does not by
+itself approve an executor or the complete force path.
 
 **Approval:** On 2026-11-24 the owner described the confirmation, progress and
 bounded cancellation interaction, including that cancelling Delete does not
 cancel stopping actions. The owner subsequently selected cancellation through
 Down, with a short buffer after disabling cancellation before folder deletion;
-the suggested buffer duration was approximate.
+the suggested buffer duration was approximate. The owner approved the server
+atomically deciding a cancellation racing the cutoff and reporting a late
+cancellation.
 
 **Source provenance:** Owner decision; source cancellation details are not
 adopted by this interaction direction.
@@ -185,6 +192,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
 - When cancellation of a forced Delete is accepted while Down is running, Down
   continues and the project folder is not deleted. If Down succeeds and Delete
   proceeds, cancellation is disabled before a short buffer and folder deletion.
+- A cancellation racing the cutoff has exactly one outcome: accepted with no
+  folder deletion, or too late after the cutoff. The delay is not relied on to
+  decide the winner.
 
 Pending scenarios include full capacity, concurrent admissions, multiple pending
 requests, predecessor failure, cancellation/expiry, removed/recreated stacks,
@@ -207,8 +217,9 @@ approved detailed outcome from choosing queueing alone.
   work. The owner described forced Delete confirmation, visible phases and
   cancellation that does not interrupt stopping actions. The owner later chose
   to allow cancellation during Down, with a short buffer after its cutoff
-  before folder deletion; race handling and safe execution details need
-  separate refinement.
+  before folder deletion, and approved an atomic server decision for a
+  cancellation racing that cutoff. Safe execution details need separate
+  refinement.
 - Open: Numerical capacity, ordering/coalescing, fairness, cancellation, expiry,
   full-queue behavior, predecessor failure, durability/restart and resource limits.
 - Open: Exact stack/runtime identity domain, safe execution-time revalidation,
