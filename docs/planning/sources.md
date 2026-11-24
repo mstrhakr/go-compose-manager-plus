@@ -964,6 +964,10 @@ external paths, runtime coordination and other removal policies remain open.
 When asked about a separate non-destructive removal/exclusion capability, the
 owner saw no need to hide or ignore a stack. Defer that capability rather than
 adding persistent scan exclusions; existing discovery rules remain unchanged.
+The owner next explicitly excluded Delete from the same-stack waiting queue,
+proposing a force option to cancel running actions instead.
+[OPS-003](../contracts/operation-coordination.md#ops-003-ordinary-delete-does-not-queue)
+records ordinary busy refusal; the proposed force path remains under review.
 
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 

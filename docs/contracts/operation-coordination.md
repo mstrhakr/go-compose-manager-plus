@@ -36,7 +36,8 @@ External Docker/Compose clients do not automatically participate in this boundar
 Only one manager mutation executes for a stack at a time. When another otherwise
 eligible manual or CI mutation arrives for that same stack and waiting capacity
 is available, accept it as queued work rather than refusing solely because the
-stack is busy. Waiting capacity must be bounded; no unbounded backlog is approved.
+stack is busy, except for Delete under OPS-003. Waiting capacity must be bounded;
+no unbounded backlog is approved.
 
 Queued work is visibly distinguishable from running work and from completion.
 The caller can learn that a request is waiting; queue acceptance must not claim
@@ -86,6 +87,24 @@ mechanisms are not adopted wholesale.
 
 **Enforcement:** Not implemented or verified.
 
+### OPS-003: Ordinary Delete Does Not Queue
+
+An ordinary Delete request must not join the waiting queue. When a manager
+action is running for that stack, report that Delete cannot proceed while the
+stack is busy rather than starting Down or deleting files. Handling a stack with
+queued but no running work remains to be refined.
+
+**Approval:** On 2026-11-24 the owner explicitly excluded Delete from queued
+same-stack mutations. The owner also proposed a forced Delete that cancels
+running actions; its cancellation, safety and admission details remain to
+be refined.
+
+**Source provenance:** Source STK-LIFE-13 individually approves immediate
+busy refusal for Delete. This standalone exception narrows OPS-001 without
+adopting the source's entire waiting or lifecycle model.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -129,6 +148,8 @@ Owner-approved outcome scenarios, not implemented or executed tests:
 - A confirmed manual action continues when its output viewer closes, the user
   navigates away or the viewer connection is lost; reopening observes the same
   job without dispatching it again.
+- When work for a stack is running, an ordinary Delete is refused as
+  busy without joining the queue, starting Down or removing project files.
 
 Pending scenarios include full capacity, concurrent admissions, multiple pending
 requests, predecessor failure, cancellation/expiry, removed/recreated stacks,
@@ -147,6 +168,8 @@ approved detailed outcome from choosing queueing alone.
 - 2026-11-24: Owner selected independent server-owned manual jobs with immediate
   optional output viewing; leaving or reopening the viewer does not stop or
   repeat the action. Retention and interruption policies remain open.
+- 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
+  work. The proposed forced-cancellation path needs separate refinement.
 - Open: Numerical capacity, ordering/coalescing, fairness, cancellation, expiry,
   full-queue behavior, predecessor failure, durability/restart and resource limits.
 - Open: Exact stack/runtime identity domain, safe execution-time revalidation,

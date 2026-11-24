@@ -327,6 +327,8 @@ deleting are separate decisions.
   serialization of same-stack mutations. Activation-state lifecycle rules,
   including removal/recreation and queued/running actions, need further review.
   PROJ-009 excludes a deactivate action; it does not settle those other transitions.
+- Depends on [OPS-003](operation-coordination.md#ops-003-ordinary-delete-does-not-queue)
+  for ordinary Delete's exception to same-stack queue admission.
 - Depends on [ACT](stack-actions.md) for the separately defined effects of Down
   consumed by PROJ-012; deletion does not redefine standalone Down.
 - Consumed by proposed setup/discovery and manual/automatic project workflows in
