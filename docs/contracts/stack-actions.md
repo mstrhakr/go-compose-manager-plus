@@ -4,8 +4,9 @@ weight = 8
 +++
 # ACT: Stack Actions
 
-**Status:** Draft / bounded Pull & Up deployment scope approved; action
-semantics, preparation and presentation otherwise awaiting review
+**Status:** Draft / bounded Pull & Up deployment scope and basic action
+direction approved; action details, preparation and presentation otherwise
+awaiting review
 
 **Baseline:** Owner refinement on 2026-11-24, informed by the source-plugin
 contracts identified in the [source register](../planning/sources.md).
@@ -43,6 +44,25 @@ not adopt its preparation algorithm or whole source requirement.
 are pulled or built, failure handling, action availability and confirmation
 details remain open.
 
+### ACT-002: Initial Basic Actions And Start/Stop Distinction
+
+The initial basic-action direction includes Up, Down, Restart, Update, Stop
+and Start; stack Delete is deferred. Stop stops existing selected containers
+without removing them. Start starts existing stopped containers; it is distinct
+from Up, which can create or reconcile containers.
+
+**Approval:** On 2026-11-24 the owner selected Up, Down, Restart and Update as
+the initial focus, then agreed to include Stop and Start with these basic
+distinctions. This does not settle exact targets, profiles, error behavior,
+action options, UI controls or implementation order.
+
+**Source provenance:** Source OPS-LIFE-06 proposes distinct Stop and Down
+effects; source OPS-BULK-20 approves distinct native Start and Up for bulk
+operations, not this standalone action matrix. Local Compose CLI help was
+consulted without running lifecycle operations.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted Compose inputs and
@@ -63,12 +83,16 @@ details remain open.
 - For an eligible stack with running web and a never-deployed worker in the
   selected profile, the explicitly requested Pull & Up may create and start
   worker. The UPD-007 manual Update scenario does not.
+- Stop leaves the selected existing containers in place; Start starts existing
+  stopped containers rather than deploying missing ones as an Up operation.
 
 ## Decisions
 
 - 2026-11-24: Owner selected deployment scope for stack Pull & Up in the
   reviewed selected-profile scenario. Preparation and profile selection remain
   separate decisions.
+- 2026-11-24: Owner selected Up, Down, Restart and Update as the initial focus
+  and agreed to include Stop and Start. Delete is deferred.
 
 ## Verification
 

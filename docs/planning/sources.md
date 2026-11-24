@@ -980,8 +980,12 @@ The owner corrected the response-timeout choice to 30 seconds, then skip folder
 deletion and report an error if no browser response arrives; no response does
 not establish disconnection. The owner simultaneously deferred Delete from the
 initial basic-actions slice in favor of Up, Down, Restart and Update, with
-possible additional basic actions to be decided. The timeout's relationship
-to viewer-independent jobs and force-path safety remains for later review.
+possible additional basic actions. The owner then agreed to include Stop and
+Start, with the basic distinctions recorded in
+[ACT-002](../contracts/stack-actions.md#act-002-initial-basic-actions-and-startstop-distinction).
+Local Compose CLI v2.24.1 `down`, `stop` and `start` help was consulted without
+running Docker operations. The timeout's relationship to viewer-independent
+jobs and force-path safety remains for later review.
 
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 

@@ -332,15 +332,15 @@ imply a shared backend, plugin rewrite or drop-in plugin migration compatibility
 Already approved standalone deviations remain authoritative.
 
 Prototype target: status dashboard home, manual addition/on-demand discovery,
-established activation rules, Up/Down/Restart, manual Update and an explicitly
-selected small set of combined actions. Exact combinations and action details
+established activation rules, Up/Down/Restart/Stop/Start, manual Update and an
+explicitly selected small set of combined actions. Exact combinations and action details
 still need the lifecycle/update adoption batch. Git Deploy/acquisition/private
 credentials/webhooks, network/volume management and history are later delivery
 slices, not removed product goals.
 
 On 2026-11-24 the owner refocused the initial actions on Up, Down, Restart and
-Update, with possible additional basic actions to be decided. Stack Delete is
-deferred: do not expose or implement a Delete option in this prototype slice.
+Update, then agreed to add Stop and Start. Stack Delete is deferred: do not
+expose or implement a Delete option in this prototype slice.
 The previously discussed deletion scenarios are retained for later refinement,
 not a prerequisite for implementing the selected basic actions. This priority
 direction does not by itself approve a complete action matrix or implementation.
