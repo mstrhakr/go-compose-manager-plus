@@ -4,8 +4,8 @@ weight = 6
 +++
 # OPS: Operation Coordination
 
-**Status:** Draft / bounded same-stack queueing approved; detailed queue and
-lifecycle policies awaiting review
+**Status:** Draft / bounded same-stack queueing and manual job viewer independence
+approved; detailed queue and lifecycle policies awaiting review
 
 **Baseline:** Owner refinement on 2026-11-19, from product revision `7c42ef1`.
 Documentation-only decision record; no operation executor or queue exists.
@@ -62,6 +62,30 @@ External queue/concurrency guidance and limitations are recorded under
 **Enforcement:** Not implemented. No runtime guarantee, queue durability,
 ordering, exactly-once execution or complete participant coverage is claimed.
 
+### OPS-002: Manual Jobs Independent Of Their Viewer
+
+After an eligible manual action is confirmed and accepted, it runs as a
+server-owned job independently of the browser and its output viewer. Offer live
+operation output immediately, while allowing the user to leave and reopen the
+viewer for the same job. Closing the viewer, navigating away or losing its
+connection must not stop or repeat the action.
+
+Distinguish queued, running, succeeded and failed work; a lost viewer or accepted
+request is not evidence of completion. Reopening the viewer attaches to the
+existing job, not a new dispatch. This does not promise that missed output is
+retained or replayed, nor that a job survives server restart.
+
+**Approval:** Owner selected the server-owned job with immediate optional live
+viewing on 2026-11-24, for confirmed manual actions. Cancellation, output
+retention/replay, server interruption or restart recovery, viewer placement and
+automatic actions remain separate decisions.
+
+**Source provenance:** Source UI-OPS describes requests for action execution
+independent of navigation and viewer connections; its draft and terminal
+mechanisms are not adopted wholesale.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -76,7 +100,8 @@ ordering, exactly-once execution or complete participant coverage is claimed.
   naming policy is approved but adoption/revalidation remains unresolved.
   Lifecycle-action contracts still need adoption;
   a folder/display name is not proof of a safe runtime target.
-- Consumed by [LIVE](live-state.md) for queued/executing presentation. Metrics and
+- Consumed by [LIVE](live-state.md) for queued/executing presentation and
+  optional manual-job viewing under OPS-002. Metrics and
   viewer transport are not execution ownership or completion evidence.
   LIVE's owner-requested overall action/activity timeline must use actual
   operation status rather than infer success or causation from nearby Docker
@@ -101,6 +126,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   waiting does not authorize retargeting it to a newer branch head.
 - A waiting receipt or queue status is not reported as running or successful
   completion of the requested operation.
+- A confirmed manual action continues when its output viewer closes, the user
+  navigates away or the viewer connection is lost; reopening observes the same
+  job without dispatching it again.
 
 Pending scenarios include full capacity, concurrent admissions, multiple pending
 requests, predecessor failure, cancellation/expiry, removed/recreated stacks,
@@ -116,6 +144,9 @@ approved detailed outcome from choosing queueing alone.
 - 2026-11-19: Owner approved B, bounded same-stack queueing, for manual and CI
   mutations. This is a standalone decision, not adoption of every plugin lock
   timeout or GitHub pending-run replacement behavior.
+- 2026-11-24: Owner selected independent server-owned manual jobs with immediate
+  optional output viewing; leaving or reopening the viewer does not stop or
+  repeat the action. Retention and interruption policies remain open.
 - Open: Numerical capacity, ordering/coalescing, fairness, cancellation, expiry,
   full-queue behavior, predecessor failure, durability/restart and resource limits.
 - Open: Exact stack/runtime identity domain, safe execution-time revalidation,

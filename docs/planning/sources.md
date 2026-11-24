@@ -399,9 +399,15 @@ rules rather than being dropped or replaced with a lifecycle action.
 On 2026-11-24 the owner required a confirmation popup/modal for future quick
 actions, and tentatively suggested confirmation might be appropriate for all
 actions. The explicit quick-action requirement is recorded in LIVE-004; the
-universal policy, sidebar action placement and operation-output experience
+universal policy, sidebar action placement and remaining operation-output details
 remain open. This does not authorize runtime action implementation or imply a
 confirmation requirement for unattended CI.
+
+On 2026-11-24 the owner selected server-owned manual jobs with immediate
+optional output viewing. Leaving or reopening the viewer must not stop or
+repeat the action. [OPS-002](../contracts/operation-coordination.md#ops-002-manual-jobs-independent-of-their-viewer)
+records the bounded decision; output retention, cancellation, restart recovery
+and viewer placement remain open.
 
 The owner also reported the first post-merge main CI failure: macOS Intel
 `TestChartSeriesLargeHistory` exceeded its 30-second context. Its diagnostic

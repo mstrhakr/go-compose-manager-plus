@@ -367,7 +367,7 @@ actions remain unimplemented.
 | AUTH | Local form/server sessions, one-time bootstrap and forced password change implemented | Further exposure/security, recovery and multi-account scope remain separate work. |
 | PROJ / RES | Entry-path active membership, native naming/selection, portable source/env safety | Path/env/profile scope, existing-project ambiguity/collisions, saved-state and SDK verification before real targeting. |
 | Lifecycle/manual Update | Source contracts and approved portable action outcomes are available for adoption | A bounded standalone action matrix has not yet been recorded/approved; preserve Update scope, stopped/never-deployed safety and partial effects. |
-| OPS | Shared bounded same-stack queueing and serialized execution | Minimal order/capacity/full-queue/interruption and execution revalidation before mutating jobs ship. |
+| OPS | Shared bounded same-stack queueing, serialized execution and manual-job viewer independence | Minimal order/capacity/full-queue/interruption and execution revalidation before mutating jobs ship. |
 | LIVE | Dashboard scope, SSE preference, separate runtime/operation/metrics responsibilities | Concrete reconciliation/fallback/freshness rules and measured collection cost before real live-state claims. |
 | GIT / history / resource management | Product direction and selected Git decisions recorded | Later slices; not blockers for initial local auth/dashboard work. |
 

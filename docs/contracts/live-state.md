@@ -682,8 +682,9 @@ This is not whole-LIVE approval or fulfillment.
   AUTH-005's required password-change gate also applies to protected streams.
 - Depends on [RES](project-resolution.md) for accepted identity/inputs and
   [PROJ](project-membership.md) for membership/active state.
-- Depends on [OPS-001](operation-coordination.md) for queued/executing
-  coordination. Broader outcome/unknown semantics still need adoption.
+- Depends on [OPS-001/002](operation-coordination.md) for queued/executing
+  coordination and manual-job viewer independence. Broader outcome/unknown
+  semantics still need adoption.
 - Consumed by the [prototype plan](../planning/README.md#local-prototype-contract-triage).
   Desktop/mobile presentation does not grant authority to execute actions.
 

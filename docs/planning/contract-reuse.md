@@ -57,6 +57,9 @@ bounded same-stack queueing and serialized execution for manual/CI mutations.
 Source STATE-LOCK's mixed busy errors and waits are evidence, not adopted
 timeouts or queue mechanisms. Detailed ordering, cancellation, full-capacity,
 restart and participant/revalidation rules remain open.
+Standalone [OPS-002](../contracts/operation-coordination.md#ops-002-manual-jobs-independent-of-their-viewer)
+also approves manual jobs independent of their viewer with immediate optional
+live output, without adopting source terminal or retention mechanisms.
 
 Later owner clarification in PROJ-008/009 limits the extra activation gate to
 discovery-added stacks. Explicit manual additions and cloning a repository as a
