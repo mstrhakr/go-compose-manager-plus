@@ -42,8 +42,10 @@ authorization. Updated 2026-11-21. This repository contains the end product.
   reset. Recovery is separate. OIDC/multi-account UI are deferred; interrupted
   persistence/recovery, session and proxy/security details remain open.
   No user-ID format, database or auth-provider framework is selected.
-- Include network and volume management in product planning. Their exact feature
-  set, safety policy and delivery order are not yet approved.
+- Include network, image and volume management areas in product planning. The
+  owner considers them important later goals but defers them from the initial
+  basic-actions slice. Their exact feature set, safety policy and delivery order
+  are not yet approved.
 - Include first-class Git stacks: repository acquisition/pulls, private-repository
   credentials and CI-triggered deployment through webhooks or deployment APIs.
   [GIT-001](../contracts/git-stacks.md) approves capability scope only; security,

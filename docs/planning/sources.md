@@ -984,8 +984,12 @@ possible additional basic actions. The owner then agreed to include Stop and
 Start, with the basic distinctions recorded in
 [ACT-002](../contracts/stack-actions.md#act-002-initial-basic-actions-and-startstop-distinction).
 Local Compose CLI v2.24.1 `down`, `stop` and `start` help was consulted without
-running Docker operations. The timeout's relationship to viewer-independent
-jobs and force-path safety remains for later review.
+running Docker operations. The owner selected ordinary Down's reviewed
+container/network removal and folder/volume/image preservation in
+[ACT-003](../contracts/stack-actions.md#act-003-ordinary-down-preserves-files-volumes-and-images),
+and requested network, image and volume management areas as important later
+goals. The Delete timeout's relationship to viewer-independent jobs and
+force-path safety remains for later review.
 
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 

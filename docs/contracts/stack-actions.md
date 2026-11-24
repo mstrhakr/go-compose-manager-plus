@@ -4,9 +4,9 @@ weight = 8
 +++
 # ACT: Stack Actions
 
-**Status:** Draft / bounded Pull & Up deployment scope and basic action
-direction approved; action details, preparation and presentation otherwise
-awaiting review
+**Status:** Draft / bounded Pull & Up deployment scope, basic action direction
+and ordinary Down effects approved; other action details, preparation and
+presentation awaiting review
 
 **Baseline:** Owner refinement on 2026-11-24, informed by the source-plugin
 contracts identified in the [source register](../planning/sources.md).
@@ -63,6 +63,28 @@ consulted without running lifecycle operations.
 
 **Enforcement:** Not implemented or verified.
 
+### ACT-003: Ordinary Down Preserves Files, Volumes And Images
+
+Ordinary stack Down follows the reviewed native Compose default: stop and
+remove the stack's containers and Compose-created project networks. Before
+confirmation, explain that containers will be removed. The action does not
+delete the project folder or request Docker volume or image removal. This is
+distinct from Stop, which leaves containers in place, and from deferred Delete.
+
+Keeping an anonymous volume does not guarantee a later Up will automatically
+reattach it. The exact project/profile scope, orphan handling, failures,
+external/shared-resource effects and other Down options remain to be refined.
+
+**Approval:** On 2026-11-24 the owner selected these ordinary Down effects
+after reviewing the preservation and confirmation scenario.
+
+**Source provenance:** Source OPS-LIFE-06 proposes distinct Stop and Down
+effects without implicit volume or image removal. Local Compose CLI v2.24.1
+help lists volume, image and orphan removal as separate options; no lifecycle
+operation or parity test was run.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted Compose inputs and
@@ -75,8 +97,8 @@ consulted without running lifecycle operations.
 - Consumed by [LIVE](live-state.md) for action presentation and applicable
   manual quick-action confirmation.
 - Consumed by [PROJ-012](project-membership.md#proj-012-confirmed-stack-and-folder-deletion)
-  for Down as a prerequisite to the bounded Delete workflow. Down's own effects
-  still require separate definition.
+  for Down as a prerequisite to the deferred Delete workflow. ACT-003 defines
+  the reviewed ordinary Down effects; other Down details remain open.
 
 ## Acceptance Cases
 
@@ -85,6 +107,9 @@ consulted without running lifecycle operations.
   worker. The UPD-007 manual Update scenario does not.
 - Stop leaves the selected existing containers in place; Start starts existing
   stopped containers rather than deploying missing ones as an Up operation.
+- Ordinary Down removes selected stack containers and Compose-created project
+  networks, warns before confirmation, and does not delete the folder or request
+  volume or image removal.
 
 ## Decisions
 
@@ -93,6 +118,8 @@ consulted without running lifecycle operations.
   separate decisions.
 - 2026-11-24: Owner selected Up, Down, Restart and Update as the initial focus
   and agreed to include Stop and Start. Delete is deferred.
+- 2026-11-24: Owner selected ordinary Down's reviewed container/network removal
+  and folder/volume/image preservation, with a confirmation warning.
 
 ## Verification
 
