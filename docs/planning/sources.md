@@ -852,6 +852,30 @@ queue policies left open. These sources were read, not deployment behavior teste
 
 ## Compose Specification Evidence
 
+### Image Update Check Evidence
+
+On 2026-11-24, the clean local source-plugin checkout at
+`9d6b5a6cf9bba3e04de4504d0090d3ed875009ec` was inspected for update checks,
+update preparation and rebuild-on-update settings. Source `update-check.md`
+UPD-CHECK-11/13 individually approve correspondence with Docker's selected pull
+target and explicit unknown when selection is uncertain; the checker has a
+documented image-only platform propagation gap. Other source requirements keep
+their stated approval qualifications. `StackUpdateService.php` and `Exec.php`
+were read for checker entry points; `compose_update.sh` was read for current
+preparation behavior, not executed. Source `build-on-update.md` describes a
+global default and per-stack inherit/enabled/disabled preference; source
+BOU-16/17/18 are individually approved but not verified as fulfilled. No
+pull-on-check setting was established by this bounded inspection.
+
+The clean local Compose Specification at
+`6b3a2a93e77c30ded1aa8264307e74d1208a6eae` was read in `build.md` (image/build
+interaction and `build.pull`) and `container_spec.md` (`pull_policy`). These
+describe Compose policies, not a manager checker. The locally installed
+`docker compose version` reported v2.24.1; no daemon, actual platform
+selection, build, pull or SDK behavior was tested. Product UPD-001 records only
+the owner's bounded default and accuracy decision; plugin behavior and optional
+preparation settings are not automatically adopted.
+
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 
 - `03-compose-file.md`: preferred/default Compose filenames, ordered merging and

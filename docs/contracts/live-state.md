@@ -690,6 +690,8 @@ This is not whole-LIVE approval or fulfillment.
 - Depends on [OPS-001/002](operation-coordination.md) for queued/executing
   coordination and manual-job viewer independence. Broader outcome/unknown
   semantics still need adoption.
+- Consumes [UPD-001](image-updates.md) for future update-check evidence; a
+  check or prepared image is not an applied container update.
 - Consumed by the [prototype plan](../planning/README.md#local-prototype-contract-triage).
   Desktop/mobile presentation does not grant authority to execute actions.
 

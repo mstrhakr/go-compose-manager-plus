@@ -7,7 +7,8 @@ weight = 1
 PROJ has eleven individually approved requirements; GIT has capability-scope,
 enabled-CI unattended-deployment and exact CI-selected Git revision approval,
 plus GitHub-first CI scope and explicit CI requests, with other policies awaiting
-review. OPS records approved bounded same-stack queueing and manual-job viewer independence. No management draft is wholly approved
+review. OPS records approved bounded same-stack queueing and manual-job viewer independence;
+UPD records check-only defaults and pull-target accuracy. No management draft is wholly approved
 or implemented; a bounded discovery and activation slice is in progress. The inherited REPO document records
 the template's delivery baseline and historical decisions;
 EXAMPLE is only an example. See the [product plan](../planning/README.md) and
@@ -25,6 +26,7 @@ description of every implementation detail or a substitute for tests.
 | [PROJ](project-membership.md) | On-demand discovery, activation and retention of missing discovered projects | Draft; PROJ-001 through PROJ-011 owner-approved within stated scopes; bounded discovery/activation slice in progress |
 | [GIT](git-stacks.md) | Git-backed stacks, private-repository credentials and CI/webhook deployment | Draft; GIT-001 through GIT-005 approved within stated scope; remaining behavior/security unresolved, not implemented or verified |
 | [OPS](operation-coordination.md) | Shared same-stack manual/CI mutation coordination | Draft; OPS-001 bounded queueing and OPS-002 manual-job viewer independence approved; detailed queue/lifecycle policies unresolved; not implemented or verified |
+| [UPD](image-updates.md) | Image update checks and preparation boundaries | Draft; UPD-001 default check-only and accurate pull target approved; settings and update execution unresolved; not implemented or verified |
 | [RES](project-resolution.md) | Runtime identity and Compose inputs | Draft; RES-001/006 native naming/selection approved, RES-002 through RES-005 adopted portable source outcomes; bounded discovery resolution in progress, with environment and identity limits |
 | [LIVE](live-state.md) | Dashboard home and live delivery | Draft; approved source/preset Settings, consent-preserving defaults/migration, separate metrics/log targets and managed databases, source-local pressure, Off/history visibility, sparse state baselines and gap precedence implemented with local regression evidence; advanced Custom delivery, named storage presets, destructive legacy-log migration, stop/cleanup/exactly-once recovery details and physical/native-platform verification remain unresolved or unverified |
 | [AUTH](authentication.md) | App login and shared authentication boundary | Draft; AUTH-001 through AUTH-006 approved within stated scope; local-auth/dashboard-shell slice partially implemented and verified on `feat/local-auth`; OIDC, recovery, detailed security cases and Compose operations remain deferred or unverified |

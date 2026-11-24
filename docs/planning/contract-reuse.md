@@ -61,6 +61,13 @@ Standalone [OPS-002](../contracts/operation-coordination.md#ops-002-manual-jobs-
 also approves manual jobs independent of their viewer with immediate optional
 live output, without adopting source terminal or retention mechanisms.
 
+Standalone [UPD-001](../contracts/image-updates.md#upd-001-check-only-default-and-accurate-pull-target)
+records check-only defaults and accurate Docker pull-target correspondence.
+Source UPD-CHECK-11/13 support this bounded decision; source-platform limits,
+other proposed checker rows and rebuild-on-update policy are not wholesale
+standalone approvals. Optional pull-on-check, builds, inheritance and update
+execution remain open.
+
 Later owner clarification in PROJ-008/009 limits the extra activation gate to
 discovery-added stacks. Explicit manual additions and cloning a repository as a
 new Git stack start active, and there is no deactivate option. This supersedes
