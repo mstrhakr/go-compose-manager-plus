@@ -988,7 +988,11 @@ running Docker operations. The owner selected ordinary Down's reviewed
 container/network removal and folder/volume/image preservation in
 [ACT-003](../contracts/stack-actions.md#act-003-ordinary-down-preserves-files-volumes-and-images),
 and requested network, image and volume management areas as important later
-goals. The Delete timeout's relationship to viewer-independent jobs and
+goals. The owner then selected native Restart rather than recreation;
+[ACT-004](../contracts/stack-actions.md#act-004-native-restart-of-existing-containers)
+records the bounded choice and source OPS-LIFE-15 qualification. Local Compose
+CLI v2.24.1 `restart --help` was consulted without executing a lifecycle
+operation. The Delete timeout's relationship to viewer-independent jobs and
 force-path safety remains for later review.
 
 Bounded reading on 2026-11-19 at the clean local spec revision above:

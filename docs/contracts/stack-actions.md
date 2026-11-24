@@ -4,9 +4,9 @@ weight = 8
 +++
 # ACT: Stack Actions
 
-**Status:** Draft / bounded Pull & Up deployment scope, basic action direction
-and ordinary Down effects approved; other action details, preparation and
-presentation awaiting review
+**Status:** Draft / bounded Pull & Up deployment scope, basic action direction,
+ordinary Down effects and native Restart approved; other action details,
+preparation and presentation awaiting review
 
 **Baseline:** Owner refinement on 2026-11-24, informed by the source-plugin
 contracts identified in the [source register](../planning/sources.md).
@@ -85,6 +85,25 @@ operation or parity test was run.
 
 **Enforcement:** Not implemented or verified.
 
+### ACT-004: Native Restart Of Existing Containers
+
+Ordinary Restart uses native Compose restart semantics for existing containers,
+not Up with forced recreation. Restart does not create missing containers,
+replace them to apply a newer image or apply changed Compose configuration.
+Use a separately defined Up or Update action to apply applicable changes.
+
+**Approval:** On 2026-11-24 the owner selected native Restart rather than
+recreation. Exact target/profile scope, stopped-container behavior, dependency
+handling, timeout, failure and bookkeeping remain separate decisions.
+
+**Source provenance:** Source OPS-LIFE-15 individually approves native
+Restart for existing running and stopped targets; this standalone decision
+does not settle the source's stopped-target or caller-scope details.
+Local Compose CLI v2.24.1 `restart --help` was consulted without executing a
+lifecycle operation.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted Compose inputs and
@@ -110,6 +129,8 @@ operation or parity test was run.
 - Ordinary Down removes selected stack containers and Compose-created project
   networks, warns before confirmation, and does not delete the folder or request
   volume or image removal.
+- Restart of an existing running container does not replace it or apply a
+  changed Compose configuration or newer image.
 
 ## Decisions
 
@@ -120,6 +141,8 @@ operation or parity test was run.
   and agreed to include Stop and Start. Delete is deferred.
 - 2026-11-24: Owner selected ordinary Down's reviewed container/network removal
   and folder/volume/image preservation, with a confirmation warning.
+- 2026-11-24: Owner selected native Restart of existing containers rather
+  than recreating them to apply changes.
 
 ## Verification
 
