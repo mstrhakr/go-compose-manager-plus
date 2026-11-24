@@ -4,8 +4,9 @@ weight = 7
 +++
 # UPD: Image Update Checks
 
-**Status:** Draft / bounded default check behavior, pull-target accuracy and
-pull-on-check scenario approved; update execution and settings details awaiting review
+**Status:** Draft / bounded default check behavior, pull-target accuracy,
+pull-on-check scenario and setting inheritance approved; update execution and
+other settings details awaiting review
 
 **Baseline:** Owner refinement on 2026-11-24, informed by the local source
 plugin and Compose Specification revisions in the
@@ -73,13 +74,31 @@ different pull must not be reported as B ready to apply; preparing an image is
 not the same as applying it to the container.
 
 **Approval:** On 2026-11-24 the owner selected this preparation-only outcome
-for the stated existing-container scenario. Global/stack setting inheritance,
-pull-policy precedence, check scheduling, base-image preparation, and other
-target and failure cases remain to be refined.
+for the stated existing-container scenario. Pull-policy precedence, check
+scheduling, base-image preparation, and other target and failure cases remain
+to be refined. UPD-003 separately records setting inheritance.
 
 **Source provenance:** Direct standalone owner decision. Source UPD-CHECK
 distinguishes container, local and remote image evidence; this decision does
 not adopt its whole contract or claim the plugin has a pull-on-check setting.
+
+**Enforcement:** Not implemented or verified.
+
+### UPD-003: Pull-On-Check Setting Inheritance
+
+Pull-on-check has a global default, initially Off, and a per-stack choice of
+Use global default, On or Off. An explicit stack choice remains explicit when
+the global default changes; a stack using the default follows the current
+global setting. This preference applies to the bounded UPD-002 behavior.
+
+**Approval:** On 2026-11-24 the owner selected global-default plus per-stack
+inherit/on/off for pull-on-check. This does not decide the corresponding
+settings for rebuilds or base images, when a queued check captures settings,
+or how preferences are stored and edited.
+
+**Source provenance:** Direct standalone owner decision. Source BOU describes a
+similar inheritance model for a different rebuild-on-update preference, not
+an existing pull-on-check requirement.
 
 **Enforcement:** Not implemented or verified.
 
@@ -108,13 +127,16 @@ not adopt its whole contract or claim the plugin has a pull-on-check setting.
   an existing container was updated.
 - When UPD-002 applies, successful preparation of B leaves the container on A
   and reports B ready to apply. Failed or unverified preparation does not.
+- With the global pull-on-check default Off, an explicitly On stack is enabled
+  and an inheriting stack is disabled. After the global default changes to On,
+  the inheriting stack becomes enabled and an explicit Off stack remains Off.
 
 ## Decisions
 
 - 2026-11-24: Owner selected check-only by default and accurate Docker pull
   target correspondence, including architecture variants. Pull-on-check may
-  prepare a detected newer image without applying it under UPD-002; per-stack
-  and global settings require connected refinement.
+  prepare a detected newer image without applying it under UPD-002; UPD-003
+  selects global-default and per-stack inheritance for that preference.
 
 ## Verification
 

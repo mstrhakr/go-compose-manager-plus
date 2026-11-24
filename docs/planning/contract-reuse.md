@@ -66,7 +66,9 @@ records check-only defaults and accurate Docker pull-target correspondence.
 Source UPD-CHECK-11/12/13 support this bounded decision; source-platform limits,
 other proposed checker rows and rebuild-on-update policy are not wholesale
 standalone approvals. [UPD-002](../contracts/image-updates.md#upd-002-pull-on-check-prepares-without-applying)
-approves a bounded prepare-without-apply scenario; builds, inheritance and update
+approves a bounded prepare-without-apply scenario.
+[UPD-003](../contracts/image-updates.md#upd-003-pull-on-check-setting-inheritance)
+selects inheritance for pull-on-check only; builds, other settings and update
 execution remain open.
 
 Later owner clarification in PROJ-008/009 limits the extra activation gate to

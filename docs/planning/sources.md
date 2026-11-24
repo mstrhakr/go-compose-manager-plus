@@ -886,6 +886,10 @@ established fallback and explicit uncertainty; no live parity test was executed
 in that contract review. The owner requested consulting source contracts rather
 than source-plugin code for subsequent refinement.
 
+The owner then selected a global default and per-stack inherit/on/off choices
+for pull-on-check. [UPD-003](../contracts/image-updates.md#upd-003-pull-on-check-setting-inheritance)
+records that decision separately from the source plugin's rebuild preference.
+
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 
 - `03-compose-file.md`: preferred/default Compose filenames, ordered merging and
