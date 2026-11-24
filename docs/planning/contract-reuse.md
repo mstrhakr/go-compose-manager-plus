@@ -87,6 +87,9 @@ service, without adopting its include-stopped option.
 [UPD-009](../contracts/image-updates.md#upd-009-separate-service-and-stack-action-scope)
 distinguishes targeted service actions from stack-level Pull & Up; source
 OPS-LIFE-04/13 do not automatically settle the standalone action effects.
+[ACT-001](../contracts/stack-actions.md#act-001-selected-deployment-scope-for-pull-and-up)
+selects deployment scope for the reviewed stack Pull & Up scenario without
+adopting all source preparation behavior.
 
 Later owner clarification in PROJ-008/009 limits the extra activation gate to
 discovery-added stacks. Explicit manual additions and cloning a repository as a

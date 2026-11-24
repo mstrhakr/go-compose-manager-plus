@@ -236,6 +236,8 @@ source requirement is not adopted by this scope distinction alone.
 - Shares a boundary with [OPS](operation-coordination.md) when optional
   preparation or application mutates images or containers. Check concurrency
   and evidence invalidation remain open.
+- Shares a boundary with [ACT-001](stack-actions.md#act-001-selected-deployment-scope-for-pull-and-up)
+  for stack Pull & Up deployment scope versus manual Update and service actions.
 
 ## Acceptance Cases
 

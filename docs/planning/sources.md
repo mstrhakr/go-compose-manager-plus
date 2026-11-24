@@ -933,6 +933,9 @@ and Up as stack-level, tentatively suggesting the latter is always shown.
 records the scope distinction, not a visibility rule. Source OPS-LIFE-04
 proposes image-preparing Up over selected deployment scope; source OPS-LIFE-13
 individually approves a bounded service-isolation guarantee.
+The owner then selected deployment scope for stack Pull & Up in the reviewed
+selected-profile scenario; [ACT-001](../contracts/stack-actions.md#act-001-selected-deployment-scope-for-pull-and-up)
+records that outcome without adopting source preparation details.
 
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 

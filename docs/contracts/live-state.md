@@ -692,6 +692,8 @@ This is not whole-LIVE approval or fulfillment.
   semantics still need adoption.
 - Consumes [UPD-001](image-updates.md) for future update-check evidence; a
   check or prepared image is not an applied container update.
+- Consumes [ACT](stack-actions.md) for stack-action effects; presentation
+  does not alter action scope or execution policy.
 - Consumed by the [prototype plan](../planning/README.md#local-prototype-contract-triage).
   Desktop/mobile presentation does not grant authority to execute actions.
 
