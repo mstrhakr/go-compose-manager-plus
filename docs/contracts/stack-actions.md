@@ -5,7 +5,7 @@ weight = 8
 # ACT: Stack Actions
 
 **Status:** Draft / bounded Pull & Up deployment scope, basic action direction,
-ordinary Down effects and native Restart approved; other action details,
+ordinary Down effects and native Restart/Up approved; other action details,
 preparation and presentation awaiting review
 
 **Baseline:** Owner refinement on 2026-11-24, informed by the source-plugin
@@ -104,6 +104,26 @@ lifecycle operation.
 
 **Enforcement:** Not implemented or verified.
 
+### ACT-005: Ordinary Up Uses Compose Reconciliation
+
+Ordinary Up follows native Compose behavior to reconcile the selected
+deployment model. It can create or start services and recreate containers
+when needed. Depending on the Compose configuration, policies and available
+images, Up may also pull or build; it is not guaranteed to be offline.
+Explicit Compose options retain their precedence under RES-007.
+
+**Approval:** On 2026-11-24 the owner selected normal Compose behavior for
+ordinary Up. Profile selection, preparation options, failure handling and
+the proposed force-recreate control remain separate decisions.
+
+**Source provenance:** Source OPS-LIFE-03 proposes ordinary Compose Up
+reconciliation; source OPS-LIFE-16 individually approves a force-recreate
+option in the plugin. That source UI and its defaults are not adopted by this
+ordinary Up decision. Local Compose CLI v2.24.1 `up --help` was consulted
+without executing a lifecycle operation.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted Compose inputs and
@@ -131,6 +151,8 @@ lifecycle operation.
   volume or image removal.
 - Restart of an existing running container does not replace it or apply a
   changed Compose configuration or newer image.
+- Ordinary Up can create or start selected services and recreate containers
+  when Compose requires it; applicable policies may also cause pulls or builds.
 
 ## Decisions
 
@@ -143,6 +165,8 @@ lifecycle operation.
   and folder/volume/image preservation, with a confirmation warning.
 - 2026-11-24: Owner selected native Restart of existing containers rather
   than recreating them to apply changes.
+- 2026-11-24: Owner selected native Compose reconciliation for ordinary Up and
+  proposed a separate force-recreate option; its placement remains undecided.
 
 ## Verification
 
