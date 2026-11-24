@@ -914,6 +914,15 @@ The owner separately confirmed a conservative UPD-006 rule: with explicit
 build base. This manager policy is not a claim that the Compose option prohibits
 a separate pull.
 
+For the owner's follow-up about profiles, source `profiles.md` and
+`update-execution.md` were inspected at the same plugin revision. Source
+UPD-RUN-13 individually approves not creating never-deployed services during
+Update or Force Update; its approval does not settle every profile or stopped
+container detail. Source STK-PROFILES-05 proposes selecting Update/check scope
+from existing containers rather than saved profile defaults or history; the
+source contract distinguishes that proposal from individually approved rows.
+No new standalone Update/profile rule was approved by asking the question.
+
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 
 - `03-compose-file.md`: preferred/default Compose filenames, ordered merging and
