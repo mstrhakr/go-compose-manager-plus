@@ -693,8 +693,8 @@ output is live; their activity presentation is described in LIVE-006.
 
 **Approval:** On 2026-11-24 the owner selected on-demand viewing independent
 of background collection, and requested a clean log view. Exact layout,
-backlog, filtering, retention when collection is On and stack aggregation
-remain separate decisions.
+backlog, filtering and retention when collection is On remain separate
+decisions. LIVE-007 subsequently records the stack aggregation direction.
 
 **Enforcement:** Not implemented or verified for the resource drawer.
 
@@ -712,6 +712,34 @@ remain open. This direction does not authorize an executor or imply durable
 activity history.
 
 **Enforcement:** The separate activity section is not implemented or verified.
+
+### LIVE-007: Stack Logs Follow Compose Logs
+
+The stack's live Logs section must follow native Compose logs behavior for the
+selected project, including Compose's service/container attribution, rather
+than inventing a different stack aggregation. Follow the output while viewing;
+LIVE-005's on-demand versus background-history distinction applies. Project
+selection must use the accepted project context, not treat a project name as a
+service argument.
+
+**Approval:** On 2026-11-24 the owner selected native `docker compose logs`
+behavior for stack-level logs. Exact backlog, filtering controls, display
+styling, unavailable states and supported Compose implementations remain to
+be reviewed; no exact command invocation or backend mechanism is mandated.
+
+**Enforcement:** Not implemented or verified. Compare the selected project's
+actual output and follow behavior with native Compose before claiming parity.
+
+### LIVE-008: Future Cross-Stack Live Logs Page
+
+The owner wants a later logs page providing live logs across stacks with easy
+filtering and search. This is future product direction, not authorization for
+the current slice or a decision about history, indexing, collection defaults,
+access, resource bounds or exact layout.
+
+**Approval:** Owner-requested future capability on 2026-11-24.
+
+**Enforcement:** Not implemented or verified.
 
 ## Dependencies
 
@@ -758,6 +786,8 @@ activity history.
   Closing it ends the stream without changing the container.
 - Operational events such as a meaningful stream disconnect or Up operation
   appear as activity, not fabricated application log messages.
+- A selected stack's live logs follow the corresponding native Compose project
+  logs behavior, including service/container attribution (LIVE-007).
 
 ### Current Settings Design Summary
 

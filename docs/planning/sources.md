@@ -951,6 +951,12 @@ The owner next selected on-demand container log viewing with background
 collection Off and requested a separate activity section for disconnects and
 manager actions. [LIVE-005/006](../contracts/live-state.md#live-005-on-demand-container-logs-with-collection-off)
 record these directions without deciding stack aggregation or activity retention.
+The owner then selected native Compose logs behavior for a stack's live log
+view, and requested a later cross-stack live logs page with filtering and
+search. [LIVE-007/008](../contracts/live-state.md#live-007-stack-logs-follow-compose-logs)
+record the bounded decisions. Local Compose CLI v2.24.1 `logs --help` confirms
+the command's positional arguments are service names and `--follow` streams;
+no actual logs or SDK parity were verified.
 
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 
