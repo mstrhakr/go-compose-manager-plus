@@ -5,8 +5,8 @@ weight = 8
 # ACT: Stack Actions
 
 **Status:** Draft / bounded Pull & Up deployment scope, basic action direction,
-ordinary Down effects, native Restart/Up and an Up force-recreate option
-approved; other action details, preparation and presentation awaiting review
+ordinary Down effects, native Restart/Up and bounded Up options approved; other
+action details, preparation and presentation awaiting review
 
 **Baseline:** Owner refinement on 2026-11-24, informed by the source-plugin
 contracts identified in the [source register](../planning/sources.md).
@@ -126,20 +126,45 @@ without executing a lifecycle operation.
 
 ### ACT-006: Optional Force Recreation In Manual Up
 
-Offer a Force recreate option in the manual stack Up confirmation, unchecked
-each time the confirmation opens. When selected, Up forces recreation of
-selected containers even if their configuration and image have not changed.
-Ordinary Up may still recreate containers when Compose determines it is needed.
-Force recreation does not itself request an extra pull or build; ordinary
-Compose policies still apply.
+Offer a Force recreate option in the manual stack Up confirmation. Its global
+default initially is Off and can be changed in global settings; each new
+confirmation starts with the current global default and allows an override
+for that invocation. When selected, Up forces recreation of selected containers
+even if their configuration and image have not changed. Ordinary Up may still
+recreate containers when Compose determines it is needed. Force recreation
+does not itself request an extra pull or build; ordinary Compose policies
+still apply.
 
-**Approval:** On 2026-11-24 the owner chose the initially unchecked Up option
-rather than a separate Recreate action. Exact selected scope, dependencies,
-failure handling and any future persistent default remain separate decisions.
+**Approval:** On 2026-11-24 the owner initially chose an unchecked Up option,
+then requested user-configurable global defaults for action-dialog options.
+The owner also suggested a separate Recreate action; its scope remains to be
+reviewed. Exact selected scope, dependencies and failure handling remain
+separate decisions.
 
 **Source provenance:** Source OPS-LIFE-16/17 individually approve placement
-and an off-per-invocation default for the plugin. This standalone decision is
-limited to manual stack Up and does not adopt source bulk or boot behavior.
+and an off-per-invocation default for the plugin. The standalone configurable
+global default supersedes the earlier fixed off-per-invocation choice and
+differs from source OPS-LIFE-17. This decision is limited to manual stack Up
+and does not adopt source bulk or boot behavior.
+
+**Enforcement:** Not implemented or verified.
+
+### ACT-007: Optional Wait For Running Or Healthy In Manual Up
+
+Offer a Wait for running/healthy option in the manual stack Up confirmation.
+Its global default initially is Off and can be changed in global settings;
+each new confirmation starts with the current global default and allows an
+override for that invocation. When selected, Up waits for services to be
+running or healthy as applicable. A running service without a health check
+is not necessarily ready, and must not be presented as health-checked.
+
+**Approval:** On 2026-11-24 the owner selected the initially Off wait option
+and requested configurable global defaults for action-dialog options. Timeout,
+failure reporting, exact scope and queued-setting capture remain to refine.
+This does not change OPS-002's independence from the output viewer.
+
+**Source provenance:** Owner decision informed by local Compose CLI v2.24.1
+`up --help`; no lifecycle operation or SDK parity test was run.
 
 **Enforcement:** Not implemented or verified.
 
@@ -172,8 +197,10 @@ limited to manual stack Up and does not adopt source bulk or boot behavior.
   changed Compose configuration or newer image.
 - Ordinary Up can create or start selected services and recreate containers
   when Compose requires it; applicable policies may also cause pulls or builds.
-- Each new manual stack Up confirmation starts with Force recreate unchecked;
-  selecting it forces recreation even when configuration and image are unchanged.
+- Each new manual stack Up confirmation initializes Force recreate and Wait
+  for running/healthy from their global defaults, initially Off. A user can
+  override either for that invocation; selecting Force recreate forces
+  recreation even when configuration and image are unchanged.
 
 ## Decisions
 
@@ -188,6 +215,9 @@ limited to manual stack Up and does not adopt source bulk or boot behavior.
   than recreating them to apply changes.
 - 2026-11-24: Owner selected native Compose reconciliation for ordinary Up and
   selected an initially unchecked force-recreate option in its confirmation.
+  The owner later selected an initially Off wait option and configurable global
+  defaults for both, superseding ACT-006's fixed unchecked-per-dialog default.
+  A separate Recreate action was suggested but remains to be refined.
 
 ## Verification
 

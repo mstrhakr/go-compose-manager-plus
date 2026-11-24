@@ -1000,6 +1000,13 @@ records ordinary Up, and
 [ACT-006](../contracts/stack-actions.md#act-006-optional-force-recreation-in-manual-up)
 records the manual option with source OPS-LIFE-16/17 provenance. Local Compose
 CLI v2.24.1 lifecycle help was consulted without executing an operation.
+The owner then selected an initially Off wait-for-running/healthy Up option and
+requested configurable global defaults for action-dialog options, including
+force recreation. [ACT-006](../contracts/stack-actions.md#act-006-optional-force-recreation-in-manual-up)
+now supersedes its earlier fixed Off per-invocation default, and
+[ACT-007](../contracts/stack-actions.md#act-007-optional-wait-for-running-or-healthy-in-manual-up)
+records the bounded wait option. The owner also suggested a separate Recreate
+action; its scope remains under review.
 The Delete timeout's relationship to viewer-independent jobs and force-path
 safety remains for later review.
 
