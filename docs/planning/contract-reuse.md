@@ -81,6 +81,9 @@ including the source BOU-18 `build.pull: false` scenario.
 [UPD-007](../contracts/image-updates.md#upd-007-manual-update-does-not-deploy-a-new-profile-service)
 adopts the bounded manual same-profile case from source UPD-RUN-13 without
 settling Force Update or the rest of source profile targeting.
+[UPD-008](../contracts/image-updates.md#upd-008-manual-update-of-a-separately-stopped-service)
+adopts the source UPD-RUN-27 preparation-only default for a separately stopped
+service, without adopting its include-stopped option.
 
 Later owner clarification in PROJ-008/009 limits the extra activation gate to
 discovery-added stacks. Explicit manual additions and cloning a repository as a

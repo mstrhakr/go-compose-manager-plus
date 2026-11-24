@@ -6,7 +6,7 @@ weight = 7
 
 **Status:** Draft / bounded default check behavior, pull-target accuracy,
 pull-on-check scenarios and setting inheritance, rebuild-on-update default and
-inheritance, and a bounded manual Update scope approved; other update execution
+inheritance, and bounded manual Update scenarios approved; other update execution
 and settings details awaiting review
 
 **Baseline:** Owner refinement on 2026-11-24, informed by the local source
@@ -187,6 +187,25 @@ broader source proposal is not adopted wholesale by this scenario.
 
 **Enforcement:** Not implemented or verified.
 
+### UPD-008: Manual Update Of A Separately Stopped Service
+
+When a stack has a running web service and a separate existing importer
+container that was deliberately stopped, ordinary manual Update may prepare
+the importer's newer image but must leave that stopped container unchanged.
+Successful image preparation is not an applied container update.
+
+**Approval:** On 2026-11-24 the owner selected preparation without changing or
+starting the stopped container for this scenario. An explicit opt-in to start
+stopped containers, entirely stopped stacks, mixed-state replicas, image
+preparation failures and exact eligibility remain separate decisions.
+
+**Source provenance:** Source UPD-RUN-27 individually approves preparation
+without changing a separately stopped service by default, with separate
+include-stopped consent. This standalone decision does not adopt that opt-in
+or the rest of the source's Update policy.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted identity and Compose
@@ -230,6 +249,8 @@ broader source proposal is not adopted wholesale by this scenario.
   explains the policy.
 - In the UPD-007 same-profile example, manual Update does not create or start
   the never-deployed worker while updating the existing web service.
+- In the UPD-008 mixed-service example, image preparation leaves the stopped
+  importer container unchanged and is not reported as applied to it.
 
 ## Decisions
 
@@ -246,6 +267,8 @@ broader source proposal is not adopted wholesale by this scenario.
   a manager policy rather than an assertion that Compose prohibits other pulls.
 - 2026-11-24: Owner selected manual Update of the existing running service
   without deploying a never-deployed service in the same selected profile.
+- 2026-11-24: Owner selected preparation without changing a separately stopped
+  importer during ordinary manual Update of a stack with a running web service.
 
 ## Verification
 

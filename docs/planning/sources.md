@@ -924,6 +924,9 @@ source contract distinguishes that proposal from individually approved rows.
 The owner subsequently selected the same-profile manual Update example;
 [UPD-007](../contracts/image-updates.md#upd-007-manual-update-does-not-deploy-a-new-profile-service)
 records that bounded standalone decision, not the broader source proposal.
+The owner next selected preparation without changing a separate stopped
+container during manual Update; [UPD-008](../contracts/image-updates.md#upd-008-manual-update-of-a-separately-stopped-service)
+records the bounded source UPD-RUN-27 outcome without adopting its opt-in.
 
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 
