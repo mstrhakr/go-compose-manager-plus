@@ -678,6 +678,41 @@ flow passed. Full-gate results and remaining platform qualifications are recorde
 in the [verification record](../verification.md#resource-details-drawer-live-004).
 This is not whole-LIVE approval or fulfillment.
 
+### LIVE-005: On-Demand Container Logs With Collection Off
+
+When background container-log collection is Off, opening a container's Logs
+section may start a read-only, on-demand live log view while that section is
+open. It must not enable background collection or save the viewed messages to
+history. Closing the view ends its stream, not the container. This is separate
+from operation output such as Up progress.
+
+The logs view presents the original application log messages in a readable
+box, rather than mixing operational activity into the log text. Report
+meaningful stream disconnects and unavailability rather than implying stale
+output is live; their activity presentation is described in LIVE-006.
+
+**Approval:** On 2026-11-24 the owner selected on-demand viewing independent
+of background collection, and requested a clean log view. Exact layout,
+backlog, filtering, retention when collection is On and stack aggregation
+remain separate decisions.
+
+**Enforcement:** Not implemented or verified for the resource drawer.
+
+### LIVE-006: Separate Operational Activity
+
+Provide a separate activity section for operational events, including
+meaningful log-stream disconnections and manager operations such as Up, rather
+than inserting them as application log lines. Operation state must reflect the
+job's actual status; a viewer disconnect is not proof of operation completion.
+
+**Approval:** On 2026-11-24 the owner requested a separate activity section
+for disconnects and operations, while keeping logs a raw log view. Exact
+placement, scope, retention, event linking, deduplication and outcome details
+remain open. This direction does not authorize an executor or imply durable
+activity history.
+
+**Enforcement:** The separate activity section is not implemented or verified.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -715,6 +750,14 @@ This is not whole-LIVE approval or fulfillment.
 - Resource settings/actions must retain their owning permission and execution
   policies. Reference-only controls and deferred tags/groups are not presented
   as working capabilities merely to fill the drawer.
+
+### On-Demand Logs And Activity (LIVE-005/006)
+
+- With background log collection Off, opening a container Logs section can
+  follow its live output without enabling collection or persisting that view.
+  Closing it ends the stream without changing the container.
+- Operational events such as a meaningful stream disconnect or Up operation
+  appear as activity, not fabricated application log messages.
 
 ### Current Settings Design Summary
 

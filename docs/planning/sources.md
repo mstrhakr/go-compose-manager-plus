@@ -947,6 +947,10 @@ The owner subsequently selected native Compose dependency behavior, with a
 warning that dependencies might also change, for the service update-and-start
 action. [UPD-010](../contracts/image-updates.md#upd-010-native-dependencies-for-service-up)
 records the deliberate departure from source OPS-LIFE-13's service isolation.
+The owner next selected on-demand container log viewing with background
+collection Off and requested a separate activity section for disconnects and
+manager actions. [LIVE-005/006](../contracts/live-state.md#live-005-on-demand-container-logs-with-collection-off)
+record these directions without deciding stack aggregation or activity retention.
 
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 
