@@ -451,6 +451,9 @@ These are agreed-outcome scenarios, not tests already implemented or executed.
 - 2026-11-24: Owner selected confirmed Down-then-folder deletion in the
   reviewed in-root case, explicitly including nested data and excluding implicit
   Docker volume/image removal (PROJ-012).
+- 2026-11-24: Owner saw no need to hide or ignore a stack merely to remove it
+  from management. Defer non-destructive removal and persistent discovery
+  exclusions; this does not change the existing discovery rules.
 - Open: Root-change reconciliation, candidate-path suggestions, running-container evidence,
   remaining discovery eligibility, other symlinks, filesystem/path permissions
   and scan error/results presentation. Runtime refresh is a separate boundary.

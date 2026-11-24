@@ -961,6 +961,9 @@ The owner next selected confirmed Down-then-folder deletion for an in-root
 project including its nested data. [PROJ-012](../contracts/project-membership.md#proj-012-confirmed-stack-and-folder-deletion)
 records the bounded standalone decision and source STK-LIFE-10/12 provenance;
 external paths, runtime coordination and other removal policies remain open.
+When asked about a separate non-destructive removal/exclusion capability, the
+owner saw no need to hide or ignore a stack. Defer that capability rather than
+adding persistent scan exclusions; existing discovery rules remain unchanged.
 
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 
