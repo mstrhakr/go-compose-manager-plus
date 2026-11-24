@@ -215,8 +215,8 @@ The owner's suggestion to always show the stack action is tentative.
 
 **Approval:** On 2026-11-24 the owner distinguished a targeted service action
 from the stack-level Pull and Up action. Exact availability, naming, replica
-effects, dependency behavior, confirmation details and first-slice inclusion
-remain to be decided.
+effects, other confirmation details and first-slice inclusion remain to be
+decided. UPD-010 separately records dependency behavior.
 
 **Source provenance:** Source OPS-LIFE-04 proposes image-preparing Up with
 deployment scope, potentially including undeployed services. Source OPS-LIFE-13
@@ -224,6 +224,27 @@ individually approves a bounded service-isolation guarantee; that complete
 source requirement is not adopted by this scope distinction alone.
 
 **Enforcement:** Neither action is implemented or verified.
+
+### UPD-010: Native Dependencies For Service Up
+
+The service-level update-and-start action follows native Compose Up dependency
+behavior rather than suppressing dependencies solely to isolate the selected
+service. Before confirmation, clearly warn that dependencies may also be
+changed. This does not imply that every dependency is healthy: Compose's
+configured dependency conditions determine the applicable wait behavior.
+
+**Approval:** On 2026-11-24 the owner selected native dependency behavior for
+the reviewed service action. The particular confirmation layout, replica scope,
+errors, and exact outcomes for stopped or unhealthy dependencies remain open.
+
+**Source provenance:** Compose Specification `workload_spec.md` distinguishes
+started, healthy and successfully completed dependency conditions. Source
+OPS-LIFE-13 approves service isolation for the plugin; this standalone decision
+deliberately selects native dependency behavior instead for this action.
+
+**Enforcement:** Not implemented or verified. The CLI's available `--no-deps`
+option is not evidence that the chosen SDK or any current implementation
+fulfills this requirement.
 
 ## Dependencies
 
@@ -274,6 +295,8 @@ source requirement is not adopted by this scope distinction alone.
   importer container unchanged and is not reported as applied to it.
 - A targeted update-and-start choice identifies its service scope and is not
   presented as the same action as stack-level Pull & Up.
+- A service-level update-and-start request follows Compose dependency handling
+  and warns before confirmation that dependencies may also change.
 
 ## Decisions
 
@@ -294,6 +317,8 @@ source requirement is not adopted by this scope distinction alone.
   importer during ordinary manual Update of a stack with a running web service.
 - 2026-11-24: Owner distinguished the targeted service action from stack-level
   Pull and Up; always showing the stack action was a tentative suggestion.
+- 2026-11-24: Owner selected native Compose dependency behavior, with a warning
+  about possible dependency changes, for the service update-and-start action.
 
 ## Verification
 

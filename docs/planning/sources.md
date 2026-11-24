@@ -943,6 +943,10 @@ requires health, and `service_completed_successfully` requires successful
 completion. Local Compose CLI v2.24.1 help was read for `up --no-deps`,
 `--wait` and recreation options. No Docker operation was run; this does not
 verify SDK behavior or decide service-action dependency policy.
+The owner subsequently selected native Compose dependency behavior, with a
+warning that dependencies might also change, for the service update-and-start
+action. [UPD-010](../contracts/image-updates.md#upd-010-native-dependencies-for-service-up)
+records the deliberate departure from source OPS-LIFE-13's service isolation.
 
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 
