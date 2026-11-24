@@ -4,7 +4,7 @@ weight = 1
 +++
 # Behavioral Contracts
 
-PROJ has eleven individually approved requirements; GIT has capability-scope,
+PROJ has twelve individually approved requirements; GIT has capability-scope,
 enabled-CI unattended-deployment and exact CI-selected Git revision approval,
 plus GitHub-first CI scope and explicit CI requests, with other policies awaiting
 review. OPS records approved bounded same-stack queueing and manual-job viewer independence;
@@ -23,7 +23,7 @@ description of every implementation detail or a substitute for tests.
 | --- | --- | --- |
 | [REPO](repo.md) | Inherited repository/delivery baseline | Draft; template decisions, product setup not wholly verified |
 | [EXAMPLE](example-feature.md) | Small example showing the format | Example, not an approved product promise |
-| [PROJ](project-membership.md) | On-demand discovery, activation and retention of missing discovered projects | Draft; PROJ-001 through PROJ-011 owner-approved within stated scopes; bounded discovery/activation slice in progress |
+| [PROJ](project-membership.md) | On-demand discovery, activation and retention of missing discovered projects | Draft; PROJ-001 through PROJ-012 owner-approved within stated scopes; bounded discovery/activation implemented, deletion unimplemented |
 | [GIT](git-stacks.md) | Git-backed stacks, private-repository credentials and CI/webhook deployment | Draft; GIT-001 through GIT-005 approved within stated scope; remaining behavior/security unresolved, not implemented or verified |
 | [OPS](operation-coordination.md) | Shared same-stack manual/CI mutation coordination | Draft; OPS-001 bounded queueing and OPS-002 manual-job viewer independence approved; detailed queue/lifecycle policies unresolved; not implemented or verified |
 | [UPD](image-updates.md) | Image update checks and preparation boundaries | Draft; UPD-001 through UPD-010 approve bounded checking, preparation, setting and action-scope decisions; other update behavior unresolved; not implemented or verified |

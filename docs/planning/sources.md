@@ -957,6 +957,10 @@ search. [LIVE-007/008](../contracts/live-state.md#live-007-stack-logs-follow-com
 record the bounded decisions. Local Compose CLI v2.24.1 `logs --help` confirms
 the command's positional arguments are service names and `--follow` streams;
 no actual logs or SDK parity were verified.
+The owner next selected confirmed Down-then-folder deletion for an in-root
+project including its nested data. [PROJ-012](../contracts/project-membership.md#proj-012-confirmed-stack-and-folder-deletion)
+records the bounded standalone decision and source STK-LIFE-10/12 provenance;
+external paths, runtime coordination and other removal policies remain open.
 
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 

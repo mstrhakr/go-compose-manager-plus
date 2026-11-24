@@ -54,6 +54,9 @@ details remain open.
   between deployment scope, bounded Update scope and targeted service actions.
 - Consumed by [LIVE](live-state.md) for action presentation and applicable
   manual quick-action confirmation.
+- Consumed by [PROJ-012](project-membership.md#proj-012-confirmed-stack-and-folder-deletion)
+  for Down as a prerequisite to the bounded Delete workflow. Down's own effects
+  still require separate definition.
 
 ## Acceptance Cases
 

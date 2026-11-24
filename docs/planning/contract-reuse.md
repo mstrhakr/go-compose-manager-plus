@@ -93,6 +93,10 @@ departure from source OPS-LIFE-13's scoped isolation.
 [ACT-001](../contracts/stack-actions.md#act-001-selected-deployment-scope-for-pull-and-up)
 selects deployment scope for the reviewed stack Pull & Up scenario without
 adopting all source preparation behavior.
+[PROJ-012](../contracts/project-membership.md#proj-012-confirmed-stack-and-folder-deletion)
+selects confirmed Down-then-folder deletion for the bounded in-root case,
+including nested data and excluding implicit volume/image removal. Source
+STK-LIFE-10/12 inform it without adopting the plugin's whole Delete workflow.
 
 Later owner clarification in PROJ-008/009 limits the extra activation gate to
 discovery-added stacks. Explicit manual additions and cloning a repository as a
