@@ -936,6 +936,13 @@ individually approves a bounded service-isolation guarantee.
 The owner then selected deployment scope for stack Pull & Up in the reviewed
 selected-profile scenario; [ACT-001](../contracts/stack-actions.md#act-001-selected-deployment-scope-for-pull-and-up)
 records that outcome without adopting source preparation details.
+For a subsequent service-action question, Compose Specification
+`workload_spec.md` (`depends_on`) was read at the same clean revision:
+short syntax requires dependencies to start; `service_healthy` explicitly
+requires health, and `service_completed_successfully` requires successful
+completion. Local Compose CLI v2.24.1 help was read for `up --no-deps`,
+`--wait` and recreation options. No Docker operation was run; this does not
+verify SDK behavior or decide service-action dependency policy.
 
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 
