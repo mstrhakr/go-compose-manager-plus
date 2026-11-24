@@ -5,8 +5,8 @@ weight = 7
 # UPD: Image Update Checks
 
 **Status:** Draft / bounded default check behavior, pull-target accuracy,
-pull-on-check scenario and setting inheritance approved; update execution and
-other settings details awaiting review
+pull-on-check scenario and setting inheritance, and rebuild-on-update default
+approved; update execution and other settings details awaiting review
 
 **Baseline:** Owner refinement on 2026-11-24, informed by the local source
 plugin and Compose Specification revisions in the
@@ -102,6 +102,26 @@ an existing pull-on-check requirement.
 
 **Enforcement:** Not implemented or verified.
 
+### UPD-004: Rebuild-On-Update Default
+
+The initial default for proactive rebuild-on-update is Off. With that default,
+the manager does not request an extra proactive build solely because an
+eligible service has a build recipe. The user can enable proactive rebuilding
+when needed.
+
+Off is not an absolute prohibition on building. Explicit Compose build policies,
+fallback behavior, build scope, setting inheritance and base-image freshness
+are separate decisions.
+
+**Approval:** On 2026-11-24 the owner selected Off as the initial default for
+proactive rebuilding during Update.
+
+**Source provenance:** Source BOU-01 records an Off global default and BOU-07
+distinguishes proactive build requests from other build behavior. Source
+decisions and fallback mechanisms are not wholesale standalone approval.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted identity and Compose
@@ -130,6 +150,9 @@ an existing pull-on-check requirement.
 - With the global pull-on-check default Off, an explicitly On stack is enabled
   and an inheriting stack is disabled. After the global default changes to On,
   the inheriting stack becomes enabled and an explicit Off stack remains Off.
+- With the default rebuild-on-update setting and no separately applicable
+  build requirement, an Update does not request an extra build merely because
+  the service has a build recipe.
 
 ## Decisions
 
@@ -137,6 +160,8 @@ an existing pull-on-check requirement.
   target correspondence, including architecture variants. Pull-on-check may
   prepare a detected newer image without applying it under UPD-002; UPD-003
   selects global-default and per-stack inheritance for that preference.
+- 2026-11-24: Owner selected Off by default for proactive rebuild-on-update;
+  explicit Compose policies, fallback and base-image behavior remain open.
 
 ## Verification
 

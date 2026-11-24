@@ -69,7 +69,9 @@ standalone approvals. [UPD-002](../contracts/image-updates.md#upd-002-pull-on-ch
 approves a bounded prepare-without-apply scenario.
 [UPD-003](../contracts/image-updates.md#upd-003-pull-on-check-setting-inheritance)
 selects inheritance for pull-on-check only; builds, other settings and update
-execution remain open.
+execution remain open. [UPD-004](../contracts/image-updates.md#upd-004-rebuild-on-update-default)
+selects an Off default for proactive rebuilding, not the source plugin's
+complete build or fallback policy.
 
 Later owner clarification in PROJ-008/009 limits the extra activation gate to
 discovery-added stacks. Explicit manual additions and cloning a repository as a

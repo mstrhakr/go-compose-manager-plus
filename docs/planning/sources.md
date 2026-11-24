@@ -890,6 +890,12 @@ The owner then selected a global default and per-stack inherit/on/off choices
 for pull-on-check. [UPD-003](../contracts/image-updates.md#upd-003-pull-on-check-setting-inheritance)
 records that decision separately from the source plugin's rebuild preference.
 
+After reviewing the source BOU contract's proactive-build meaning and
+limitations, the owner selected an Off default for this product under
+[UPD-004](../contracts/image-updates.md#upd-004-rebuild-on-update-default).
+The source's exact fallback and Compose-policy choices remain separate review
+questions.
+
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 
 - `03-compose-file.md`: preferred/default Compose filenames, ordered merging and
