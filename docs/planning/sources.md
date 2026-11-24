@@ -409,6 +409,11 @@ repeat the action. [OPS-002](../contracts/operation-coordination.md#ops-002-manu
 records the bounded decision; output retention, cancellation, restart recovery
 and viewer placement remain open.
 
+The owner also selected access to applicable stack/container actions from both
+inventory tables and details drawers, with the same action policy at each
+entry point. [LIVE-004](../contracts/live-state.md#live-004-shared-resource-details-drawer)
+records this without selecting specific controls, actions or dashboard access.
+
 The owner also reported the first post-merge main CI failure: macOS Intel
 `TestChartSeriesLargeHistory` exceeded its 30-second context. Its diagnostic
 screenshot is saved unchanged and SHA-256 verified privately as

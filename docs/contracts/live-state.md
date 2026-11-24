@@ -645,6 +645,11 @@ actions should require confirmation is tentative, not an adopted universal
 policy; other entry points, action types and unattended CI remain to refine.
 This decision does not authorize implementing actions or changing the existing
 permission-only Activate control.
+**Owner decision, 2026-11-24:** Make applicable stack and container actions
+accessible from both their inventory tables and their details drawers, including
+keyboard and touch access. The same action uses the same permissions,
+confirmation and job regardless of entry point. Exact action availability,
+buttons versus menus, and dashboard access remain undecided.
 During implementation the owner explicitly requested removing stack-row
 expansion: stacks and containers use the same list component, and the drawer
 is the single resource-details surface. The existing permission-only Activate
@@ -700,6 +705,9 @@ This is not whole-LIVE approval or fulfillment.
 - When a future manual quick action is offered, choosing it opens a confirmation
   popup/modal; the action is not executed without confirmation. Quick actions
   are not implemented or verified in the current slice.
+- Applicable stack/container actions are accessible from the corresponding
+  inventory table and details drawer, including by touch and keyboard. Either
+  entry point invokes the same action policy and job.
 - Resource settings/actions must retain their owning permission and execution
   policies. Reference-only controls and deferred tags/groups are not presented
   as working capabilities merely to fill the drawer.
