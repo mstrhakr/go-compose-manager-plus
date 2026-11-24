@@ -859,6 +859,11 @@ of exhaustive absence across every spec file. The selected SDK/CLI's actual
 support still needs independent validation. No new filename, merge, include or
 build policy is approved merely by reading these sections.
 
+On 2026-11-24, `15-profiles.md` was consulted at local Compose Specification
+revision `6b3a2a93e77c30ded1aa8264307e74d1208a6eae`. It describes model
+selection and explicit service targeting, not a manager profile-selection
+policy or evidence of actual SDK/CLI support.
+
 ## CI Revision Conventions
 
 Official sources retrieved on 2026-11-19; moving upstream branches, not pinned
