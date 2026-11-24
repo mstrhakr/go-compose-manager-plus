@@ -904,6 +904,11 @@ The owner selected the existing pull-on-check setting for an accurately
 identified newer build base; [UPD-006](../contracts/image-updates.md#upd-006-pull-on-check-for-a-newer-build-base)
 distinguishes base download from rebuilding or applying an app image.
 
+The owner stated that explicit Compose-file options always take precedence
+over manager preferences. [RES-007](../contracts/project-resolution.md#res-007-explicit-compose-options-take-precedence)
+records that general direction and the reviewed `build.pull: false` build
+scenario, without treating it as a decision about separate check-time downloads.
+
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 
 - `03-compose-file.md`: preferred/default Compose filenames, ordered merging and

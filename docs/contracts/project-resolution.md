@@ -130,6 +130,31 @@ plugin tier/settings behavior; that entire feature set is not copied. Spec text,
 CLI precedence and actual SDK support are distinct evidence; implementation
 equivalence still requires executed checks.
 
+### RES-007: Explicit Compose Options Take Precedence
+
+When an explicitly configured Compose option conflicts with a manager
+preference, honor the Compose option rather than silently overriding it with
+that preference. If the manager cannot honor the explicit option for an
+operation, report the limitation rather than claim the requested policy was
+respected. Defaults for omitted options and the effects of individual actions
+remain separate decisions.
+
+**Approval:** On 2026-11-24 the owner stated that explicit Compose-file options
+always take precedence over manager preferences. In the reviewed scenario, an
+Update with proactive rebuilding enabled does not force a base refresh during
+the build when `build.pull: false` is explicit and the base is available locally.
+This does not decide what a separate check may download or guarantee an offline
+build.
+
+**Source provenance:** Source BOU-18 individually approves the reviewed
+`build.pull: false` outcome for the plugin. The broader precedence direction
+is a standalone owner decision, not a claim that every source-plugin path
+already fulfills it.
+
+**Enforcement:** Not implemented or verified for management operations.
+Individual option conflicts and supported Compose implementations require
+connected review and executed tests.
+
 ## Dependencies
 
 - Consumed by [PROJ](project-membership.md) for identifying selected projects;
@@ -138,6 +163,8 @@ equivalence still requires executed checks.
   and execution-time revalidation. Preview is not an immutable source snapshot.
 - Consumed by proposed local actions and the [LIVE dashboard](live-state.md).
   Action/update effects are not owned by resolution.
+- Consumed by [UPD](image-updates.md) for explicit Compose options overriding
+  conflicting manager preferences under RES-007.
 - Also consumed by [GIT](git-stacks.md) for shared identity/input outcomes;
   future Git acquisition/revision/credential policy stays with GIT. No Git
   default, source ownership or plugin migration compatibility is adopted here.
@@ -146,6 +173,9 @@ equivalence still requires executed checks.
 
 Adopted outcomes, not yet implemented as product behavior:
 
+- RES-007: With rebuild-on-update enabled, explicit `build.pull: false` and an
+  available local base, the build must not force a base refresh. A separate
+  check's download behavior is not decided by this case.
 - RES-001: UI display name is `Home Entertainment`, while Compose `name` is
   `media`; changing the UI label alone preserves runtime targeting and source
   bytes. No manager project-name override is offered or synthesized.
