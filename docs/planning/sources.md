@@ -909,6 +909,11 @@ over manager preferences. [RES-007](../contracts/project-resolution.md#res-007-e
 records that general direction and the reviewed `build.pull: false` build
 scenario, without treating it as a decision about separate check-time downloads.
 
+The owner separately confirmed a conservative UPD-006 rule: with explicit
+`build.pull: false`, pull-on-check does not automatically download a newer
+build base. This manager policy is not a claim that the Compose option prohibits
+a separate pull.
+
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 
 - `03-compose-file.md`: preferred/default Compose filenames, ordered merging and
