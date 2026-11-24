@@ -967,7 +967,11 @@ adding persistent scan exclusions; existing discovery rules remain unchanged.
 The owner next explicitly excluded Delete from the same-stack waiting queue,
 proposing a force option to cancel running actions instead.
 [OPS-003](../contracts/operation-coordination.md#ops-003-ordinary-delete-does-not-queue)
-records ordinary busy refusal; the proposed force path remains under review.
+records ordinary busy refusal. The owner described a forced Delete interaction:
+confirmation, visible stopping and deletion progress, and a cancellable Delete
+request that does not interrupt action-stopping work.
+[OPS-004](../contracts/operation-coordination.md#ops-004-forced-delete-progress-and-cancellation-direction)
+records that direction; the cutoff and force-path safety remain under review.
 
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 

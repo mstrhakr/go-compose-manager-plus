@@ -4,8 +4,9 @@ weight = 6
 +++
 # OPS: Operation Coordination
 
-**Status:** Draft / bounded same-stack queueing and manual job viewer independence
-approved; detailed queue and lifecycle policies awaiting review
+**Status:** Draft / bounded same-stack queueing, manual job viewer independence
+and limited Delete decisions approved; detailed queue and lifecycle policies
+awaiting review
 
 **Baseline:** Owner refinement on 2026-11-19, from product revision `7c42ef1`.
 Documentation-only decision record; no operation executor or queue exists.
@@ -95,13 +96,34 @@ stack is busy rather than starting Down or deleting files. Handling a stack with
 queued but no running work remains to be refined.
 
 **Approval:** On 2026-11-24 the owner explicitly excluded Delete from queued
-same-stack mutations. The owner also proposed a forced Delete that cancels
-running actions; its cancellation, safety and admission details remain to
-be refined.
+same-stack mutations. Forced Delete is separately refined in OPS-004.
 
 **Source provenance:** Source STK-LIFE-13 individually approves immediate
 busy refusal for Delete. This standalone exception narrows OPS-001 without
 adopting the source's entire waiting or lifecycle model.
+
+**Enforcement:** Not implemented or verified.
+
+### OPS-004: Forced Delete Progress And Cancellation Direction
+
+For the proposed forced Delete of a busy stack, the owner wants confirmation
+followed by visible progress through stopping actions and deleting the stack,
+then a completion result. Offer cancellation of the Delete request up to a
+cutoff still to be decided. If cancellation is accepted, do not proceed with
+the deletion; stopping actions already underway must continue rather than being
+undone or interrupted by cancellation of Delete.
+
+Stopping an action is not a rollback of effects it already produced. The exact
+cancellation cutoff, criteria for safe transition to Down, failures or uncertain
+stopping, queued work, and external clients remain undecided. This interaction
+direction does not by itself approve an executor or the complete force path.
+
+**Approval:** On 2026-11-24 the owner described the confirmation, progress and
+bounded cancellation interaction, including that cancelling Delete does not
+cancel stopping actions.
+
+**Source provenance:** Owner decision; source cancellation details are not
+adopted by this interaction direction.
 
 **Enforcement:** Not implemented or verified.
 
@@ -150,6 +172,8 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   job without dispatching it again.
 - When work for a stack is running, an ordinary Delete is refused as
   busy without joining the queue, starting Down or removing project files.
+- When cancellation of a forced Delete is accepted, deletion does not proceed,
+  while action-stopping work already underway continues.
 
 Pending scenarios include full capacity, concurrent admissions, multiple pending
 requests, predecessor failure, cancellation/expiry, removed/recreated stacks,
@@ -169,7 +193,9 @@ approved detailed outcome from choosing queueing alone.
   optional output viewing; leaving or reopening the viewer does not stop or
   repeat the action. Retention and interruption policies remain open.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
-  work. The proposed forced-cancellation path needs separate refinement.
+  work. The owner described forced Delete confirmation, visible phases and
+  cancellation that does not interrupt stopping actions; the cutoff and safe
+  execution details need separate refinement.
 - Open: Numerical capacity, ordering/coalescing, fairness, cancellation, expiry,
   full-queue behavior, predecessor failure, durability/restart and resource limits.
 - Open: Exact stack/runtime identity domain, safe execution-time revalidation,
