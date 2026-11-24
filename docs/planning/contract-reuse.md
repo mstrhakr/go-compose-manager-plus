@@ -84,6 +84,9 @@ settling Force Update or the rest of source profile targeting.
 [UPD-008](../contracts/image-updates.md#upd-008-manual-update-of-a-separately-stopped-service)
 adopts the source UPD-RUN-27 preparation-only default for a separately stopped
 service, without adopting its include-stopped option.
+[UPD-009](../contracts/image-updates.md#upd-009-separate-service-and-stack-action-scope)
+distinguishes targeted service actions from stack-level Pull & Up; source
+OPS-LIFE-04/13 do not automatically settle the standalone action effects.
 
 Later owner clarification in PROJ-008/009 limits the extra activation gate to
 discovery-added stacks. Explicit manual additions and cloning a repository as a

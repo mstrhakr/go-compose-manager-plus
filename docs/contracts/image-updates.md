@@ -206,6 +206,25 @@ or the rest of the source's Update policy.
 
 **Enforcement:** Not implemented or verified.
 
+### UPD-009: Separate Service And Stack Action Scope
+
+A targeted update-and-start action is a service-level action, not an action
+against an arbitrary individual container. A Pull & Up action is
+stack-level and must not be presented as though it only targets that service.
+The owner's suggestion to always show the stack action is tentative.
+
+**Approval:** On 2026-11-24 the owner distinguished a targeted service action
+from the stack-level Pull and Up action. Exact availability, naming, replica
+effects, dependency behavior, confirmation details and first-slice inclusion
+remain to be decided.
+
+**Source provenance:** Source OPS-LIFE-04 proposes image-preparing Up with
+deployment scope, potentially including undeployed services. Source OPS-LIFE-13
+individually approves a bounded service-isolation guarantee; that complete
+source requirement is not adopted by this scope distinction alone.
+
+**Enforcement:** Neither action is implemented or verified.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted identity and Compose
@@ -251,6 +270,8 @@ or the rest of the source's Update policy.
   the never-deployed worker while updating the existing web service.
 - In the UPD-008 mixed-service example, image preparation leaves the stopped
   importer container unchanged and is not reported as applied to it.
+- A targeted update-and-start choice identifies its service scope and is not
+  presented as the same action as stack-level Pull & Up.
 
 ## Decisions
 
@@ -269,6 +290,8 @@ or the rest of the source's Update policy.
   without deploying a never-deployed service in the same selected profile.
 - 2026-11-24: Owner selected preparation without changing a separately stopped
   importer during ordinary manual Update of a stack with a running web service.
+- 2026-11-24: Owner distinguished the targeted service action from stack-level
+  Pull and Up; always showing the stack action was a tentative suggestion.
 
 ## Verification
 
