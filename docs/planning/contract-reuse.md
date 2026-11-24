@@ -97,6 +97,7 @@ adopting all source preparation behavior.
 selects confirmed Down-then-folder deletion for the bounded in-root case,
 including nested data and excluding implicit volume/image removal. Source
 STK-LIFE-10/12 inform it without adopting the plugin's whole Delete workflow.
+The owner later deferred Delete from the initial basic-actions slice.
 
 Later owner clarification in PROJ-008/009 limits the extra activation gate to
 discovery-added stacks. Explicit manual additions and cloning a repository as a

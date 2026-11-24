@@ -290,6 +290,10 @@ root-change reconciliation beyond retention remains open.
 
 ### PROJ-012: Confirmed Stack And Folder Deletion
 
+**Delivery scope:** Deferred by the owner on 2026-11-24. Do not expose or
+implement Delete in the initial basic-actions slice. The previously selected
+scenario below is retained for later refinement.
+
 Offer an explicit Delete stack and folder action for the reviewed case of a
 project folder under the configured root. Before execution, warn that deleting
 the folder also deletes nested files and data, including bind-mounted data
@@ -452,7 +456,8 @@ These are agreed-outcome scenarios, not tests already implemented or executed.
   an administrator separately configures any container bind mount.
 - 2026-11-24: Owner selected confirmed Down-then-folder deletion in the
   reviewed in-root case, explicitly including nested data and excluding implicit
-  Docker volume/image removal (PROJ-012).
+  Docker volume/image removal (PROJ-012). The owner later deferred Delete
+  entirely from the initial basic-actions slice.
 - 2026-11-24: Owner saw no need to hide or ignore a stack merely to remove it
   from management. Defer non-destructive removal and persistent discovery
   exclusions; this does not change the existing discovery rules.

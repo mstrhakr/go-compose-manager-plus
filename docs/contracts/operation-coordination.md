@@ -4,9 +4,9 @@ weight = 6
 +++
 # OPS: Operation Coordination
 
-**Status:** Draft / bounded same-stack queueing, manual job viewer independence
-and limited Delete decisions approved; detailed queue and lifecycle policies
-awaiting review
+**Status:** Draft / bounded same-stack queueing and manual job viewer independence
+approved; limited Delete decisions retained for deferred work; detailed queue and
+lifecycle policies awaiting review
 
 **Baseline:** Owner refinement on 2026-11-19, from product revision `7c42ef1`.
 Documentation-only decision record; no operation executor or queue exists.
@@ -37,8 +37,8 @@ External Docker/Compose clients do not automatically participate in this boundar
 Only one manager mutation executes for a stack at a time. When another otherwise
 eligible manual or CI mutation arrives for that same stack and waiting capacity
 is available, accept it as queued work rather than refusing solely because the
-stack is busy, except for Delete under OPS-003. Waiting capacity must be bounded;
-no unbounded backlog is approved.
+stack is busy, except for deferred Delete under OPS-003. Waiting capacity must be
+bounded; no unbounded backlog is approved.
 
 Queued work is visibly distinguishable from running work and from completion.
 The caller can learn that a request is waiting; queue acceptance must not claim
@@ -90,6 +90,9 @@ mechanisms are not adopted wholesale.
 
 ### OPS-003: Ordinary Delete Does Not Queue
 
+Delete is deferred from the initial basic-actions slice. This decision is
+retained for later refinement and does not authorize exposing Delete now.
+
 An ordinary Delete request must not join the waiting queue. When a manager
 action is running for that stack, report that Delete cannot proceed while the
 stack is busy rather than starting Down or deleting files. Handling a stack with
@@ -105,6 +108,9 @@ adopting the source's entire waiting or lifecycle model.
 **Enforcement:** Not implemented or verified.
 
 ### OPS-004: Forced Delete Progress And Cancellation Direction
+
+Forced Delete is deferred from the initial basic-actions slice. The interaction
+direction below is retained for later refinement, not current implementation.
 
 For the proposed forced Delete of a busy stack, the owner wants confirmation
 followed by visible progress through stopping actions and deleting the stack,
@@ -124,6 +130,14 @@ the cutoff wins, a later cancellation must be reported as too late. A delay
 alone does not settle a race, and a Cancel click is not an accepted cancellation
 until the server confirms it.
 
+For the later proposed browser-readiness interaction, the owner prefers waiting
+30 seconds for a browser response, then reporting an error and skipping folder
+deletion if no response arrives. Down may already have completed. A missing
+response does not prove a browser disconnected. This proposed fallback would be
+an exception to OPS-002's viewer-independent completion and needs connected
+review alongside the handshake, cancellation cutoff and earlier buffer direction
+before any future Delete implementation.
+
 Stopping an action is not a rollback of effects it already produced. Criteria
 for safe transition to Down, failures or uncertain stopping, queued work, and
 external clients remain undecided. This interaction direction does not by
@@ -135,7 +149,9 @@ cancel stopping actions. The owner subsequently selected cancellation through
 Down, with a short buffer after disabling cancellation before folder deletion;
 the suggested buffer duration was approximate. The owner approved the server
 atomically deciding a cancellation racing the cutoff and reporting a late
-cancellation.
+cancellation. The owner later deferred Delete, preferring a 30-second
+response timeout that skips folder deletion and reports an error for the
+proposed browser-readiness interaction.
 
 **Source provenance:** Owner decision; source cancellation details are not
 adopted by this interaction direction.
@@ -218,8 +234,9 @@ approved detailed outcome from choosing queueing alone.
   cancellation that does not interrupt stopping actions. The owner later chose
   to allow cancellation during Down, with a short buffer after its cutoff
   before folder deletion, and approved an atomic server decision for a
-  cancellation racing that cutoff. Safe execution details need separate
-  refinement.
+  cancellation racing that cutoff. The owner later deferred Delete and preferred
+  a 30-second no-response error that leaves the folder intact. Its interaction
+  with viewer independence and safe execution needs later refinement.
 - Open: Numerical capacity, ordering/coalescing, fairness, cancellation, expiry,
   full-queue behavior, predecessor failure, durability/restart and resource limits.
 - Open: Exact stack/runtime identity domain, safe execution-time revalidation,

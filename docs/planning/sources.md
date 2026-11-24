@@ -976,7 +976,12 @@ Down runs, followed by a short buffer after cancellation is disabled and before
 folder deletion; approximately 200 ms was suggested, not fixed. Race handling
 was subsequently refined as an atomic server decision between accepting
 cancellation and reaching the cutoff, with late cancellation reported.
-Force-path safety remains under review.
+The owner corrected the response-timeout choice to 30 seconds, then skip folder
+deletion and report an error if no browser response arrives; no response does
+not establish disconnection. The owner simultaneously deferred Delete from the
+initial basic-actions slice in favor of Up, Down, Restart and Update, with
+possible additional basic actions to be decided. The timeout's relationship
+to viewer-independent jobs and force-path safety remains for later review.
 
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 

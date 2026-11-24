@@ -338,6 +338,13 @@ still need the lifecycle/update adoption batch. Git Deploy/acquisition/private
 credentials/webhooks, network/volume management and history are later delivery
 slices, not removed product goals.
 
+On 2026-11-24 the owner refocused the initial actions on Up, Down, Restart and
+Update, with possible additional basic actions to be decided. Stack Delete is
+deferred: do not expose or implement a Delete option in this prototype slice.
+The previously discussed deletion scenarios are retained for later refinement,
+not a prerequisite for implementing the selected basic actions. This priority
+direction does not by itself approve a complete action matrix or implementation.
+
 | Order | Small batch | Ready-to-implement outcome |
 | --- | --- | --- |
 | 0 | App login/access, [AUTH](../contracts/authentication.md) | Local form/session login, one-admin multi-user-ready identity and env bootstrap with forced first-login password change selected; settle restart/recovery, session and proxy/origin policy. OIDC and multiple-account delivery are deferred, not architectural dead ends. |
