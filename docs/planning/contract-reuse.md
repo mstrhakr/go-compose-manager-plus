@@ -71,7 +71,8 @@ approves a bounded prepare-without-apply scenario.
 selects inheritance for pull-on-check only; builds, other settings and update
 execution remain open. [UPD-004](../contracts/image-updates.md#upd-004-rebuild-on-update-default)
 selects an Off default for proactive rebuilding, not the source plugin's
-complete build or fallback policy.
+complete build or fallback policy. [UPD-005](../contracts/image-updates.md#upd-005-rebuild-on-update-setting-inheritance)
+selects global-default and per-stack inheritance for rebuilding.
 
 Later owner clarification in PROJ-008/009 limits the extra activation gate to
 discovery-added stacks. Explicit manual additions and cloning a repository as a

@@ -6,7 +6,7 @@ weight = 7
 
 **Status:** Draft / bounded default check behavior, pull-target accuracy,
 pull-on-check scenario and setting inheritance, and rebuild-on-update default
-approved; update execution and other settings details awaiting review
+and inheritance approved; update execution and other settings details awaiting review
 
 **Baseline:** Owner refinement on 2026-11-24, informed by the local source
 plugin and Compose Specification revisions in the
@@ -110,8 +110,8 @@ eligible service has a build recipe. The user can enable proactive rebuilding
 when needed.
 
 Off is not an absolute prohibition on building. Explicit Compose build policies,
-fallback behavior, build scope, setting inheritance and base-image freshness
-are separate decisions.
+fallback behavior, build scope and base-image freshness are separate decisions.
+UPD-005 separately records setting inheritance.
 
 **Approval:** On 2026-11-24 the owner selected Off as the initial default for
 proactive rebuilding during Update.
@@ -119,6 +119,23 @@ proactive rebuilding during Update.
 **Source provenance:** Source BOU-01 records an Off global default and BOU-07
 distinguishes proactive build requests from other build behavior. Source
 decisions and fallback mechanisms are not wholesale standalone approval.
+
+**Enforcement:** Not implemented or verified.
+
+### UPD-005: Rebuild-On-Update Setting Inheritance
+
+Rebuild-on-update has a global default and a per-stack choice of Use global
+default, On or Off. An explicit stack choice remains explicit when the global
+default changes; a stack using the default follows the current global setting.
+Changing this preference does not itself run an update or build.
+
+**Approval:** On 2026-11-24 the owner selected global-default plus per-stack
+inherit/on/off for rebuild-on-update. When a queued update captures settings
+and how preferences are stored and edited remain open.
+
+**Source provenance:** Source BOU-02 describes the same three-state choice,
+approved for the source plugin. This standalone decision does not adopt its
+complete save, fallback or execution policies.
 
 **Enforcement:** Not implemented or verified.
 
@@ -153,6 +170,9 @@ decisions and fallback mechanisms are not wholesale standalone approval.
 - With the default rebuild-on-update setting and no separately applicable
   build requirement, an Update does not request an extra build merely because
   the service has a build recipe.
+- A stack inheriting rebuild-on-update follows changes to the global default;
+  an explicitly On or Off stack retains its own choice. Saving the preference
+  does not itself build or update the stack.
 
 ## Decisions
 
@@ -161,7 +181,8 @@ decisions and fallback mechanisms are not wholesale standalone approval.
   prepare a detected newer image without applying it under UPD-002; UPD-003
   selects global-default and per-stack inheritance for that preference.
 - 2026-11-24: Owner selected Off by default for proactive rebuild-on-update;
-  explicit Compose policies, fallback and base-image behavior remain open.
+  UPD-005 selects a global default and per-stack inheritance. Explicit Compose
+  policies, fallback and base-image behavior remain open.
 
 ## Verification
 
