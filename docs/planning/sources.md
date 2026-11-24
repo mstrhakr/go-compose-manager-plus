@@ -971,7 +971,10 @@ records ordinary busy refusal. The owner described a forced Delete interaction:
 confirmation, visible stopping and deletion progress, and a cancellable Delete
 request that does not interrupt action-stopping work.
 [OPS-004](../contracts/operation-coordination.md#ops-004-forced-delete-progress-and-cancellation-direction)
-records that direction; the cutoff and force-path safety remain under review.
+records that direction. The owner subsequently chose to allow cancellation while
+Down runs, followed by a short buffer after cancellation is disabled and before
+folder deletion; approximately 200 ms was suggested, not fixed. Race handling
+and force-path safety remain under review.
 
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 

@@ -108,19 +108,27 @@ adopting the source's entire waiting or lifecycle model.
 
 For the proposed forced Delete of a busy stack, the owner wants confirmation
 followed by visible progress through stopping actions and deleting the stack,
-then a completion result. Offer cancellation of the Delete request up to a
-cutoff still to be decided. If cancellation is accepted, do not proceed with
-the deletion; stopping actions already underway must continue rather than being
-undone or interrupted by cancellation of Delete.
+then a completion result. Offer cancellation of the Delete request while Down
+is running and until a cutoff before folder deletion. If cancellation is
+accepted, do not delete the folder; stopping actions already underway and Down
+already underway must continue rather than being undone or interrupted by
+cancellation of Delete.
+
+After successful Down, disable cancellation before folder deletion and leave a
+short buffer between that transition and starting deletion. The owner suggested
+approximately 200 ms; the exact duration remains to be decided.
 
 Stopping an action is not a rollback of effects it already produced. The exact
-cancellation cutoff, criteria for safe transition to Down, failures or uncertain
-stopping, queued work, and external clients remain undecided. This interaction
-direction does not by itself approve an executor or the complete force path.
+handling of a cancellation racing the cutoff, criteria for safe transition to
+Down, failures or uncertain stopping, queued work, and external clients remain
+undecided. This interaction direction does not by itself approve an executor or
+the complete force path.
 
 **Approval:** On 2026-11-24 the owner described the confirmation, progress and
 bounded cancellation interaction, including that cancelling Delete does not
-cancel stopping actions.
+cancel stopping actions. The owner subsequently selected cancellation through
+Down, with a short buffer after disabling cancellation before folder deletion;
+the suggested buffer duration was approximate.
 
 **Source provenance:** Owner decision; source cancellation details are not
 adopted by this interaction direction.
@@ -172,8 +180,11 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   job without dispatching it again.
 - When work for a stack is running, an ordinary Delete is refused as
   busy without joining the queue, starting Down or removing project files.
-- When cancellation of a forced Delete is accepted, deletion does not proceed,
+- When cancellation of a forced Delete is accepted, the folder is not deleted,
   while action-stopping work already underway continues.
+- When cancellation of a forced Delete is accepted while Down is running, Down
+  continues and the project folder is not deleted. If Down succeeds and Delete
+  proceeds, cancellation is disabled before a short buffer and folder deletion.
 
 Pending scenarios include full capacity, concurrent admissions, multiple pending
 requests, predecessor failure, cancellation/expiry, removed/recreated stacks,
@@ -194,8 +205,10 @@ approved detailed outcome from choosing queueing alone.
   repeat the action. Retention and interruption policies remain open.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
   work. The owner described forced Delete confirmation, visible phases and
-  cancellation that does not interrupt stopping actions; the cutoff and safe
-  execution details need separate refinement.
+  cancellation that does not interrupt stopping actions. The owner later chose
+  to allow cancellation during Down, with a short buffer after its cutoff
+  before folder deletion; race handling and safe execution details need
+  separate refinement.
 - Open: Numerical capacity, ordering/coalescing, fairness, cancellation, expiry,
   full-queue behavior, predecessor failure, durability/restart and resource limits.
 - Open: Exact stack/runtime identity domain, safe execution-time revalidation,
