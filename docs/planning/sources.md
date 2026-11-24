@@ -921,7 +921,9 @@ Update or Force Update; its approval does not settle every profile or stopped
 container detail. Source STK-PROFILES-05 proposes selecting Update/check scope
 from existing containers rather than saved profile defaults or history; the
 source contract distinguishes that proposal from individually approved rows.
-No new standalone Update/profile rule was approved by asking the question.
+The owner subsequently selected the same-profile manual Update example;
+[UPD-007](../contracts/image-updates.md#upd-007-manual-update-does-not-deploy-a-new-profile-service)
+records that bounded standalone decision, not the broader source proposal.
 
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 

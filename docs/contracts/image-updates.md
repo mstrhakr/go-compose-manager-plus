@@ -5,8 +5,9 @@ weight = 7
 # UPD: Image Update Checks
 
 **Status:** Draft / bounded default check behavior, pull-target accuracy,
-pull-on-check scenarios and setting inheritance, and rebuild-on-update default
-and inheritance approved; update execution and other settings details awaiting review
+pull-on-check scenarios and setting inheritance, rebuild-on-update default and
+inheritance, and a bounded manual Update scope approved; other update execution
+and settings details awaiting review
 
 **Baseline:** Owner refinement on 2026-11-24, informed by the local source
 plugin and Compose Specification revisions in the
@@ -166,6 +167,26 @@ whole proposed source requirement or its build-base detection approach.
 Compose policy conflicts, failures and unsupported build contexts remain to
 be refined.
 
+### UPD-007: Manual Update Does Not Deploy A New Profile Service
+
+When a stack has an existing running web service and a worker in the same
+selected profile has never been deployed, a manual Update may update the
+existing web service but must not create or start the worker. Deploying the
+additional service is a separate Up action; profile selection alone does not
+authorize Update to create it.
+
+**Approval:** On 2026-11-24 the owner selected this outcome after reviewing the
+same-profile example. Existing stopped services, previously deployed services
+whose containers were removed, Force Update, other profile choices and exact
+execution-time eligibility remain separate decisions.
+
+**Source provenance:** Source UPD-RUN-13 individually approves excluding
+never-deployed services from Update and Force Update. Source STK-PROFILES-05
+proposes existing-container scope rather than saved-profile targeting; that
+broader source proposal is not adopted wholesale by this scenario.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted identity and Compose
@@ -207,6 +228,8 @@ be refined.
 - With pull-on-check On and explicit `build.pull: false`, a check reports an
   accurately detected newer base but does not automatically download it and
   explains the policy.
+- In the UPD-007 same-profile example, manual Update does not create or start
+  the never-deployed worker while updating the existing web service.
 
 ## Decisions
 
@@ -221,6 +244,8 @@ be refined.
   accurately detected newer build base in the bounded UPD-006 scenario.
   Explicit `build.pull: false` prevents that automatic base download; this is
   a manager policy rather than an assertion that Compose prohibits other pulls.
+- 2026-11-24: Owner selected manual Update of the existing running service
+  without deploying a never-deployed service in the same selected profile.
 
 ## Verification
 
