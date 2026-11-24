@@ -993,12 +993,15 @@ goals. The owner then selected native Restart rather than recreation;
 records the bounded choice and source OPS-LIFE-15 qualification. Local Compose
 CLI v2.24.1 `restart --help` was consulted without executing a lifecycle
 operation. The owner next selected native Compose reconciliation for ordinary
-Up and proposed a force-recreate control;
+Up and then selected an initially unchecked force-recreate control in its
+confirmation;
 [ACT-005](../contracts/stack-actions.md#act-005-ordinary-up-uses-compose-reconciliation)
-records ordinary Up without deciding that control. Local Compose CLI v2.24.1
-`up --help` was consulted without executing an operation. The Delete timeout's
-relationship to viewer-independent jobs and force-path safety remains for later
-review.
+records ordinary Up, and
+[ACT-006](../contracts/stack-actions.md#act-006-optional-force-recreation-in-manual-up)
+records the manual option with source OPS-LIFE-16/17 provenance. Local Compose
+CLI v2.24.1 lifecycle help was consulted without executing an operation.
+The Delete timeout's relationship to viewer-independent jobs and force-path
+safety remains for later review.
 
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 

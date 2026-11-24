@@ -5,8 +5,8 @@ weight = 8
 # ACT: Stack Actions
 
 **Status:** Draft / bounded Pull & Up deployment scope, basic action direction,
-ordinary Down effects and native Restart/Up approved; other action details,
-preparation and presentation awaiting review
+ordinary Down effects, native Restart/Up and an Up force-recreate option
+approved; other action details, preparation and presentation awaiting review
 
 **Baseline:** Owner refinement on 2026-11-24, informed by the source-plugin
 contracts identified in the [source register](../planning/sources.md).
@@ -113,14 +113,33 @@ images, Up may also pull or build; it is not guaranteed to be offline.
 Explicit Compose options retain their precedence under RES-007.
 
 **Approval:** On 2026-11-24 the owner selected normal Compose behavior for
-ordinary Up. Profile selection, preparation options, failure handling and
-the proposed force-recreate control remain separate decisions.
+ordinary Up. Profile selection, preparation options and failure handling remain
+separate decisions. ACT-006 separately records the force-recreate option.
 
 **Source provenance:** Source OPS-LIFE-03 proposes ordinary Compose Up
 reconciliation; source OPS-LIFE-16 individually approves a force-recreate
 option in the plugin. That source UI and its defaults are not adopted by this
 ordinary Up decision. Local Compose CLI v2.24.1 `up --help` was consulted
 without executing a lifecycle operation.
+
+**Enforcement:** Not implemented or verified.
+
+### ACT-006: Optional Force Recreation In Manual Up
+
+Offer a Force recreate option in the manual stack Up confirmation, unchecked
+each time the confirmation opens. When selected, Up forces recreation of
+selected containers even if their configuration and image have not changed.
+Ordinary Up may still recreate containers when Compose determines it is needed.
+Force recreation does not itself request an extra pull or build; ordinary
+Compose policies still apply.
+
+**Approval:** On 2026-11-24 the owner chose the initially unchecked Up option
+rather than a separate Recreate action. Exact selected scope, dependencies,
+failure handling and any future persistent default remain separate decisions.
+
+**Source provenance:** Source OPS-LIFE-16/17 individually approve placement
+and an off-per-invocation default for the plugin. This standalone decision is
+limited to manual stack Up and does not adopt source bulk or boot behavior.
 
 **Enforcement:** Not implemented or verified.
 
@@ -153,6 +172,8 @@ without executing a lifecycle operation.
   changed Compose configuration or newer image.
 - Ordinary Up can create or start selected services and recreate containers
   when Compose requires it; applicable policies may also cause pulls or builds.
+- Each new manual stack Up confirmation starts with Force recreate unchecked;
+  selecting it forces recreation even when configuration and image are unchanged.
 
 ## Decisions
 
@@ -166,7 +187,7 @@ without executing a lifecycle operation.
 - 2026-11-24: Owner selected native Restart of existing containers rather
   than recreating them to apply changes.
 - 2026-11-24: Owner selected native Compose reconciliation for ordinary Up and
-  proposed a separate force-recreate option; its placement remains undecided.
+  selected an initially unchecked force-recreate option in its confirmation.
 
 ## Verification
 
