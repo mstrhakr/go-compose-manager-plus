@@ -63,9 +63,10 @@ live output, without adopting source terminal or retention mechanisms.
 
 Standalone [UPD-001](../contracts/image-updates.md#upd-001-check-only-default-and-accurate-pull-target)
 records check-only defaults and accurate Docker pull-target correspondence.
-Source UPD-CHECK-11/13 support this bounded decision; source-platform limits,
+Source UPD-CHECK-11/12/13 support this bounded decision; source-platform limits,
 other proposed checker rows and rebuild-on-update policy are not wholesale
-standalone approvals. Optional pull-on-check, builds, inheritance and update
+standalone approvals. [UPD-002](../contracts/image-updates.md#upd-002-pull-on-check-prepares-without-applying)
+approves a bounded prepare-without-apply scenario; builds, inheritance and update
 execution remain open.
 
 Later owner clarification in PROJ-008/009 limits the extra activation gate to

@@ -876,6 +876,16 @@ selection, build, pull or SDK behavior was tested. Product UPD-001 records only
 the owner's bounded default and accuracy decision; plugin behavior and optional
 preparation settings are not automatically adopted.
 
+The owner subsequently selected pull-on-check preparation without applying it
+to the existing container, and emphasized matching Docker's actual architecture
+variant selection. Source `update-check.md` links the reported
+[mstrhakr/compose_plugin#201](https://github.com/mstrhakr/compose_plugin/issues/201):
+its reported repeated positives motivate parity tests, but its diagnosis is not
+independently verified. Source UPD-CHECK-11/12/13 distinguish actual selection,
+established fallback and explicit uncertainty; no live parity test was executed
+in that contract review. The owner requested consulting source contracts rather
+than source-plugin code for subsequent refinement.
+
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 
 - `03-compose-file.md`: preferred/default Compose filenames, ordered merging and
