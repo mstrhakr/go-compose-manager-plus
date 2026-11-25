@@ -965,6 +965,10 @@ The owner next selected stopping a two-service manual Update before changing
 containers if one image download fails after the other succeeds, retaining the
 downloaded image and reporting the failure. [UPD-012](../contracts/image-updates.md#upd-012-stop-stack-update-after-image-preparation-failure)
 records this bounded failure scenario, not rollback or all failure handling.
+The owner next selected stopping further update work after an application
+failure with partial changes, but explicitly requires an in-progress Compose
+operation to finish first. [UPD-013](../contracts/image-updates.md#upd-013-application-failure-after-partial-update)
+records this scenario without implying automatic rollback.
 Previously, the owner distinguished the targeted action as service-level and Pull
 and Up as stack-level, tentatively suggesting the latter is always shown.
 [UPD-009](../contracts/image-updates.md#upd-009-separate-service-and-stack-action-scope)

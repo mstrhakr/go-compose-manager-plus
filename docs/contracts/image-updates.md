@@ -278,7 +278,29 @@ application is not covered by this guarantee and does not imply rollback.
 
 **Approval:** On 2026-11-25 the owner selected stopping before container changes
 for this two-service image-download failure. Other preparation failures,
-concurrency, cancellation and application-phase failure handling remain open.
+concurrency, cancellation and other application-phase failure handling remain
+open; UPD-013 records a separate application failure scenario.
+
+**Source provenance:** Direct standalone owner decision; no broader source
+update-execution policy is adopted.
+
+**Enforcement:** Not implemented or verified.
+
+### UPD-013: Application Failure After Partial Update
+
+When a manual stack Update has changed one service and another service fails
+during application, do not terminate an in-progress Compose operation solely
+because of that failure. Let it finish; it may make further changes while
+doing so. After the operation finishes, stop further manager-initiated update
+work, report the job as failed with partial changes, and refresh observable
+stack state. Observed state is not proof of every effect or of rollback. Do not
+automatically roll back the completed changes.
+
+**Approval:** On 2026-11-25 the owner selected stopping further work and
+reporting partial failure, with the explicit qualification that an in-process
+Compose operation must be allowed to finish. Explicit user-requested Force
+stop remains governed separately by OPS-010. Other application failures,
+timeouts and recovery mechanics remain open.
 
 **Source provenance:** Direct standalone owner decision; no broader source
 update-execution policy is adopted.
