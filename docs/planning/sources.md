@@ -1006,7 +1006,8 @@ force recreation. [ACT-006](../contracts/stack-actions.md#act-006-optional-force
 now supersedes its earlier fixed Off per-invocation default, and
 [ACT-007](../contracts/stack-actions.md#act-007-optional-wait-for-running-or-healthy-in-manual-up)
 records the bounded wait option. The owner also suggested a separate Recreate
-action; its scope remains under review.
+action, then clarified on 2026-11-25 that this was a misspeak: retain only the
+Force recreate option in the Up confirmation.
 The Delete timeout's relationship to viewer-independent jobs and force-path
 safety remains for later review.
 

@@ -133,13 +133,13 @@ for that invocation. When selected, Up forces recreation of selected containers
 even if their configuration and image have not changed. Ordinary Up may still
 recreate containers when Compose determines it is needed. Force recreation
 does not itself request an extra pull or build; ordinary Compose policies
-still apply.
+still apply. Do not offer a separate stack Recreate action.
 
 **Approval:** On 2026-11-24 the owner initially chose an unchecked Up option,
 then requested user-configurable global defaults for action-dialog options.
-The owner also suggested a separate Recreate action; its scope remains to be
-reviewed. Exact selected scope, dependencies and failure handling remain
-separate decisions.
+On 2026-11-25 the owner clarified that the earlier suggestion of a separate
+Recreate action was a misspeak and confirmed the Up option only. Exact selected
+scope, dependencies and failure handling remain separate decisions.
 
 **Source provenance:** Source OPS-LIFE-16/17 individually approve placement
 and an off-per-invocation default for the plugin. The standalone configurable
@@ -200,7 +200,8 @@ This does not change OPS-002's independence from the output viewer.
 - Each new manual stack Up confirmation initializes Force recreate and Wait
   for running/healthy from their global defaults, initially Off. A user can
   override either for that invocation; selecting Force recreate forces
-  recreation even when configuration and image are unchanged.
+  recreation even when configuration and image are unchanged. No separate
+  stack Recreate action is offered.
 
 ## Decisions
 
@@ -217,7 +218,8 @@ This does not change OPS-002's independence from the output viewer.
   selected an initially unchecked force-recreate option in its confirmation.
   The owner later selected an initially Off wait option and configurable global
   defaults for both, superseding ACT-006's fixed unchecked-per-dialog default.
-  A separate Recreate action was suggested but remains to be refined.
+- 2026-11-25: Owner clarified that the earlier suggestion of a separate
+  Recreate action was a misspeak; keep Force recreate as an Up option only.
 
 ## Verification
 
