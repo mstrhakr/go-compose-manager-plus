@@ -266,6 +266,25 @@ UPD-RUN-27 policy.
 
 **Enforcement:** Not implemented or verified.
 
+### UPD-012: Stop Stack Update After Image Preparation Failure
+
+When a manual Update of a running stack prepares images for two services,
+and one image downloads successfully while the other fails, stop before
+changing either service's containers. Report the preparation failure and
+which image was already prepared; keep the successfully downloaded image.
+Prepare before applying in this scenario so the failed preparation cannot
+result in a partial container update. A later failure during container
+application is not covered by this guarantee and does not imply rollback.
+
+**Approval:** On 2026-11-25 the owner selected stopping before container changes
+for this two-service image-download failure. Other preparation failures,
+concurrency, cancellation and application-phase failure handling remain open.
+
+**Source provenance:** Direct standalone owner decision; no broader source
+update-execution policy is adopted.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted identity and Compose

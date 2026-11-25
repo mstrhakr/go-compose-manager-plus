@@ -961,6 +961,10 @@ On 2026-11-25 the owner also selected eligible image preparation without
 starting containers when the entire stack is stopped; [UPD-011](../contracts/image-updates.md#upd-011-manual-update-of-an-entirely-stopped-stack)
 records that separate scenario without deciding all image eligibility or
 failure behavior.
+The owner next selected stopping a two-service manual Update before changing
+containers if one image download fails after the other succeeds, retaining the
+downloaded image and reporting the failure. [UPD-012](../contracts/image-updates.md#upd-012-stop-stack-update-after-image-preparation-failure)
+records this bounded failure scenario, not rollback or all failure handling.
 Previously, the owner distinguished the targeted action as service-level and Pull
 and Up as stack-level, tentatively suggesting the latter is always shown.
 [UPD-009](../contracts/image-updates.md#upd-009-separate-service-and-stack-action-scope)
