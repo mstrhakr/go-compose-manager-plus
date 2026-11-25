@@ -321,9 +321,11 @@ the owner selected these bounded presets plus a Custom option. All settings,
 including Custom, preserve OPS-001's same-stack serialization.
 
 Workers select the oldest eligible pending action, preserving requested order
-within each stack. If the oldest pending action's stack is busy, a worker may
-skip it to start the next eligible action for a different stack; that does not
-permit two managed actions to execute concurrently for the busy stack.
+within each stack except for an explicit Force start under OPS-009. If the
+oldest pending action's stack is busy, a worker may skip it to start the next
+eligible action for a different stack; that does not permit two managed actions
+to execute concurrently for the busy stack, subject to OPS-001's uncertainty
+exceptions.
 
 The owner requested a Force stop control for each running job, likely in a job
 details drawer, and pending-job priority controls. OPS-009 records the
@@ -368,20 +370,23 @@ starting it may use one temporary extra worker beyond the configured limit.
 Cancellation is not rollback: warn that earlier effects may already have
 occurred.
 
+Keep the stack's other pending jobs in the queue; the selected Force start job
+goes ahead of them. Do not remove those jobs automatically.
+
 If stopping cannot be confirmed within a configurable wait, prompt the user
 that the prior action may still be running and ask whether to start anyway.
 Only an explicit affirmative choice permits starting under that uncertainty;
 otherwise do not start it. The wait defaults to 30 seconds and can be changed
-in global settings; its allowed range remains to be decided. The outcome of
-other pending jobs on the stack, cancellation failures, queue-pause behavior,
-limits on concurrent temporary workers and the precise stop-confirmation
-mechanism remain open.
+in global settings; its allowed range remains to be decided. Cancellation
+failures, queue-pause behavior, limits on concurrent temporary workers and the
+precise stop-confirmation mechanism remain open.
 
 **Approval:** On 2026-11-25 the owner favored Move to top and requested Force
 start, selected cancellation and confirmation before starting when possible,
 and requested a configurable wait followed by an explicit overlap warning
 and choice when the prior stop cannot be confirmed. The owner then selected
-30 seconds as the initial global default.
+30 seconds as the initial global default and selected keeping the stack's
+other pending jobs rather than removing them.
 
 **Source provenance:** Direct standalone owner direction. Source-plugin
 cancellation or queue-priority mechanisms are not adopted by this decision.
@@ -429,7 +434,8 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   the same stack concurrently. Custom remains subject to that same-stack rule.
 - When stack A is running and its next pending action precedes stack B's
   pending action, an available worker can start B while A waits. Pending
-  actions for each stack retain their requested order.
+  actions for each stack retain their requested order unless explicitly
+  Force started under OPS-009.
 - Move to top prioritizes a pending job without bypassing the worker limit,
   queue pause or earlier pending work for its stack.
 - Force start requests cancellation of a running same-stack job. If it is
@@ -437,6 +443,8 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   If stopping remains uncertain after the configured wait, initially 30 seconds,
   the selected job starts only after an explicit warned choice to proceed despite
   possible overlap.
+- Force starting a later pending stack job leaves the stack's other pending
+  jobs in the queue and prioritizes the selected job ahead of them.
 - The global queue design can accommodate future background jobs without
   requiring background checks or updates in the initial action slice.
 - A queued deployment still targets its requested Git commit under GIT-003;
@@ -545,8 +553,9 @@ approved detailed outcome from choosing queueing alone.
   skips busy stacks. Force stop and pending-job priority controls were requested.
 - 2026-11-25: Owner favored Move to top respecting limits and requested Force
   start with cancellation, a configurable wait initially set to 30 seconds
-  and an explicit choice if stop remains uncertain. Remaining Force start and
-  standalone Force stop details need refinement.
+  and an explicit choice if stop remains uncertain. The owner selected keeping
+  other same-stack jobs pending rather than removing them. Remaining Force start
+  and standalone Force stop details need refinement.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
   work. The owner described forced Delete confirmation, visible phases and
   cancellation that does not interrupt stopping actions. The owner later chose
