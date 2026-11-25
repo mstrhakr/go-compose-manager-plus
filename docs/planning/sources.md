@@ -1099,7 +1099,10 @@ overflow settings, suggesting one pending job by default and replacement or
 warning as possibilities; those details remain under review. The owner then
 selected global defaults with per-stack overrides for placement and pending
 limit, and requested reuse of meaningful preset/Custom controls in global
-settings without requiring every option or a stack-level slider.
+settings without requiring every option or a stack-level slider. The owner
+subsequently selected one pending action per stack as the initial default and
+clarified that scheduled background jobs do not consume that manual-action
+slot. CI treatment and overflow behavior remain open.
 The owner next selected confirmed Force stop for running jobs, with a warning
 about partial effects and truthful stopping/uncertain status.
 [OPS-010](../contracts/operation-coordination.md#ops-010-force-stop-a-running-job)

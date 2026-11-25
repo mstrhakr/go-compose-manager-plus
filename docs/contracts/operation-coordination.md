@@ -66,11 +66,19 @@ When the pending queue is full, explicitly reject additional jobs rather than
 silently losing them or reporting acceptance. Concurrent admissions must not
 exceed the ceiling.
 
+The initial per-stack limit is one pending manual action, excluding running
+actions. The limit is configurable globally and individually overridable by a
+stack under OPS-008. Scheduled background jobs do not consume that manual
+slot; they remain subject to the global queue ceiling, applicable coordination
+and OPS-011's separate duplicate-pending rule. CI treatment and behavior when
+the manual limit is reached remain to be decided.
+
 **Approval:** Owner explicitly approved option B on 2026-11-19 for competing
 same-stack manual and CI mutations, after reviewing busy refusal versus bounded,
 visible queueing. On 2026-11-25 the owner selected a warning at 64 pending
-jobs and a 1,024-job ceiling rather than a hard limit of 64. Other detailed
-queue policies remain under review.
+jobs and a 1,024-job ceiling rather than a hard limit of 64, then selected an
+initial limit of one pending manual action per stack, excluding scheduled
+background jobs. Other detailed queue policies remain under review.
 
 **Source provenance:** Source STATE-LOCK distinguishes project exclusion from
 queue/admission ownership and documents mixed busy-refusal/waiting mechanisms.
@@ -368,12 +376,12 @@ need refinement; this request does not yet change the paused/no-automatic-retry
 restart decisions in OPS-006/007. OPS-011 records a bounded decision on
 duplicate pending background jobs; other scheduling details remain open.
 The owner also requested settings for a per-stack pending-action limit and
-overflow behavior, suggesting a default limit of one and choices such as
-replacement or warning without accepting the new job. These are proposals;
-each stack can inherit or override the global pending-limit default, but the
-exact limit, affected job types, replacement target and overflow policies
-remain to be decided. The overall worker count and global queue ceiling stay
-global.
+overflow behavior, suggesting choices such as replacement or warning without
+accepting the new job. OPS-001 records the initial limit of one pending manual
+action and the exclusion of scheduled background jobs; each stack can inherit
+or override the global default. CI treatment, replacement target and overflow
+policies remain to be decided. The overall worker count and global queue
+ceiling stay global.
 
 For appropriate global settings, reuse a slider or selector with meaningful
 presets such as Low, Medium, High and Custom, omitting choices that do not
@@ -387,8 +395,9 @@ queue. The owner then selected designing that shared queue for future
 background jobs, and selected eligible scheduling that skips busy stacks.
 The owner later selected configurable Top/Bottom placement, initially Bottom,
 preserving same-stack order, and global defaults with stack overrides for
-placement and the pending limit. Exact Custom bounds, unlimited concurrency
-and requested per-stack pending limits remain open.
+placement and the pending limit. OPS-001 records the pending manual-action
+default; exact Custom bounds, unlimited concurrency and overflow behavior
+remain open.
 
 **Source provenance:** Direct standalone owner decision; source-plugin queue
 mechanisms and concurrency limits are not adopted by this direction.
@@ -519,6 +528,10 @@ Owner-approved outcome scenarios, not implemented or executed tests:
 - Warn at 64 pending jobs; running jobs do not count. At 1,024 pending jobs,
   reject additional jobs explicitly, including concurrent admission attempts
   that would exceed the ceiling.
+- A stack initially allows one pending manual action, excluding running actions
+  and scheduled background jobs. The limit can be changed globally or overridden
+  for that stack; background jobs remain subject to applicable global and
+  duplicate-pending limits.
 - The global queue uses the selected Low, Medium or High worker concurrency
   of 1, 2 or 4 stack actions respectively, without running two actions for
   the same stack concurrently. Custom remains subject to that same-stack rule.
@@ -537,8 +550,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   If stopping remains uncertain after the configured wait, initially 30 seconds,
   the selected job starts only after an explicit warned choice to proceed despite
   possible overlap.
-- Force starting a later pending stack job leaves the stack's other pending
-  jobs in the queue and prioritizes the selected job ahead of them.
+- Where a stack's configured limits permit multiple pending jobs, Force
+  starting a later one leaves the others in the queue and prioritizes the
+  selected job ahead of them.
 - Force start can run the selected job while the global queue is paused,
   without resuming the rest of the queue.
 - Force stop requires confirmation with a partial-effects warning, shows
@@ -616,7 +630,9 @@ interruption/restart cases.
   mutations. This is a standalone decision, not adoption of every plugin lock
   timeout or GitHub pending-run replacement behavior.
 - 2026-11-25: Owner selected warning at 64 pending jobs and rejecting
-  additional jobs at 1,024 pending jobs globally.
+  additional jobs at 1,024 pending jobs globally, then selected one pending
+  manual action per stack as the initial default, excluding scheduled
+  background jobs.
 - 2026-11-24: Owner selected independent server-owned manual jobs with immediate
   optional output viewing; leaving or reopening the viewer does not stop or
   repeat the action. OPS-005 later selects bounded output replay; exact limits
