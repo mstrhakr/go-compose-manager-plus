@@ -778,9 +778,10 @@ as read-only text.
   AUTH-005's required password-change gate also applies to protected streams.
 - Depends on [RES](project-resolution.md) for accepted identity/inputs and
   [PROJ](project-membership.md) for membership/active state.
-- Depends on [OPS-001/002/005](operation-coordination.md) for queued/executing
-  coordination, manual-job viewer independence and bounded retained output.
-  Broader outcome/unknown semantics still need adoption.
+- Depends on [OPS-001/002/005/006](operation-coordination.md) for queued/executing
+  coordination, manual-job viewer independence, bounded retained output and
+  the reviewed unknown-outcome restart scenario. Broader outcome/unknown
+  semantics still need adoption.
 - Consumes [UPD-001](image-updates.md) for future update-check evidence; a
   check or prepared image is not an applied container update.
 - Consumes [ACT](stack-actions.md) for stack-action effects; presentation

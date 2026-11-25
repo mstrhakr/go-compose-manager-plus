@@ -79,8 +79,9 @@ replay; neither decision promises that a job survives server restart.
 
 **Approval:** Owner selected the server-owned job with immediate optional live
 viewing on 2026-11-24, for confirmed manual actions. Cancellation, output
-size limits and longer retention, server interruption or restart recovery,
-viewer placement and automatic actions remain separate decisions.
+budget enforcement and longer retention, other interruption or restart recovery,
+viewer placement and automatic actions remain separate decisions. OPS-006
+records one bounded app-restart scenario.
 
 **Source provenance:** Source UI-OPS describes requests for action execution
 independent of navigation and viewer connections; its draft and terminal
@@ -230,6 +231,31 @@ not adopt its terminal, receipt or cleanup mechanisms wholesale.
 
 **Enforcement:** Not implemented or verified.
 
+### OPS-006: Unknown Manual Job Outcome After App Restart
+
+When the app restarts while a manual action was running and its actual outcome
+cannot be confirmed, identify the affected job as interrupted by the app
+restart with its outcome unknown. Do not automatically rerun it or report
+success or failure without evidence. The label describes interrupted manager
+observation, not proof that Docker work stopped or was rolled back.
+
+Request a fresh read-only stack state snapshot and report if it is unavailable;
+the observed state is not proof of the earlier command's outcome. Keep enough
+job metadata to identify the affected job after restart, subject to storage
+availability. The user can inspect retained output under OPS-005 and choose
+what to do next.
+
+**Approval:** On 2026-11-25 the owner selected unknown outcome, state refresh
+and no automatic retry for the reviewed running-Up restart scenario. Queued
+jobs, confirmation of any still-running external work, subsequent same-stack
+admission, storage failure and other recovery cases remain separate decisions.
+
+**Source provenance:** Source UI-OPS-11 calls for explicit missing evidence
+and no fabricated completion after restart; its source contract does not prove
+reboot recovery. This standalone decision does not adopt its receipt mechanism.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -294,6 +320,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
 - If output storage fails during a running action, the action is not stopped
   or blocked solely by that failure. Report recording loss when possible and
   keep its actual operation result distinct.
+- After an app restart during a manual Up whose outcome cannot be confirmed,
+  show the interrupted/unknown outcome, request a fresh stack snapshot and
+  do not automatically rerun or claim the operation succeeded or failed.
 - When work for a stack is running, an ordinary Delete is refused as
   busy without joining the queue, starting Down or removing project files.
 - When cancellation of a forced Delete is accepted, the folder is not deleted,
@@ -339,6 +368,8 @@ approved detailed outcome from choosing queueing alone.
   jobs, leaving job-status storage and recovery separate.
 - 2026-11-25: Owner selected on-demand access to retained completed-job output
   after application restart, without automatically reopening the viewer.
+- 2026-11-25: Owner selected an interrupted/unknown outcome, fresh state
+  observation and no automatic rerun for the reviewed in-flight Up restart.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
   work. The owner described forced Delete confirmation, visible phases and
   cancellation that does not interrupt stopping actions. The owner later chose

@@ -1035,6 +1035,12 @@ restart without automatically reopening its viewer, and requested access to
 the latest command output from stack and container details. OPS-005 records
 the bounded restart behavior; [LIVE-009](../contracts/live-state.md#live-009-last-command-output-in-resource-details)
 records drawer access without deciding resource-to-job association.
+The owner next selected an interrupted/unknown outcome, fresh stack
+observation and no automatic rerun if app restart interrupts observation of
+a running Up and its outcome cannot be confirmed.
+[OPS-006](../contracts/operation-coordination.md#ops-006-unknown-manual-job-outcome-after-app-restart)
+records that bounded scenario, informed by source UI-OPS-11 without adopting
+its receipt mechanism.
 The owner next chose a link from a container's associated stack to the stack
 details drawer rather than showing stack-wide output in the container drawer.
 LIVE-004/009 record this navigation direction; the current container
