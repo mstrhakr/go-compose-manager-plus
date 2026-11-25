@@ -70,15 +70,18 @@ The initial per-stack limit is one pending manual action, excluding running
 actions. The limit is configurable globally and individually overridable by a
 stack under OPS-008. Scheduled background jobs do not consume that manual
 slot; they remain subject to the global queue ceiling, applicable coordination
-and OPS-011's separate duplicate-pending rule. CI treatment and behavior when
-the manual limit is reached remain to be decided.
+and OPS-011's separate duplicate-pending rule. By default, when that stack's
+manual pending limit is full, warn and do not accept the new action; do not
+silently replace the pending action. CI treatment and other overflow policies
+remain to be decided.
 
 **Approval:** Owner explicitly approved option B on 2026-11-19 for competing
 same-stack manual and CI mutations, after reviewing busy refusal versus bounded,
 visible queueing. On 2026-11-25 the owner selected a warning at 64 pending
 jobs and a 1,024-job ceiling rather than a hard limit of 64, then selected an
 initial limit of one pending manual action per stack, excluding scheduled
-background jobs. Other detailed queue policies remain under review.
+background jobs. The owner selected warning and rejection as the default when
+that manual limit is full. Other detailed queue policies remain under review.
 
 **Source provenance:** Source STATE-LOCK distinguishes project exclusion from
 queue/admission ownership and documents mixed busy-refusal/waiting mechanisms.
@@ -378,9 +381,10 @@ duplicate pending background jobs; other scheduling details remain open.
 The owner also requested settings for a per-stack pending-action limit and
 overflow behavior, suggesting choices such as replacement or warning without
 accepting the new job. OPS-001 records the initial limit of one pending manual
-action and the exclusion of scheduled background jobs; each stack can inherit
-or override the global default. CI treatment, replacement target and overflow
-policies remain to be decided. The overall worker count and global queue
+action, the exclusion of scheduled background jobs and the default full-slot
+warning and rejection; each stack can inherit or override the global limit
+default. CI treatment, alternate overflow policies, replacement target and
+setting scope remain to be decided. The overall worker count and global queue
 ceiling stay global.
 
 For appropriate global settings, reuse a slider or selector with meaningful
@@ -532,6 +536,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   and scheduled background jobs. The limit can be changed globally or overridden
   for that stack; background jobs remain subject to applicable global and
   duplicate-pending limits.
+- By default, a manual action submitted while its stack's pending manual limit
+  is full is rejected with a warning and leaves the existing pending action
+  unchanged.
 - The global queue uses the selected Low, Medium or High worker concurrency
   of 1, 2 or 4 stack actions respectively, without running two actions for
   the same stack concurrently. Custom remains subject to that same-stack rule.
@@ -632,7 +639,8 @@ interruption/restart cases.
 - 2026-11-25: Owner selected warning at 64 pending jobs and rejecting
   additional jobs at 1,024 pending jobs globally, then selected one pending
   manual action per stack as the initial default, excluding scheduled
-  background jobs.
+  background jobs. The owner selected warning and rejection as the default
+  behavior when the per-stack manual limit is full.
 - 2026-11-24: Owner selected independent server-owned manual jobs with immediate
   optional output viewing; leaving or reopening the viewer does not stop or
   repeat the action. OPS-005 later selects bounded output replay; exact limits
