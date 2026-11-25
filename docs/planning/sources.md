@@ -1070,6 +1070,10 @@ separate override. Resumption may overlap with work whose status is unknown;
 the uncertain action is not automatically retried. The owner also selected
 pausing new job starts during normal operation without cancelling already
 running actions.
+The owner then selected oldest-eligible queue scheduling that skips busy stacks
+and requested Force stop for running jobs and Force start or Move to top for
+pending jobs, likely using a details drawer. Those controls' effects and safety
+boundaries remain under review.
 The owner next chose a link from a container's associated stack to the stack
 details drawer rather than showing stack-wide output in the container drawer.
 LIVE-004/009 record this navigation direction; the current container

@@ -318,6 +318,17 @@ proposed presets are Low: 1, Medium: 2 and High: 4 concurrent actions, and
 the owner selected these bounded presets plus a Custom option. All settings,
 including Custom, preserve OPS-001's same-stack serialization.
 
+Workers select the oldest eligible pending action, preserving requested order
+within each stack. If the oldest pending action's stack is busy, a worker may
+skip it to start the next eligible action for a different stack; that does not
+permit two managed actions to execute concurrently for the busy stack.
+
+The owner requested a Force stop control for each running job, likely in a job
+details drawer, and a Force start or Move to top control for pending jobs.
+Their exact effects, warnings, priority interaction, safety boundaries and
+presentation remain to be refined; this request does not yet authorize
+bypassing concurrency or same-stack serialization.
+
 Design the shared queue to accommodate future background jobs, including
 update checks and background updates. Lightweight status refreshes remain
 outside this direction. Background checks are read-only and updates mutate
@@ -329,13 +340,14 @@ The Custom control may be a slider; its allowed range and whether an
 unlimited choice is offered remain undecided. The presets are initial
 direction, not measured safe host limits. This does not establish a default
 preset, queue ordering, capacity, worker resizing, or cross-stack shared-resource
-safety. OPS-006/007 record the reviewed paused-queue restart and resumption
-decisions.
+safety beyond the reviewed oldest-eligible scenario. OPS-006/007 record the
+reviewed paused-queue restart and resumption decisions.
 
 **Approval:** On 2026-11-25 the owner selected bounded Low/Medium/High
 concurrency presets plus Custom, and requested Go workers consuming a global
 queue. The owner then selected designing that shared queue for future
-background jobs. Exact Custom bounds and unlimited concurrency remain open.
+background jobs, and selected oldest-eligible scheduling that skips busy stacks.
+Exact Custom bounds, unlimited concurrency and requested job controls remain open.
 
 **Source provenance:** Direct standalone owner decision; source-plugin queue
 mechanisms and concurrency limits are not adopted by this direction.
@@ -381,6 +393,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
 - The global queue uses the selected Low, Medium or High worker concurrency
   of 1, 2 or 4 stack actions respectively, without running two actions for
   the same stack concurrently. Custom remains subject to that same-stack rule.
+- When stack A is running and its next pending action precedes stack B's
+  pending action, an available worker can start B while A waits. Pending
+  actions for each stack retain their requested order.
 - The global queue design can accommodate future background jobs without
   requiring background checks or updates in the initial action slice.
 - A queued deployment still targets its requested Git commit under GIT-003;
@@ -485,7 +500,9 @@ approved detailed outcome from choosing queueing alone.
   Low/Medium/High concurrency presets of 1/2/4 and a Custom option. Custom
   bounds and unlimited concurrency remain under review. The owner subsequently
   selected the same queue as the future home for background jobs, with their
-  detailed policies deferred.
+  detailed policies deferred, and selected oldest-eligible scheduling that
+  skips busy stacks. Force stop and pending-job priority controls were
+  requested but need separate refinement.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
   work. The owner described forced Delete confirmation, visible phases and
   cancellation that does not interrupt stopping actions. The owner later chose
