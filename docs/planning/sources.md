@@ -1077,8 +1077,9 @@ boundaries remain under review. The owner favored Move to top and selected
 cancelling and confirming stop before Force start when possible, with a
 configurable wait and an explicit choice to proceed if stopping remains
 uncertain. [OPS-009](../contracts/operation-coordination.md#ops-009-pending-job-priority-and-force-start-direction)
-records the bounded direction; approximately 30 seconds was suggested, not
-selected as a fixed default.
+records the bounded direction. The owner then selected 30 seconds as the
+initial global default for the configurable wait; its allowed range remains
+undecided.
 The owner next chose a link from a container's associated stack to the stack
 details drawer rather than showing stack-wide output in the container drawer.
 LIVE-004/009 record this navigation direction; the current container
