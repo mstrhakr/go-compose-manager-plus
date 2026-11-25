@@ -160,7 +160,8 @@ connected review and executed tests.
 - Consumed by [PROJ](project-membership.md) for identifying selected projects;
   membership and active state stay PROJ-owned.
 - Consumed by [OPS-001](operation-coordination.md) for target/input descriptions
-  and execution-time revalidation. Preview is not an immutable source snapshot.
+  and execution-time revalidation; OPS-014 records one queued-Up change
+  scenario. Preview is not an immutable source snapshot.
 - Consumed by proposed local actions and the [LIVE dashboard](live-state.md).
   Action/update effects are not owned by resolution.
 - Consumed by [UPD](image-updates.md) for explicit Compose options overriding

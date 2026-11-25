@@ -575,6 +575,23 @@ files or decide execution-time target revalidation.
 
 **Enforcement:** Not implemented or verified.
 
+### OPS-014: Reconfirm Queued Up After Image Reference Changes
+
+When a manual Up was confirmed for a Compose file using image A, but that
+file changes to use image B before the queued job starts, do not execute the
+confirmed job against B. Report that the Compose configuration changed and
+require a new confirmation before submitting another Up. The existing job's
+confirmed options remain governed by OPS-013.
+
+**Approval:** On 2026-11-25 the owner selected reconfirmation for this queued
+Up scenario. Detection across other changes, included files and environment
+inputs, as well as other actions and execution-time races, remains to be
+refined. This does not select an immutable Compose-file snapshot.
+
+**Source provenance:** Direct standalone owner decision.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -637,6 +654,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
 - A manual Up confirmed with Force recreate Off remains Off when it starts,
   even if the global default changes to On while it waits. A subsequent
   confirmation uses the new default.
+- When a queued manual Up was confirmed for image A and the Compose file
+  changes to image B before execution, it does not run; a new confirmation
+  is required.
 - Move to top prioritizes a pending job without bypassing the worker limit,
   queue pause or earlier pending work for its stack.
 - Force start requests cancellation of a running same-stack job. If it is

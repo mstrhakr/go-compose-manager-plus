@@ -1054,6 +1054,10 @@ The owner later selected retaining the effective options confirmed for an
 accepted manual job, even when inherited defaults change before it starts.
 [OPS-013](../contracts/operation-coordination.md#ops-013-confirmed-manual-job-options)
 records that queue boundary without deciding future background or CI settings.
+The owner then selected stopping a queued manual Up for reconfirmation when
+its Compose file's image reference changes before execution.
+[OPS-014](../contracts/operation-coordination.md#ops-014-reconfirm-queued-up-after-image-reference-changes)
+records that scenario without deciding every input change or action.
 On 2026-11-25 the owner selected bounded manual-job output replay while running
 and for a one-hour prototype window after completion, with truncation indicated.
 The owner described one hour as the prototype default for most things and longer
