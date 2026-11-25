@@ -1022,7 +1022,10 @@ storage target. Storage placement, shared-store accounting and total-budget
 enforcement remain open; the target is not a verified filesystem quota.
 The owner selected oldest completed-job output before running-job output in
 the reviewed total-pressure scenario, with truncation indicated and job status
-retained. Pressure involving only running jobs remains open.
+retained. The owner then requested FIFO handling, avoiding readily identifiable
+blank lines and repeated copies of replace-in-place progress. The relationship
+between general FIFO and completed-output priority remains to be clarified;
+pressure involving only running jobs remains open.
 The Delete timeout's relationship to viewer-independent jobs and force-path
 safety remains for later review.
 
