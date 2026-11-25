@@ -288,7 +288,8 @@ uncertain start evidence remain separate decisions.
 
 When the user pauses the queue during normal operation, stop starting new jobs
 but allow already-running actions to finish. Pausing the queue does not request
-cancellation of those actions.
+cancellation of those actions. Explicit Force start can run the selected job
+as a one-job exception under OPS-009 while the queue remains paused.
 
 For the reviewed example of a manual Restart queued behind a running Up,
 keep the confirmed-unstarted Restart pending instead of reporting it as not
@@ -370,6 +371,11 @@ starting it may use one temporary extra worker beyond the configured limit.
 Cancellation is not rollback: warn that earlier effects may already have
 occurred.
 
+Force start is available while the global queue is paused: run only the
+selected job and keep the rest of the queue paused. The uncertain-action
+warning and explicit choice remain required when applicable; Force start does
+not automatically resume other jobs.
+
 Keep the stack's other pending jobs in the queue; the selected Force start job
 goes ahead of them. Do not remove those jobs automatically.
 
@@ -378,15 +384,16 @@ that the prior action may still be running and ask whether to start anyway.
 Only an explicit affirmative choice permits starting under that uncertainty;
 otherwise do not start it. The wait defaults to 30 seconds and can be changed
 in global settings; its allowed range remains to be decided. Cancellation
-failures, queue-pause behavior, limits on concurrent temporary workers and the
-precise stop-confirmation mechanism remain open.
+failures, limits on concurrent temporary workers and the precise
+stop-confirmation mechanism remain open.
 
 **Approval:** On 2026-11-25 the owner favored Move to top and requested Force
 start, selected cancellation and confirmation before starting when possible,
 and requested a configurable wait followed by an explicit overlap warning
 and choice when the prior stop cannot be confirmed. The owner then selected
 30 seconds as the initial global default and selected keeping the stack's
-other pending jobs rather than removing them.
+other pending jobs rather than removing them. The owner also selected allowing
+the selected Force start job to run while the rest of the queue remains paused.
 
 **Source provenance:** Direct standalone owner direction. Source-plugin
 cancellation or queue-priority mechanisms are not adopted by this decision.
@@ -464,6 +471,8 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   possible overlap.
 - Force starting a later pending stack job leaves the stack's other pending
   jobs in the queue and prioritizes the selected job ahead of them.
+- Force start can run the selected job while the global queue is paused,
+  without resuming the rest of the queue.
 - Force stop requires confirmation with a partial-effects warning, shows
   stopping while awaiting the result and reports uncertainty if termination
   cannot be confirmed.
@@ -507,8 +516,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   and that Restart is confirmed not to have begun, retain it pending in the
   paused global queue rather than executing it automatically. The user can
   remove it or explicitly resume the queue.
-- Pausing the queue during normal operation prevents new jobs from starting
-  without cancelling actions already running.
+- Pausing the queue during normal operation prevents ordinary new job starts
+  without cancelling actions already running; explicit Force start may run
+  only its selected job while the queue stays paused.
 - When work for a stack is running, an ordinary Delete is refused as
   busy without joining the queue, starting Down or removing project files.
 - When cancellation of a forced Delete is accepted, the folder is not deleted,
@@ -576,8 +586,9 @@ approved detailed outcome from choosing queueing alone.
 - 2026-11-25: Owner favored Move to top respecting limits and requested Force
   start with cancellation, a configurable wait initially set to 30 seconds
   and an explicit choice if stop remains uncertain. The owner selected keeping
-  other same-stack jobs pending rather than removing them. Remaining Force start
-  details need refinement.
+  other same-stack jobs pending rather than removing them, and allowing the
+  selected Force start job to run while the queue remains paused. Remaining
+  Force start details need refinement.
 - 2026-11-25: Owner selected confirmed Force stop with a partial-effects warning,
   stopping progress and truthful or uncertain outcome reporting.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack

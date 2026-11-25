@@ -1080,7 +1080,9 @@ uncertain. [OPS-009](../contracts/operation-coordination.md#ops-009-pending-job-
 records the bounded direction. The owner then selected 30 seconds as the
 initial global default for the configurable wait; its allowed range remains
 undecided. The owner selected keeping other same-stack jobs pending while the
-force-started job takes priority rather than removing them.
+force-started job takes priority rather than removing them. The owner also
+selected allowing the selected Force start job to run while the global queue
+remains paused, without resuming other queued jobs.
 The owner next selected confirmed Force stop for running jobs, with a warning
 about partial effects and truthful stopping/uncertain status.
 [OPS-010](../contracts/operation-coordination.md#ops-010-force-stop-a-running-job)
