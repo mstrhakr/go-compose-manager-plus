@@ -650,6 +650,11 @@ accessible from both their inventory tables and their details drawers, including
 keyboard and touch access. The same action uses the same permissions,
 confirmation and job regardless of entry point. Exact action availability,
 buttons versus menus, and dashboard access remain undecided.
+**Owner decision, 2026-11-25:** The container drawer should show its associated
+stack and allow opening that stack's details drawer from the association.
+Only link to a stack when the association can be resolved; a Compose label
+alone is not proof of a unique managed stack. Exact ambiguous or unavailable
+association presentation remains to refine.
 During implementation the owner explicitly requested removing stack-row
 expansion: stacks and containers use the same list component, and the drawer
 is the single resource-details surface. The existing permission-only Activate
@@ -749,13 +754,20 @@ the output observes the existing job rather than dispatching it again; do not
 automatically reopen the viewer after an application restart. OPS-005 owns
 the output's retention, bounds and completed-job restart behavior.
 
+Do not show stack-wide command output in the container drawer. Instead, use
+LIVE-004's associated-stack navigation to open the stack drawer and view that
+command's output there.
+
 **Approval:** On 2026-11-25 the owner requested on-demand access to the last
 command's output from stack and container details, including after app restart
-within the retention window. Exact layout, resource-to-job association,
-permissions, expired/unavailable output and other history navigation remain
-to refine.
+within the retention window, then selected stack-drawer navigation rather
+than displaying stack-wide output in the container drawer. Exact layout,
+resource-to-job association, permissions, expired/unavailable output and other
+history navigation remain to refine.
 
-**Enforcement:** Not implemented or verified.
+**Enforcement:** Last-command output and associated-stack navigation are not
+implemented or verified. The current container drawer shows a project label
+as read-only text.
 
 ## Dependencies
 
@@ -791,6 +803,9 @@ to refine.
 - Applicable stack/container actions are accessible from the corresponding
   inventory table and details drawer, including by touch and keyboard. Either
   entry point invokes the same action policy and job.
+- A container with a resolvable managed-stack association provides a link
+  from its details to that stack's details drawer. An ambiguous association
+  does not link to an unverified stack.
 - Resource settings/actions must retain their owning permission and execution
   policies. Reference-only controls and deferred tags/groups are not presented
   as working capabilities merely to fill the drawer.
@@ -807,6 +822,9 @@ to refine.
 - A user can find and open the latest applicable command's retained output
   from stack or container details without rerunning it; the viewer does not
   automatically reopen after an app restart (LIVE-009).
+- Stack-wide command output is accessed through stack details, not shown
+  in the container drawer. The container's associated-stack link opens
+  those stack details (LIVE-004/009).
 
 ### Current Settings Design Summary
 

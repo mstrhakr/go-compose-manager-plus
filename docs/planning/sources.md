@@ -1035,6 +1035,10 @@ restart without automatically reopening its viewer, and requested access to
 the latest command output from stack and container details. OPS-005 records
 the bounded restart behavior; [LIVE-009](../contracts/live-state.md#live-009-last-command-output-in-resource-details)
 records drawer access without deciding resource-to-job association.
+The owner next chose a link from a container's associated stack to the stack
+details drawer rather than showing stack-wide output in the container drawer.
+LIVE-004/009 record this navigation direction; the current container
+drawer displays its project label as text, not this new navigation.
 The Delete timeout's relationship to viewer-independent jobs and force-path
 safety remains for later review.
 
