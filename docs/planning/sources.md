@@ -1008,6 +1008,12 @@ now supersedes its earlier fixed Off per-invocation default, and
 records the bounded wait option. The owner also suggested a separate Recreate
 action, then clarified on 2026-11-25 that this was a misspeak: retain only the
 Force recreate option in the Up confirmation.
+On 2026-11-25 the owner selected bounded manual-job output replay while running
+and briefly after completion, with truncation indicated.
+[OPS-005](../contracts/operation-coordination.md#ops-005-bounded-manual-job-output-replay)
+records this without adopting the source plugin's terminal or retention
+mechanisms. Source `ui-operations.md` was consulted for viewer independence
+and missing-output qualifications.
 The Delete timeout's relationship to viewer-independent jobs and force-path
 safety remains for later review.
 

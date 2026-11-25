@@ -4,9 +4,9 @@ weight = 6
 +++
 # OPS: Operation Coordination
 
-**Status:** Draft / bounded same-stack queueing and manual job viewer independence
-approved; limited Delete decisions retained for deferred work; detailed queue and
-lifecycle policies awaiting review
+**Status:** Draft / bounded same-stack queueing, manual job viewer independence
+and bounded output replay approved; limited Delete decisions retained for
+deferred work; detailed queue and lifecycle policies awaiting review
 
 **Baseline:** Owner refinement on 2026-11-19, from product revision `7c42ef1`.
 Documentation-only decision record; no operation executor or queue exists.
@@ -74,13 +74,13 @@ connection must not stop or repeat the action.
 
 Distinguish queued, running, succeeded and failed work; a lost viewer or accepted
 request is not evidence of completion. Reopening the viewer attaches to the
-existing job, not a new dispatch. This does not promise that missed output is
-retained or replayed, nor that a job survives server restart.
+existing job, not a new dispatch. OPS-005 separately specifies bounded output
+replay; neither decision promises that a job survives server restart.
 
 **Approval:** Owner selected the server-owned job with immediate optional live
 viewing on 2026-11-24, for confirmed manual actions. Cancellation, output
-retention/replay, server interruption or restart recovery, viewer placement and
-automatic actions remain separate decisions.
+limits and retention duration, server interruption or restart recovery, viewer
+placement and automatic actions remain separate decisions.
 
 **Source provenance:** Source UI-OPS describes requests for action execution
 independent of navigation and viewer connections; its draft and terminal
@@ -158,6 +158,25 @@ adopted by this interaction direction.
 
 **Enforcement:** Not implemented or verified.
 
+### OPS-005: Bounded Manual Job Output Replay
+
+Retain a bounded amount of a manual job's output while it runs, including
+while its viewer is closed or disconnected, and for a short period after
+completion. Reopening the viewer shows retained earlier output for the same
+job as well as any new output. If older output was truncated, indicate that
+the view is incomplete rather than implying it contains the entire output.
+
+**Approval:** On 2026-11-25 the owner selected bounded replay during the job
+and briefly after completion, with an indication of truncation. Exact size,
+retention duration, storage, output access, restart behavior and handling of
+expired output remain separate decisions.
+
+**Source provenance:** Source UI-OPS describes viewer independence and
+explicit retention/missing-evidence concerns; this standalone decision does
+not adopt its terminal, receipt or cleanup mechanisms wholesale.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -201,6 +220,8 @@ Owner-approved outcome scenarios, not implemented or executed tests:
 - A confirmed manual action continues when its output viewer closes, the user
   navigates away or the viewer connection is lost; reopening observes the same
   job without dispatching it again.
+- Reopening a running or recently completed manual job shows retained earlier
+  output. If the bound truncated older output, the viewer indicates this.
 - When work for a stack is running, an ordinary Delete is refused as
   busy without joining the queue, starting Down or removing project files.
 - When cancellation of a forced Delete is accepted, the folder is not deleted,
@@ -228,7 +249,10 @@ approved detailed outcome from choosing queueing alone.
   timeout or GitHub pending-run replacement behavior.
 - 2026-11-24: Owner selected independent server-owned manual jobs with immediate
   optional output viewing; leaving or reopening the viewer does not stop or
-  repeat the action. Retention and interruption policies remain open.
+  repeat the action. OPS-005 later selects bounded output replay; exact limits
+  and interruption policies remain open.
+- 2026-11-25: Owner selected bounded manual-job output replay while running
+  and briefly after completion, with truncation indicated.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
   work. The owner described forced Delete confirmation, visible phases and
   cancellation that does not interrupt stopping actions. The owner later chose
