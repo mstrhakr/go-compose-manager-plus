@@ -1081,6 +1081,10 @@ records the bounded direction. The owner then selected 30 seconds as the
 initial global default for the configurable wait; its allowed range remains
 undecided. The owner selected keeping other same-stack jobs pending while the
 force-started job takes priority rather than removing them.
+The owner next selected confirmed Force stop for running jobs, with a warning
+about partial effects and truthful stopping/uncertain status.
+[OPS-010](../contracts/operation-coordination.md#ops-010-force-stop-a-running-job)
+records that bounded direction without adopting source cancellation mechanisms.
 The owner next chose a link from a container's associated stack to the stack
 details drawer rather than showing stack-wide output in the container drawer.
 LIVE-004/009 record this navigation direction; the current container

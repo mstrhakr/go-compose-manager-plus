@@ -329,8 +329,8 @@ exceptions.
 
 The owner requested a Force stop control for each running job, likely in a job
 details drawer, and pending-job priority controls. OPS-009 records the
-reviewed Move to top and Force start direction. Force stop's standalone
-effects and presentation remain to be refined.
+reviewed Move to top and Force start direction; OPS-010 records the bounded
+standalone Force stop behavior. Exact presentation remains to be refined.
 
 Design the shared queue to accommodate future background jobs, including
 update checks and background updates. Lightweight status refreshes remain
@@ -393,6 +393,25 @@ cancellation or queue-priority mechanisms are not adopted by this decision.
 
 **Enforcement:** Not implemented or verified.
 
+### OPS-010: Force Stop A Running Job
+
+Offer Force stop for a running job. Before requesting cancellation, require
+confirmation and warn that partial changes may remain; stopping does not
+automatically roll them back. After the request, show that stopping is in
+progress until the result is known. Report the actual result if confirmed;
+if termination cannot be confirmed, show that stopping is uncertain rather
+than claiming the job stopped.
+
+**Approval:** On 2026-11-25 the owner selected this confirmation, cancellation
+request and truthful-result behavior. The exact cancellation mechanism,
+timeout, output, job terminal states, queue release, child processes and
+external Docker effects remain separate decisions.
+
+**Source provenance:** Direct standalone owner decision; source-plugin
+cancellation mechanics are not adopted by this direction.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -445,6 +464,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   possible overlap.
 - Force starting a later pending stack job leaves the stack's other pending
   jobs in the queue and prioritizes the selected job ahead of them.
+- Force stop requires confirmation with a partial-effects warning, shows
+  stopping while awaiting the result and reports uncertainty if termination
+  cannot be confirmed.
 - The global queue design can accommodate future background jobs without
   requiring background checks or updates in the initial action slice.
 - A queued deployment still targets its requested Git commit under GIT-003;
@@ -555,7 +577,9 @@ approved detailed outcome from choosing queueing alone.
   start with cancellation, a configurable wait initially set to 30 seconds
   and an explicit choice if stop remains uncertain. The owner selected keeping
   other same-stack jobs pending rather than removing them. Remaining Force start
-  and standalone Force stop details need refinement.
+  details need refinement.
+- 2026-11-25: Owner selected confirmed Force stop with a partial-effects warning,
+  stopping progress and truthful or uncertain outcome reporting.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
   work. The owner described forced Delete confirmation, visible phases and
   cancellation that does not interrupt stopping actions. The owner later chose
