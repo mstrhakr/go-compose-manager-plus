@@ -414,7 +414,9 @@ The initial single-resolution window is one hour, with target sample intervals
 of 15 seconds for Low, 5 seconds for Medium and 1 second for High. On 2026-11-25
 the owner selected a longer-term SQLite direction of up to one hour detailed
 and one-minute summaries for older history, up to 24 hours total. The storage
-target may shorten history; summary details and pressure behavior remain open.
+target may shorten history. Each available metric's minute summary retains its
+average and highest observed value; averaging details and pressure behavior
+remain open.
 This is not implemented. For the initial version, samples older than one hour
 may expire without downsampling, with the limit made clear in the UI. The
 initial observability view defaults to the last hour and uses a

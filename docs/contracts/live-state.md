@@ -136,11 +136,15 @@ On 2026-11-25 the owner selected SQLite for a two-resolution metrics history:
 retain detailed samples for up to one hour and use one-minute summaries for
 older history, with up to 24 hours total. Recent dashboard and container views
 can use detailed samples at the selected collection cadence. Collection remains
-opt-in, and a storage target may shorten history before 24 hours. Summary
-fields, handling gaps and partial buckets, pressure behavior for the tiered
-store, and longer-range presentation remain to be refined. This supersedes
-the initial single-resolution limit as the longer-term direction; it does not
-change the current one-hour implementation or authorize runtime changes.
+opt-in, and a storage target may shorten history before 24 hours. For each
+available metric, the owner selected retaining the average and highest observed
+value in each one-minute summary. Missing observations are not zeroes, and a
+peak represents the highest sampled value, not unseen spikes between samples.
+Average weighting, coverage and partial-bucket representation, pressure behavior
+for the tiered store, and longer-range presentation remain to be refined. This
+supersedes the initial single-resolution limit as the longer-term direction;
+it does not change the current one-hour implementation or authorize runtime
+changes.
 
 For the first collection slice, the owner selected per-container CPU utilization,
 memory usage and limit, network receive/transmit byte rates, and block read/write
@@ -867,8 +871,10 @@ as read-only text.
   retaining the separate latest pre-window state baseline for context. Raw
   metrics retain their one-hour window; early pressure eviction is undecided.
 - SQLite metrics history uses detailed samples for up to one hour and
-  one-minute summaries for older history, up to 24 hours total. Storage
-  pressure may shorten history; the summary and pressure details need review.
+  one-minute summaries for older history, up to 24 hours total. For each
+  available metric, summaries preserve the average and highest observed value
+  without treating missing observations as zero. Storage pressure may shorten
+  history; the remaining summary and pressure details need review.
 
 ### Current Settings Design Summary
 
