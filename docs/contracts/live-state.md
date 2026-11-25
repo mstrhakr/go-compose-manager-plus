@@ -132,6 +132,16 @@ exception does not approve discarding raw data before scheduled downsampling
 once longer-term tiers are implemented. Automatic tuning, preset defaults,
 confirmation and data-retention effects when changing settings remain open.
 
+On 2026-11-25 the owner selected SQLite for a two-resolution metrics history:
+retain detailed samples for up to one hour and use one-minute summaries for
+older history, with up to 24 hours total. Recent dashboard and container views
+can use detailed samples at the selected collection cadence. Collection remains
+opt-in, and a storage target may shorten history before 24 hours. Summary
+fields, handling gaps and partial buckets, pressure behavior for the tiered
+store, and longer-range presentation remain to be refined. This supersedes
+the initial single-resolution limit as the longer-term direction; it does not
+change the current one-hour implementation or authorize runtime changes.
+
 For the first collection slice, the owner selected per-container CPU utilization,
 memory usage and limit, network receive/transmit byte rates, and block read/write
 byte rates. Show running and health-check state, including no health check and
@@ -510,13 +520,15 @@ other feature settings, rather than duplicating an observability-specific
 pattern. Future features' actual options and behavior require their own decisions.
 
 The owner selected SQLite for the initial one-hour metrics implementation,
-separate from application state, after the tstorage failure probe. A future
-optional TimescaleDB backend is a possibility, not an implemented feature or
-an approval of its retention limits. Longer SQLite limits and differences
-between backends require evidence and a later decision. Netdata-style historical retention and a
-UniFi-inspired display are design goals, not approval of a longer-term
-retention duration, aggregation, disk limit or visual implementation. The owner wants
-the storage budget managed toward approximately 90% usage, reserving roughly
+separate from application state, after the tstorage failure probe, and later
+selected the two-resolution 24-hour SQLite direction above. A future optional
+TimescaleDB backend is a possibility, not an implemented feature or an approval
+of its retention limits. The owner suggested up to a year as a possible future
+goal; its scope, sizing and backend differences remain undecided. Netdata-style
+historical retention and a UniFi-inspired display are design goals, not
+approval of additional retention, aggregation, disk limits or visual
+implementation. The owner wants the storage budget managed toward approximately
+90% usage, reserving roughly
 10% as working headroom. For later tiered retention, downsampling should happen
 before eligible raw data is removed; configurations known to prevent that
 should be rejected. This is a
@@ -532,8 +544,9 @@ authorize Compose mutations or imply that unavailable metrics are zero.
 
 **Approval:** Owner selected the opt-in collection boundary, initial preset
 sampling targets, first collection scope and the above product and storage
-directions on 2026-11-22. Other metrics, collection edge cases, remaining preset behavior,
-longer-term retention/downsampling, resource budgets,
+directions on 2026-11-22 and selected the 24-hour SQLite tier direction on
+2026-11-25. Other metrics, collection edge cases, remaining preset behavior,
+downsampling details, resource budgets,
 recovery and other presentation details remain unresolved outside the bounded
 Settings/chart refinement below. The storage dependency's fitness and
 operational characteristics still need evaluation.
@@ -853,6 +866,9 @@ as read-only text.
 - Container state changes and events remain eligible for up to 24 hours,
   retaining the separate latest pre-window state baseline for context. Raw
   metrics retain their one-hour window; early pressure eviction is undecided.
+- SQLite metrics history uses detailed samples for up to one hour and
+  one-minute summaries for older history, up to 24 hours total. Storage
+  pressure may shorten history; the summary and pressure details need review.
 
 ### Current Settings Design Summary
 

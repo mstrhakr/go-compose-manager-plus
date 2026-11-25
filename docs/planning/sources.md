@@ -52,6 +52,14 @@ lightweight. The initial observability view should default to the last hour and
 use a timeline synchronized with the charts; longer ranges and custom
 timeframes are future advanced options. Display aggregation is distinct from
 the retained sampling resolution.
+On 2026-11-25 the owner selected SQLite for up to 24 hours of metrics history:
+up to one hour of detailed samples, then one-minute summaries for older
+history, subject to storage limits. The owner suggested optional TimescaleDB
+could eventually support up to a year, but did not settle its retention or
+design. Summary fields, pressure behavior and realistic sizing require further
+review and verification; the existing one-hour implementation is unchanged.
+The [synthetic SQLite measurement](../verification.md#synthetic-sqlite-one-hour-measurement)
+covers one-hour sample-only workloads, not 24-hour summaries or peak usage.
 The owner also requested historical logs correlated with usage and relevant
 context in the same observability timeline for incident investigation. Log
 sources, retention, synchronization and access remain to be refined.
