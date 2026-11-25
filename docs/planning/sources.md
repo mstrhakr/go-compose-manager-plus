@@ -1058,7 +1058,9 @@ For global concurrency, the owner selected Low/Medium/High worker presets of
 1/2/4 plus Custom and requested Go workers consuming the queue.
 [OPS-008](../contracts/operation-coordination.md#ops-008-global-queue-worker-concurrency-direction)
 records that direction while leaving Custom bounds, unlimited concurrency and
-queue ordering open.
+queue ordering open. The owner then selected designing the shared queue for
+future background jobs, including checks and updates, without bringing those
+jobs or their scheduling policies into the initial action slice.
 The owner next chose a link from a container's associated stack to the stack
 details drawer rather than showing stack-wide output in the container drawer.
 LIVE-004/009 record this navigation direction; the current container

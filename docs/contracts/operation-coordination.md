@@ -301,6 +301,13 @@ proposed presets are Low: 1, Medium: 2 and High: 4 concurrent actions, and
 the owner selected these bounded presets plus a Custom option. All settings,
 including Custom, preserve OPS-001's same-stack serialization.
 
+Design the shared queue to accommodate future background jobs, including
+update checks and background updates. Lightweight status refreshes remain
+outside this direction. Background checks are read-only and updates mutate
+containers; their scheduling, priority, coordination, resource limits and
+worker-concurrency accounting require separate decisions. This does not
+authorize implementing background jobs in the initial action slice.
+
 The Custom control may be a slider; its allowed range and whether an
 unlimited choice is offered remain undecided. The presets are initial
 direction, not measured safe host limits. This does not establish a default
@@ -310,7 +317,8 @@ discussion and has not superseded OPS-006/007.
 
 **Approval:** On 2026-11-25 the owner selected bounded Low/Medium/High
 concurrency presets plus Custom, and requested Go workers consuming a global
-queue. Exact Custom bounds and unlimited concurrency remain open.
+queue. The owner then selected designing that shared queue for future
+background jobs. Exact Custom bounds and unlimited concurrency remain open.
 
 **Source provenance:** Direct standalone owner decision; source-plugin queue
 mechanisms and concurrency limits are not adopted by this direction.
@@ -356,6 +364,8 @@ Owner-approved outcome scenarios, not implemented or executed tests:
 - The global queue uses the selected Low, Medium or High worker concurrency
   of 1, 2 or 4 stack actions respectively, without running two actions for
   the same stack concurrently. Custom remains subject to that same-stack rule.
+- The global queue design can accommodate future background jobs without
+  requiring background checks or updates in the initial action slice.
 - A queued deployment still targets its requested Git commit under GIT-003;
   waiting does not authorize retargeting it to a newer branch head.
 - A waiting receipt or queue status is not reported as running or successful
@@ -451,7 +461,9 @@ approved detailed outcome from choosing queueing alone.
   queued behind that Up as not run after app restart, without automatic resumption.
 - 2026-11-25: Owner selected a global queue with Go workers, bounded
   Low/Medium/High concurrency presets of 1/2/4 and a Custom option. Custom
-  bounds and unlimited concurrency remain under review.
+  bounds and unlimited concurrency remain under review. The owner subsequently
+  selected the same queue as the future home for background jobs, with their
+  detailed policies deferred.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
   work. The owner described forced Delete confirmation, visible phases and
   cancellation that does not interrupt stopping actions. The owner later chose
