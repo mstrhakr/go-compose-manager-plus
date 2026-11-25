@@ -1073,7 +1073,12 @@ running actions.
 The owner subsequently clarified that the default recovery pause applies only
 to affected stacks, not the global queue, and requested a setting with pause
 by default and possible automatic retry or skip-and-continue choices. The
-automatic choices and their safety effects remain to be refined.
+owner then selected Skip and continue without retry, retaining and displaying
+the unknown outcome while later actions may proceed. Automatic retry and other
+safety details remain to be refined. The owner also requested a historical
+queue or equivalent view for reviewing past job status and outcome;
+[OPS-012](../contracts/operation-coordination.md#ops-012-historical-job-outcomes)
+records this without deciding its retention or storage.
 The owner then selected oldest-eligible queue scheduling that skips busy stacks
 and requested Force stop for running jobs and Force start or Move to top for
 pending jobs, likely using a details drawer. Those controls' effects and safety

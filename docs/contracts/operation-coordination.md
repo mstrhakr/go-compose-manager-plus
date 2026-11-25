@@ -291,9 +291,12 @@ paused. This replaces the earlier 30-second check and separate override; it
 does not claim that the earlier work has stopped.
 
 The owner requested a setting with pause as the default and possible automatic
-retry or skip-and-continue choices. The precise effects, eligibility and safety
-of those automatic choices remain to refine; selecting this direction does not
-authorize silently retrying an uncertain action under the default policy.
+retry or skip-and-continue choices. For Skip and continue, retain the
+interrupted action's unknown outcome, do not retry it, and allow later actions
+for that stack to proceed automatically. Show the uncertainty because earlier
+work may still overlap. Automatic retry eligibility and safety, the setting's
+scope, and other recovery details remain to refine; selecting this direction
+does not authorize silently retrying an uncertain action under the default policy.
 
 **Approval:** On 2026-11-25 the owner selected unknown outcome, state refresh
 and no automatic retry for the reviewed running-Up restart scenario, followed
@@ -303,8 +306,9 @@ running, then selected an explicit warned administrator override after a
 override with a warning and explicit choice when resuming the paused queue.
 The owner subsequently clarified that the default recovery pause applies only
 to affected stacks, and requested configurable retry or skip-and-continue
-alternatives. OPS-007 owns retained pending work; automatic recovery details,
-storage failure and other recovery cases remain separate decisions.
+alternatives. The owner then selected the reviewed Skip and continue semantics.
+OPS-007 owns retained pending work; automatic retry details, storage failure
+and other recovery cases remain separate decisions.
 
 **Source provenance:** Source UI-OPS-11 calls for explicit missing evidence
 and no fabricated completion after restart; its source contract does not prove
@@ -394,10 +398,11 @@ reviewed eligible-job scenario. OPS-006/007 record the reviewed paused-queue
 restart and resumption decisions.
 
 The owner requested global settings for startup queue state and retrying
-partially finished actions. OPS-006/007 record the default affected-stack pause;
-the automatic choices, independent global-pause behavior and safety effects need
-refinement. OPS-011 records a bounded decision on
-duplicate pending background jobs; other scheduling details remain open.
+partially finished actions. OPS-006/007 record the default affected-stack pause
+and a bounded Skip and continue choice; automatic retry, independent
+global-pause behavior and other safety effects need refinement. OPS-011 records
+a bounded decision on duplicate pending background jobs; other scheduling
+details remain open.
 The owner also requested settings for a per-stack pending-action limit and
 overflow behavior, suggesting choices such as replacement or warning without
 accepting the new job. OPS-001 records the initial limit of one pending manual
@@ -510,6 +515,24 @@ that defaults to no change.
 
 **Source provenance:** Direct standalone owner decision; source-plugin
 scheduling and deduplication mechanisms are not adopted by this direction.
+
+**Enforcement:** Not implemented or verified.
+
+### OPS-012: Historical Job Outcomes
+
+Provide a history of jobs so users can return to inspect their status and
+outcome after they leave the active queue. Distinguish confirmed outcomes
+from an interrupted action whose outcome is unknown. A historical record does
+not imply the corresponding action was rolled back or that all output remains
+available. OPS-005 separately owns bounded output retention and replay.
+
+**Approval:** On 2026-11-25 the owner requested a historical queue or similar
+view for looking back at job status and outcome. Exact history layout,
+retention, storage, access, restart durability, resource association and
+handling of cancelled or removed pending jobs remain to refine.
+
+**Source provenance:** Direct standalone owner direction. Source-plugin
+receipt and terminal history mechanisms are not adopted by this direction.
 
 **Enforcement:** Not implemented or verified.
 
@@ -628,6 +651,11 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   stack, not unrelated stacks. Choosing Resume presents a partial-effects and
   possible-overlap warning; declining keeps that stack paused, and accepting
   does not retry the uncertain action.
+- If Skip and continue is explicitly configured, an interrupted action remains
+  marked outcome unknown and is not retried; later stack actions may proceed
+  automatically, with the uncertainty visible.
+- Users can revisit job status and outcome in history after jobs leave the
+  active queue; an unknown outcome is not presented as success or failure.
 - If an app restart interrupts an Up with a manual Restart queued behind it,
   and that Restart is confirmed not to have begun, retain it pending in the
   global queue rather than executing it automatically under the default
@@ -694,7 +722,8 @@ interruption/restart cases.
   the owner subsequently superseded the check and separate override with a
   warning and explicit user choice on resumption. The owner later limited the
   default recovery pause to affected stacks and requested configurable
-  automatic retry or skip-and-continue alternatives.
+  automatic retry or skip-and-continue alternatives. The owner selected Skip
+  and continue without retry while preserving and displaying unknown status.
 - 2026-11-25: Owner selected reporting a confirmed-unstarted manual Restart
   queued behind that Up as not run after app restart, without automatic
   resumption. The owner later superseded that discard decision with a paused
@@ -723,6 +752,8 @@ interruption/restart cases.
   Force start details need refinement.
 - 2026-11-25: Owner selected confirmed Force stop with a partial-effects warning,
   stopping progress and truthful or uncertain outcome reporting.
+- 2026-11-25: Owner requested a historical queue or equivalent view for
+  reviewing past job status and outcomes; retention and presentation remain open.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
   work. The owner described forced Delete confirmation, visible phases and
   cancellation that does not interrupt stopping actions. The owner later chose
