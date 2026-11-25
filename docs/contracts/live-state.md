@@ -326,7 +326,19 @@ or migration-verified.
 Layout approval alone does not settle default amounts, per-database file/index/WAL
 accounting, cross-store expiry/recovery, migration or eviction policy.
 
-The owner then approved read-only Docker container stdout/stderr as the initial
+On 2026-11-25 the owner amended that layout: metric samples and container
+state/event history should use separate SQLite databases with independently
+configurable targets. Logs and durable application state remain separate.
+The targets isolate accounting, not the physical disk; disk-full can affect
+multiple stores. The new target amounts, existing-settings mapping, filenames,
+state/event pressure behavior and cross-store recovery remain undecided.
+The owner permits dropping existing prototype observability history during
+the transition rather than requiring history migration; this does not approve
+discarding accounts, settings or other durable application state. The split
+and transition are not implemented or verified, and this decision alone does
+not authorize runtime changes.
+
+Earlier, the owner approved read-only Docker container stdout/stderr as the initial
 source and authorized beginning implementation. Preserve the original message
 alongside Docker timestamp, receipt timestamp, immutable container ID and stream;
 decode transport framing rather than storing raw Docker wire frames. Structured
@@ -483,6 +495,8 @@ configured amounts are not overwritten on upgrade. The answer does not assign
 named storage presets or settle accounting, eviction, migration or the other
 source preference seeds. No one-hour guarantee is implied: the sample-only
 benchmark and variable log-volume limitations were explained before selection.
+The later state/event database split does not yet select how the existing
+metrics/state target maps to the two new targets.
 
 The owner next selected **rolling history within each history database** under
 pressure. Remove oldest eligible records in bounded batches before their
@@ -875,6 +889,9 @@ as read-only text.
   available metric, summaries preserve the average and highest observed value
   without treating missing observations as zero. Storage pressure may shorten
   history; the remaining summary and pressure details need review.
+- Metrics and container state/events use separate SQLite databases and
+  configurable storage targets. Their history may be reset in the prototype
+  transition without resetting durable application state.
 
 ### Current Settings Design Summary
 

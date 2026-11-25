@@ -500,7 +500,15 @@ disk and application process. Defaults, file/index/WAL accounting, migration,
 cross-store expiry/recovery and eviction are not settled by the layout choice.
 No runtime or migration verification is implied by this decision record.
 
-The owner next selected
+On 2026-11-25 the owner selected separate SQLite databases and configurable
+targets for metrics and container state/events, amending the prior combined
+`metrics.db` layout. The owner permits dropping existing prototype observability
+history rather than migrating it; accounts, settings and other durable
+application state are outside that permission. New target amounts,
+existing-setting mapping, state/event pressure policy and implementation
+remain open. The separate files still share the host disk.
+
+Before that amendment, the owner selected
 "128 MB metrics / 256 MB logs — recommended" as independent initial targets
 using decimal MB (128,000,000 / 256,000,000 bytes). The offered scenario included
 the executed 50-container, one-second sample-only measurement (49.73 MB at

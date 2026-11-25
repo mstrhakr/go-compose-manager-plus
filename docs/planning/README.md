@@ -131,10 +131,16 @@ The owner selected hiding retained history while a source is Off without
 erasing it; normal age eligibility and preserved preferences remain. Dormant
 cleanup and in-flight stop/flush are separate pending decisions.
 The owner selected the three-database layout on 2026-11-24, amending the
-earlier same-history-file request. Production capture now uses managed
+earlier same-history-file request. On 2026-11-25 the owner amended it again:
+metrics and container state/events are to use separate SQLite databases with
+independently configurable targets. Existing prototype observability history
+may be dropped during that transition; accounts, settings and other durable
+application state are outside that permission. Target amounts, existing-setting
+mapping and state/event pressure behavior remain open; the split is not
+implemented. Production capture currently uses managed
 `logs.db`, preserving legacy rows in `metrics.db` without destructive migration.
 On 2026-11-25 the owner selected a separate SQLite database shared by all job
-outputs, adding a fourth database to the future action design. It is not yet
+outputs, adding another database to the future action design. It is not yet
 implemented; job-status storage and recovery remain separate decisions.
 Independent source controls, preset transports, budget enforcement and the
 approved defaults/migration policy have local implementation evidence under
