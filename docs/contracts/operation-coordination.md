@@ -79,8 +79,8 @@ replay; neither decision promises that a job survives server restart.
 
 **Approval:** Owner selected the server-owned job with immediate optional live
 viewing on 2026-11-24, for confirmed manual actions. Cancellation, output
-limits and retention duration, server interruption or restart recovery, viewer
-placement and automatic actions remain separate decisions.
+size limits and longer retention, server interruption or restart recovery,
+viewer placement and automatic actions remain separate decisions.
 
 **Source provenance:** Source UI-OPS describes requests for action execution
 independent of navigation and viewer connections; its draft and terminal
@@ -161,15 +161,20 @@ adopted by this interaction direction.
 ### OPS-005: Bounded Manual Job Output Replay
 
 Retain a bounded amount of a manual job's output while it runs, including
-while its viewer is closed or disconnected, and for a short period after
-completion. Reopening the viewer shows retained earlier output for the same
-job as well as any new output. If older output was truncated, indicate that
-the view is incomplete rather than implying it contains the entire output.
+while its viewer is closed or disconnected. The prototype's completed-job
+output retention window is one hour after completion, subject to the output
+size bound and unresolved availability constraints. Reopening the viewer shows
+retained earlier output for the same job as well as any new output. If older
+output was truncated, indicate that the view is incomplete rather than
+implying it contains the entire output.
 
 **Approval:** On 2026-11-25 the owner selected bounded replay during the job
-and briefly after completion, with an indication of truncation. Exact size,
-retention duration, storage, output access, restart behavior and handling of
-expired output remain separate decisions.
+and after completion, with an indication of truncation, then selected a
+one-hour completed-output window for the prototype. The owner described
+one hour as the prototype default for most things and longer retention through
+a later TimescaleDB option; this is not a blanket retention rule for all data.
+Exact size, storage, output access, restart behavior, handling of expired
+output and future longer-retention behavior remain separate decisions.
 
 **Source provenance:** Source UI-OPS describes viewer independence and
 explicit retention/missing-evidence concerns; this standalone decision does
@@ -221,7 +226,8 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   navigates away or the viewer connection is lost; reopening observes the same
   job without dispatching it again.
 - Reopening a running or recently completed manual job shows retained earlier
-  output. If the bound truncated older output, the viewer indicates this.
+  output within the prototype's one-hour completed-output window. If the
+  bound truncated older output, the viewer indicates this.
 - When work for a stack is running, an ordinary Delete is refused as
   busy without joining the queue, starting Down or removing project files.
 - When cancellation of a forced Delete is accepted, the folder is not deleted,
@@ -252,7 +258,8 @@ approved detailed outcome from choosing queueing alone.
   repeat the action. OPS-005 later selects bounded output replay; exact limits
   and interruption policies remain open.
 - 2026-11-25: Owner selected bounded manual-job output replay while running
-  and briefly after completion, with truncation indicated.
+  and for a one-hour prototype window after completion, with truncation
+  indicated. Longer retention is a later TimescaleDB direction.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
   work. The owner described forced Delete confirmation, visible phases and
   cancellation that does not interrupt stopping actions. The owner later chose

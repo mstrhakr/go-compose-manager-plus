@@ -1009,7 +1009,10 @@ records the bounded wait option. The owner also suggested a separate Recreate
 action, then clarified on 2026-11-25 that this was a misspeak: retain only the
 Force recreate option in the Up confirmation.
 On 2026-11-25 the owner selected bounded manual-job output replay while running
-and briefly after completion, with truncation indicated.
+and for a one-hour prototype window after completion, with truncation indicated.
+The owner described one hour as the prototype default for most things and longer
+retention through TimescaleDB as a later direction, not a blanket rule for all
+data types.
 [OPS-005](../contracts/operation-coordination.md#ops-005-bounded-manual-job-output-replay)
 records this without adopting the source plugin's terminal or retention
 mechanisms. Source `ui-operations.md` was consulted for viewer independence
