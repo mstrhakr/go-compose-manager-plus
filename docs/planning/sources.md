@@ -1073,7 +1073,12 @@ running actions.
 The owner then selected oldest-eligible queue scheduling that skips busy stacks
 and requested Force stop for running jobs and Force start or Move to top for
 pending jobs, likely using a details drawer. Those controls' effects and safety
-boundaries remain under review.
+boundaries remain under review. The owner favored Move to top and selected
+cancelling and confirming stop before Force start when possible, with a
+configurable wait and an explicit choice to proceed if stopping remains
+uncertain. [OPS-009](../contracts/operation-coordination.md#ops-009-pending-job-priority-and-force-start-direction)
+records the bounded direction; approximately 30 seconds was suggested, not
+selected as a fixed default.
 The owner next chose a link from a container's associated stack to the stack
 details drawer rather than showing stack-wide output in the container drawer.
 LIVE-004/009 record this navigation direction; the current container

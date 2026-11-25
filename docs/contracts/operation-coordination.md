@@ -44,7 +44,9 @@ bounded; no unbounded backlog is approved.
 
 After restart, the explicit warned queue-resume decision in OPS-006/007 can
 allow a new manager action while an earlier action's execution is uncertain.
-The manager cannot guarantee serialization with work it can no longer observe.
+The warned Force start decision in OPS-009 can likewise allow an overlap when
+stopping the earlier job cannot be confirmed. The manager cannot guarantee
+serialization with work it can no longer observe.
 
 Queued work is visibly distinguishable from running work and from completion.
 The caller can learn that a request is waiting; queue acceptance must not claim
@@ -324,10 +326,9 @@ skip it to start the next eligible action for a different stack; that does not
 permit two managed actions to execute concurrently for the busy stack.
 
 The owner requested a Force stop control for each running job, likely in a job
-details drawer, and a Force start or Move to top control for pending jobs.
-Their exact effects, warnings, priority interaction, safety boundaries and
-presentation remain to be refined; this request does not yet authorize
-bypassing concurrency or same-stack serialization.
+details drawer, and pending-job priority controls. OPS-009 records the
+reviewed Move to top and Force start direction. Force stop's standalone
+effects and presentation remain to be refined.
 
 Design the shared queue to accommodate future background jobs, including
 update checks and background updates. Lightweight status refreshes remain
@@ -351,6 +352,38 @@ Exact Custom bounds, unlimited concurrency and requested job controls remain ope
 
 **Source provenance:** Direct standalone owner decision; source-plugin queue
 mechanisms and concurrency limits are not adopted by this direction.
+
+**Enforcement:** Not implemented or verified.
+
+### OPS-009: Pending Job Priority And Force Start Direction
+
+Offer Move to top for a pending job, prioritizing it among waiting jobs while
+respecting the worker limit, queue pause and same-stack serialization. Its
+priority does not bypass earlier pending actions on the same stack.
+
+Offer a distinct, confirmed Force start for a selected pending job. Request
+cancellation of the running job on that stack and prioritize the selected
+job once the earlier job is confirmed stopped. For this explicit action,
+starting it may use one temporary extra worker beyond the configured limit.
+Cancellation is not rollback: warn that earlier effects may already have
+occurred.
+
+If stopping cannot be confirmed within a configurable wait, prompt the user
+that the prior action may still be running and ask whether to start anyway.
+Only an explicit affirmative choice permits starting under that uncertainty;
+otherwise do not start it. The user suggested approximately 30 seconds for the
+wait; its default and allowed settings remain to be decided. The outcome of
+other pending jobs on the stack, cancellation failures, queue-pause behavior,
+limits on concurrent temporary workers and the precise stop-confirmation
+mechanism remain open.
+
+**Approval:** On 2026-11-25 the owner favored Move to top and requested Force
+start, selected cancellation and confirmation before starting when possible,
+and requested a configurable wait followed by an explicit overlap warning
+and choice when the prior stop cannot be confirmed.
+
+**Source provenance:** Direct standalone owner direction. Source-plugin
+cancellation or queue-priority mechanisms are not adopted by this decision.
 
 **Enforcement:** Not implemented or verified.
 
@@ -396,6 +429,12 @@ Owner-approved outcome scenarios, not implemented or executed tests:
 - When stack A is running and its next pending action precedes stack B's
   pending action, an available worker can start B while A waits. Pending
   actions for each stack retain their requested order.
+- Move to top prioritizes a pending job without bypassing the worker limit,
+  queue pause or earlier pending work for its stack.
+- Force start requests cancellation of a running same-stack job. If it is
+  confirmed stopped, the selected job can start with one temporary extra worker.
+  If stopping remains uncertain after the configured wait, the selected job
+  starts only after an explicit warned choice to proceed despite possible overlap.
 - The global queue design can accommodate future background jobs without
   requiring background checks or updates in the initial action slice.
 - A queued deployment still targets its requested Git commit under GIT-003;
@@ -501,8 +540,11 @@ approved detailed outcome from choosing queueing alone.
   bounds and unlimited concurrency remain under review. The owner subsequently
   selected the same queue as the future home for background jobs, with their
   detailed policies deferred, and selected oldest-eligible scheduling that
-  skips busy stacks. Force stop and pending-job priority controls were
-  requested but need separate refinement.
+  skips busy stacks. Force stop and pending-job priority controls were requested.
+- 2026-11-25: Owner favored Move to top respecting limits and requested Force
+  start with cancellation, a configurable wait and an explicit choice if stop
+  remains uncertain. Remaining Force start and standalone Force stop details
+  need refinement.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
   work. The owner described forced Delete confirmation, visible phases and
   cancellation that does not interrupt stopping actions. The owner later chose
