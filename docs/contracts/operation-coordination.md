@@ -168,6 +168,13 @@ retained earlier output for the same job as well as any new output. If older
 output was truncated, indicate that the view is incomplete rather than
 implying it contains the entire output.
 
+Retained completed-job output remains accessible after an application restart
+within that one-hour window, subject to the same bounds and storage
+availability. Retain enough metadata to find the output again without
+rerunning the action. Do not automatically reopen the viewer after restart;
+LIVE-009 owns the requested drawer access. Restart behavior for jobs that
+were still running remains undecided.
+
 Bound output both per job and in total. The prototype per-job limit is 1 MiB
 (1,048,576 bytes) of retained output. When a job exceeds that limit, discard
 oldest output and retain the newest within the bound, including when a single
@@ -212,9 +219,10 @@ completed-output-first eviction, then selected global FIFO instead. The owner
 requested avoiding readily identifiable blank lines and repeated progress
 redraws, and selected continuing an already running action with a warning
 when output storage fails. The owner selected one dedicated SQLite output
-database shared by all jobs. Job-status storage, output access, restart
-behavior, handling of expired output and future longer-retention behavior
-remain separate decisions.
+database shared by all jobs, then selected completed-output access after an app
+restart without automatically reopening the viewer. Job-status storage,
+in-flight job restart behavior, handling of expired output and future
+longer-retention behavior remain separate decisions.
 
 **Source provenance:** Source UI-OPS describes viewer independence and
 explicit retention/missing-evidence concerns; this standalone decision does
@@ -237,8 +245,8 @@ not adopt its terminal, receipt or cleanup mechanisms wholesale.
   Lifecycle-action contracts still need adoption;
   a folder/display name is not proof of a safe runtime target.
 - Consumed by [LIVE](live-state.md) for queued/executing presentation and
-  optional manual-job viewing under OPS-002. Metrics and
-  viewer transport are not execution ownership or completion evidence.
+  optional manual-job viewing under OPS-002 and drawer access under LIVE-009.
+  Metrics and viewer transport are not execution ownership or completion evidence.
   LIVE's owner-requested overall action/activity timeline must use actual
   operation status rather than infer success or causation from nearby Docker
   container events. Operation-history persistence and container linking remain
@@ -268,6 +276,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
 - Reopening a running or recently completed manual job shows retained earlier
   output within the prototype's one-hour completed-output window. If the
   bound truncated older output, the viewer indicates this.
+- After an application restart within that window, retained completed-job
+  output can be opened without automatically reopening its viewer or rerunning
+  the action.
 - Job output has both per-job and total bounds. Exceeding the 1 MiB per-job
   limit, including with a single oversized chunk, retains the newest output
   within that bound and indicates truncation.
@@ -326,6 +337,8 @@ approved detailed outcome from choosing queueing alone.
   about lost output if output storage fails.
 - 2026-11-25: Owner selected a dedicated SQLite output database shared by all
   jobs, leaving job-status storage and recovery separate.
+- 2026-11-25: Owner selected on-demand access to retained completed-job output
+  after application restart, without automatically reopening the viewer.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
   work. The owner described forced Delete confirmation, visible phases and
   cancellation that does not interrupt stopping actions. The owner later chose

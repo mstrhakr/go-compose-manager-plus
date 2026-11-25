@@ -1030,6 +1030,11 @@ subsequently clarified that global FIFO supersedes completed-output priority:
 discard oldest retained output first regardless of job state. The owner also
 selected continuing an already running action with a warning when output
 storage fails, without inferring the action's result from output loss.
+The owner next selected access to retained completed output after application
+restart without automatically reopening its viewer, and requested access to
+the latest command output from stack and container details. OPS-005 records
+the bounded restart behavior; [LIVE-009](../contracts/live-state.md#live-009-last-command-output-in-resource-details)
+records drawer access without deciding resource-to-job association.
 The Delete timeout's relationship to viewer-independent jobs and force-path
 safety remains for later review.
 

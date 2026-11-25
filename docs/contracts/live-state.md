@@ -741,6 +741,22 @@ access, resource bounds or exact layout.
 
 **Enforcement:** Not implemented or verified.
 
+### LIVE-009: Last Command Output In Resource Details
+
+Provide a way to find and open retained output for the latest applicable
+manager command from the selected stack or container details drawer. Opening
+the output observes the existing job rather than dispatching it again; do not
+automatically reopen the viewer after an application restart. OPS-005 owns
+the output's retention, bounds and completed-job restart behavior.
+
+**Approval:** On 2026-11-25 the owner requested on-demand access to the last
+command's output from stack and container details, including after app restart
+within the retention window. Exact layout, resource-to-job association,
+permissions, expired/unavailable output and other history navigation remain
+to refine.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -750,9 +766,9 @@ access, resource bounds or exact layout.
   AUTH-005's required password-change gate also applies to protected streams.
 - Depends on [RES](project-resolution.md) for accepted identity/inputs and
   [PROJ](project-membership.md) for membership/active state.
-- Depends on [OPS-001/002](operation-coordination.md) for queued/executing
-  coordination and manual-job viewer independence. Broader outcome/unknown
-  semantics still need adoption.
+- Depends on [OPS-001/002/005](operation-coordination.md) for queued/executing
+  coordination, manual-job viewer independence and bounded retained output.
+  Broader outcome/unknown semantics still need adoption.
 - Consumes [UPD-001](image-updates.md) for future update-check evidence; a
   check or prepared image is not an applied container update.
 - Consumes [ACT](stack-actions.md) for stack-action effects; presentation
@@ -788,6 +804,9 @@ access, resource bounds or exact layout.
   appear as activity, not fabricated application log messages.
 - A selected stack's live logs follow the corresponding native Compose project
   logs behavior, including service/container attribution (LIVE-007).
+- A user can find and open the latest applicable command's retained output
+  from stack or container details without rerunning it; the viewer does not
+  automatically reopen after an app restart (LIVE-009).
 
 ### Current Settings Design Summary
 
