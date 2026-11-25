@@ -205,6 +205,11 @@ retained earlier output for the same job as well as any new output. If older
 output was truncated, indicate that the view is incomplete rather than
 implying it contains the entire output.
 
+On 2026-11-25 the owner reconsidered one hour as a general prototype default:
+it makes sense for raw metrics but may be too short for other data. This
+completed-job output window is therefore flagged for review; the owner has not
+yet selected a replacement duration or size-only policy.
+
 Retained completed-job output remains accessible after an application restart
 within that one-hour window, subject to the same bounds and storage
 availability. Retain enough metadata to find the output again without
@@ -249,7 +254,9 @@ their text is repeated. Exact progress framing and storage remain to refine.
 and after completion, with an indication of truncation, then selected a
 one-hour completed-output window for the prototype. The owner described
 one hour as the prototype default for most things and longer retention through
-a later TimescaleDB option; this is not a blanket retention rule for all data.
+a later TimescaleDB option, then reconsidered that general default and
+requested revisiting non-metric retention. No replacement output window has
+yet been selected.
 The owner then selected both per-job and overall output limits, with a 1 MiB
 per-job limit and a 32 MiB starting overall target. The owner initially chose
 completed-output-first eviction, then selected global FIFO instead. The owner

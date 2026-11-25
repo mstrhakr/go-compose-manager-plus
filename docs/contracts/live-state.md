@@ -280,6 +280,11 @@ and explicit preset-based enablement. Source compatibility, defaults/migration,
 access details, synchronization, shared-budget pressure behavior and unavailable
 states still require refinement or verification.
 
+On 2026-11-25 the owner reconsidered one hour as a default for most data, while
+retaining it as sensible for raw metrics, and requested revisiting the other
+retention choices. The previously selected container-log and event-history
+windows have not yet been changed by that reconsideration.
+
 On 2026-11-24 the owner amended the earlier same-history-database direction
 by selecting three SQLite databases: `app.db` for durable application state,
 authentication, sessions, settings and project metadata; `metrics.db` for stats
