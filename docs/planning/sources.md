@@ -1048,9 +1048,10 @@ records this scenario without deciding queued CI or uncertain-start recovery.
 The owner then requested a bounded block on new same-stack actions while the
 earlier work may still run, rather than an indefinite lock, and selected an
 explicit administrator override after an overlap warning if the check times
-out. The bound and override interaction remain open; elapsed time does not
-establish that the earlier work stopped and does not automatically dispatch
-another action.
+out. The owner selected 30 seconds before offering that override, or earlier
+release when the work is confirmed stopped. Override interaction remains open;
+elapsed time does not establish that the earlier work stopped and does not
+automatically dispatch another action.
 The owner next chose a link from a container's associated stack to the stack
 details drawer rather than showing stack-wide output in the container drawer.
 LIVE-004/009 record this navigation direction; the current container

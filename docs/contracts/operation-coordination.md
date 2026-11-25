@@ -248,20 +248,21 @@ what to do next.
 
 When earlier work may still be running, block new manager actions for that
 stack while checking whether the work has stopped. The owner requires this
-block to be bounded, not an indefinite lock. A timeout does not itself prove
-the earlier work stopped. If the check times out while the work remains
-uncertain, allow an explicit administrator override after warning that the
+block to be bounded, not an indefinite lock. Offer the override after 30 seconds
+if the work remains uncertain, or end this block sooner when the work is
+confirmed stopped. A timeout does not itself prove the earlier work stopped.
+The override requires an explicit administrator choice after warning that the
 earlier and new actions might overlap. Do not automatically execute an action
-because the timeout elapsed or the override was selected. The check duration,
-override interaction and how the override applies to a subsequent action
-remain to be decided.
+because the timeout elapsed or the override was selected. The override
+interaction and how it applies to a subsequent action remain to be decided.
 
 **Approval:** On 2026-11-25 the owner selected unknown outcome, state refresh
 and no automatic retry for the reviewed running-Up restart scenario, followed
 by a bounded block on new same-stack actions while earlier work may still be
 running, then selected an explicit warned administrator override after a
-timeout. OPS-007 settles one queued-action scenario; confirmation of any
-still-running external work, the block's duration, override interaction,
+30-second timeout, or earlier release if the work is confirmed stopped.
+OPS-007 settles one queued-action scenario; confirmation of any
+still-running external work, override interaction,
 storage failure and other recovery cases remain separate decisions.
 
 **Source provenance:** Source UI-OPS-11 calls for explicit missing evidence
@@ -359,8 +360,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
 - While the earlier work may still be running, new same-stack manager actions
   are blocked during a bounded check; timeout alone does not confirm it stopped.
 - If that check times out with the earlier work still uncertain, an administrator
-  can explicitly override after an overlap warning; neither timeout nor override
-  automatically dispatches an action.
+  can explicitly override after 30 seconds and an overlap warning; neither
+  timeout nor override automatically dispatches an action. Confirmation that
+  the earlier work stopped ends this block sooner.
 - If an app restart interrupts an Up with a manual Restart queued behind it,
   and that Restart is confirmed not to have begun, report it as not run and
   do not execute it automatically after recovery.
@@ -413,7 +415,8 @@ approved detailed outcome from choosing queueing alone.
   observation and no automatic rerun for the reviewed in-flight Up restart,
   then requested a bounded block on new same-stack actions while earlier work
   may still be running. The owner then selected an explicit warned administrator
-  override if the check times out; timeout duration and interaction remain open.
+  override after a 30-second check, with earlier release when stopped is confirmed;
+  override interaction remains open.
 - 2026-11-25: Owner selected reporting a confirmed-unstarted manual Restart
   queued behind that Up as not run after app restart, without automatic resumption.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
