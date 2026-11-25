@@ -123,7 +123,10 @@ On 2026-11-25 the owner selected up to 24 hours of container-log retention
 and access subject to the existing log budget, superseding the one-hour log
 target. The current implementation still enforces one-hour log limits;
 alignment is not yet implemented or verified. Raw metrics remain one hour,
-and event/state retention is under review.
+while container state-change and event history is also selected for up to
+24 hours, retaining the existing pre-window state-baseline exception. The
+current state/event implementation still expires history after one hour;
+early pressure eviction and longer-range presentation remain separate decisions.
 The owner selected hiding retained history while a source is Off without
 erasing it; normal age eligibility and preserved preferences remain. Dormant
 cleanup and in-flight stop/flush are separate pending decisions.

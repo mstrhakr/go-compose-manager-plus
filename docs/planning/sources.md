@@ -292,7 +292,8 @@ catalog/retention or stack-view implementation.
 The owner selected retaining one latest pre-window state baseline per container
 plus in-window transitions. This supplies context for unchanged containers,
 not repeated events or an assertion of uninterrupted state across shared gaps.
-Raw logs/metrics retain their one-hour boundary; baseline removal/cleanup and
+At that decision raw logs/metrics retained their one-hour boundary; log
+retention was subsequently amended below. Baseline removal/cleanup and
 reconciliation remain unresolved. The owner reiterated TimescaleDB and possible
 Grafana output/integration are deferred, not part of this slice.
 
@@ -1017,8 +1018,10 @@ considered 24 hours or size/entry limits, and requested revisiting other
 retention decisions while noting that one hour makes sense for raw metrics.
 The owner subsequently selected up to 24 hours for completed job output under
 its existing size limits, then up to 24 hours for container logs under their
-existing storage budget. The current implementation still enforces one-hour
-log limits; no replacement event-history window is yet selected.
+existing storage budget. The owner also selected up to 24 hours for container
+state-change and event history while preserving the separately approved
+pre-window state baseline; pressure eviction remains undecided. The current
+implementation still enforces one-hour log and state/event retention.
 [OPS-005](../contracts/operation-coordination.md#ops-005-bounded-manual-job-output-replay)
 records this without adopting the source plugin's terminal or retention
 mechanisms. Source `ui-operations.md` was consulted for viewer independence

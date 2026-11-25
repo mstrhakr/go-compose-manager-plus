@@ -286,9 +286,17 @@ retention choices. The owner then selected up to 24 hours for container logs,
 subject to the existing log-storage budget and earlier pressure eviction,
 superseding the previous one-hour log window. Retained logs should be
 retrievable across that window; the default chart view can remain the last hour.
-The previously selected event-history window remains under review. The current
-log collector and query paths still enforce one-hour limits; this amended
-retention and access direction is not implemented or verified.
+The owner also selected up to 24 hours for container state-change and event
+history, superseding their previous one-hour window. Preserve the separately
+selected latest pre-window state baseline; it is context, not proof of
+uninterrupted state. Raw metrics remain at one hour. Early state/event
+pressure eviction, shared system-event retention, and the presentation of
+longer ranges remain separate decisions.
+
+The current implementation still expires state/event history after one hour,
+limits individual state-history queries to one hour, and enforces one-hour
+log limits. These amended retention directions are not implemented or verified;
+their approval alone does not authorize runtime changes.
 
 On 2026-11-24 the owner amended the earlier same-history-database direction
 by selecting three SQLite databases: `app.db` for durable application state,
@@ -297,9 +305,10 @@ and observed state/event history; and `logs.db` for container logs, with its own
 storage target and maintenance. A separate settings/system database was not
 selected. This separates the two history files, not their host disk or the
 application process. At that decision, one-hour history, single-copy event
-ownership and explicit log enablement remained unchanged; the log window was
-later amended above. At that point the log foundation still resided in
-`metrics.db`; the selected layout is not implemented or migration-verified.
+ownership and explicit log enablement remained unchanged; the log and
+container state/event windows were later amended above. At that point the log
+foundation still resided in `metrics.db`; the selected layout is not implemented
+or migration-verified.
 Layout approval alone does not settle default amounts, per-database file/index/WAL
 accounting, cross-store expiry/recovery, migration or eviction policy.
 
@@ -841,6 +850,9 @@ as read-only text.
 - Container logs remain eligible for up to 24 hours and can be retrieved
   across that window, subject to the existing log-storage budget and earlier
   pressure eviction. This does not extend raw metric retention.
+- Container state changes and events remain eligible for up to 24 hours,
+  retaining the separate latest pre-window state baseline for context. Raw
+  metrics retain their one-hour window; early pressure eviction is undecided.
 
 ### Current Settings Design Summary
 
@@ -1061,8 +1073,9 @@ establish real driver continuity or physical disk-full recovery.
   separate dynamically as zoom increases. Hover detail includes the recorded
   unavailable-observation interval, not an invented container-offline event.
   Wheel, pointer/touch and keyboard access must preserve chart synchronization.
-  The reference's 24-hour label does not expand the approved one-hour retention,
-  authorize network-management features or imply a new live-refresh transport.
+  At that time, the reference's 24-hour label did not expand the approved
+  one-hour retention, authorize network-management features or imply a new
+  live-refresh transport. Later retention decisions are recorded above.
   Private image provenance is recorded in the [source register](../planning/sources.md).
 
 ### Proposed Cases Requiring Review And Eventual Execution-Based Checks
