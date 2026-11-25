@@ -1041,6 +1041,10 @@ a running Up and its outcome cannot be confirmed.
 [OPS-006](../contracts/operation-coordination.md#ops-006-unknown-manual-job-outcome-after-app-restart)
 records that bounded scenario, informed by source UI-OPS-11 without adopting
 its receipt mechanism.
+The owner next selected reporting a manual Restart queued behind that Up as
+not run after app restart, without automatic resumption, when it is confirmed
+not to have begun. [OPS-007](../contracts/operation-coordination.md#ops-007-confirmed-unstarted-manual-restart-after-app-restart)
+records this scenario without deciding queued CI or uncertain-start recovery.
 The owner next chose a link from a container's associated stack to the stack
 details drawer rather than showing stack-wide output in the container drawer.
 LIVE-004/009 record this navigation direction; the current container

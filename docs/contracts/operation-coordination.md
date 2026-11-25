@@ -49,7 +49,8 @@ This settles bounded queueing instead of immediate busy refusal, not queue size,
 ordering, replacement/coalescing, cancellation, expiry, full-capacity response,
 predecessor-failure policy or persistence/restart recovery. Execution eligibility
 must be defined at the execution boundary, not inferred forever from admission.
-The exact revalidation/ownership protocol remains to refine.
+OPS-007 settles one queued-manual-action restart scenario; the exact
+revalidation/ownership protocol remains to refine.
 
 **Approval:** Owner explicitly approved option B on 2026-11-19 for competing
 same-stack manual and CI mutations, after reviewing busy refusal versus bounded,
@@ -246,13 +247,33 @@ availability. The user can inspect retained output under OPS-005 and choose
 what to do next.
 
 **Approval:** On 2026-11-25 the owner selected unknown outcome, state refresh
-and no automatic retry for the reviewed running-Up restart scenario. Queued
-jobs, confirmation of any still-running external work, subsequent same-stack
-admission, storage failure and other recovery cases remain separate decisions.
+and no automatic retry for the reviewed running-Up restart scenario. OPS-007
+settles one queued-action scenario; confirmation of any still-running external
+work, subsequent same-stack admission, storage failure and other recovery
+cases remain separate decisions.
 
 **Source provenance:** Source UI-OPS-11 calls for explicit missing evidence
 and no fabricated completion after restart; its source contract does not prove
 reboot recovery. This standalone decision does not adopt its receipt mechanism.
+
+**Enforcement:** Not implemented or verified.
+
+### OPS-007: Confirmed Unstarted Manual Restart After App Restart
+
+When a manual Restart is queued behind a running Up for the same stack and
+the app restarts, if the Restart is confirmed not to have begun, report it as
+not run because the app restarted. Do not automatically resume or execute
+that queued Restart after recovery; the user may decide whether to request it
+again. This does not authorize dispatching a new action while the earlier
+Up's outcome or continued execution remains uncertain.
+
+**Approval:** On 2026-11-25 the owner selected no automatic resumption for
+this confirmed-unstarted queued manual Restart scenario. Queued CI actions,
+uncertain start evidence, metadata persistence and safe subsequent admission
+remain separate decisions.
+
+**Source provenance:** Direct standalone owner decision, not an adoption of
+source-plugin queue or recovery mechanisms.
 
 **Enforcement:** Not implemented or verified.
 
@@ -323,6 +344,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
 - After an app restart during a manual Up whose outcome cannot be confirmed,
   show the interrupted/unknown outcome, request a fresh stack snapshot and
   do not automatically rerun or claim the operation succeeded or failed.
+- If an app restart interrupts an Up with a manual Restart queued behind it,
+  and that Restart is confirmed not to have begun, report it as not run and
+  do not execute it automatically after recovery.
 - When work for a stack is running, an ordinary Delete is refused as
   busy without joining the queue, starting Down or removing project files.
 - When cancellation of a forced Delete is accepted, the folder is not deleted,
@@ -370,6 +394,8 @@ approved detailed outcome from choosing queueing alone.
   after application restart, without automatically reopening the viewer.
 - 2026-11-25: Owner selected an interrupted/unknown outcome, fresh state
   observation and no automatic rerun for the reviewed in-flight Up restart.
+- 2026-11-25: Owner selected reporting a confirmed-unstarted manual Restart
+  queued behind that Up as not run after app restart, without automatic resumption.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
   work. The owner described forced Delete confirmation, visible phases and
   cancellation that does not interrupt stopping actions. The owner later chose
