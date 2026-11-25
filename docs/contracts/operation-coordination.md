@@ -184,6 +184,15 @@ regardless of whether its job is running or completed. Mark affected output as
 truncated; do not delete a job's status merely because its output was
 discarded.
 
+If output storage fails while an action is already running, allow the action
+to continue rather than stopping it solely because output cannot be saved.
+Keep draining its output as needed so the storage failure alone does not block
+the action, without accumulating an unbounded replacement buffer.
+Report output recording as unavailable and the retained output as incomplete
+when reporting is possible; do not treat output loss as proof that the action
+succeeded or failed. This does not promise that warnings or job status survive
+an unavailable store or server restart.
+
 Avoid retaining blank-only lines when they can be identified safely and
 without undue complexity. Represent replace-in-place progress as updates
 rather than accumulating repeated redraws as separate output. Do not remove
@@ -199,8 +208,10 @@ The owner then selected both per-job and overall output limits, with a 1 MiB
 per-job limit and a 32 MiB starting overall target. The owner initially chose
 completed-output-first eviction, then selected global FIFO instead. The owner
 requested avoiding readily identifiable blank lines and repeated progress
-redraws. Storage placement, output access, restart behavior, handling of
-expired output and future longer-retention behavior remain separate decisions.
+redraws, and selected continuing an already running action with a warning
+when output storage fails. Storage placement, output access, restart behavior,
+handling of expired output and future longer-retention behavior remain
+separate decisions.
 
 **Source provenance:** Source UI-OPS describes viewer independence and
 explicit retention/missing-evidence concerns; this standalone decision does
@@ -264,6 +275,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   Indicate truncation and retain the affected job's status.
 - Replace-in-place progress updates do not accumulate as duplicate redraws in
   saved output; genuine separate repeated messages remain visible.
+- If output storage fails during a running action, the action is not stopped
+  or blocked solely by that failure. Report recording loss when possible and
+  keep its actual operation result distinct.
 - When work for a stack is running, an ordinary Delete is refused as
   busy without joining the queue, starting Down or removing project files.
 - When cancellation of a forced Delete is accepted, the folder is not deleted,
@@ -303,6 +317,8 @@ approved detailed outcome from choosing queueing alone.
 - 2026-11-25: Owner requested FIFO handling, avoiding readily identifiable
   blank lines and avoiding repeated saved copies of replace-in-place progress.
   The owner clarified that global FIFO supersedes completed-output priority.
+- 2026-11-25: Owner selected continuing an already running action and warning
+  about lost output if output storage fails.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
   work. The owner described forced Delete confirmation, visible phases and
   cancellation that does not interrupt stopping actions. The owner later chose

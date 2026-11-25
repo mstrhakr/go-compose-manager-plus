@@ -1025,7 +1025,9 @@ the reviewed total-pressure scenario, with truncation indicated and job status
 retained. The owner then requested FIFO handling, avoiding readily identifiable
 blank lines and repeated copies of replace-in-place progress. The owner
 subsequently clarified that global FIFO supersedes completed-output priority:
-discard oldest retained output first regardless of job state.
+discard oldest retained output first regardless of job state. The owner also
+selected continuing an already running action with a warning when output
+storage fails, without inferring the action's result from output loss.
 The Delete timeout's relationship to viewer-independent jobs and force-path
 safety remains for later review.
 
