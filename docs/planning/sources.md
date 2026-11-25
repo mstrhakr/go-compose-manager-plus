@@ -1096,7 +1096,10 @@ The owner also proposed a setting to place new actions at the top or bottom of
 the queue, then selected Top/Bottom with Bottom initially and same-stack
 ordering preserved. The owner also requested per-stack pending limit and
 overflow settings, suggesting one pending job by default and replacement or
-warning as possibilities; those details remain under review.
+warning as possibilities; those details remain under review. The owner then
+selected global defaults with per-stack overrides for placement and pending
+limit, and requested reuse of meaningful preset/Custom controls in global
+settings without requiring every option or a stack-level slider.
 The owner next selected confirmed Force stop for running jobs, with a warning
 about partial effects and truthful stopping/uncertain status.
 [OPS-010](../contracts/operation-coordination.md#ops-010-force-stop-a-running-job)
