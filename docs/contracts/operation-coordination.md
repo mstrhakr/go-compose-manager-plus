@@ -246,11 +246,18 @@ job metadata to identify the affected job after restart, subject to storage
 availability. The user can inspect retained output under OPS-005 and choose
 what to do next.
 
+When earlier work may still be running, block new manager actions for that
+stack while checking whether the work has stopped. The owner requires this
+block to be bounded, not an indefinite lock. A timeout does not itself prove
+the earlier work stopped; the duration and safe recovery or override behavior
+after the bound expires remain to be decided.
+
 **Approval:** On 2026-11-25 the owner selected unknown outcome, state refresh
-and no automatic retry for the reviewed running-Up restart scenario. OPS-007
-settles one queued-action scenario; confirmation of any still-running external
-work, subsequent same-stack admission, storage failure and other recovery
-cases remain separate decisions.
+and no automatic retry for the reviewed running-Up restart scenario, followed
+by a bounded block on new same-stack actions while earlier work may still be
+running. OPS-007 settles one queued-action scenario; confirmation of any
+still-running external work, the block's bound and expiry behavior, storage
+failure and other recovery cases remain separate decisions.
 
 **Source provenance:** Source UI-OPS-11 calls for explicit missing evidence
 and no fabricated completion after restart; its source contract does not prove
@@ -344,6 +351,8 @@ Owner-approved outcome scenarios, not implemented or executed tests:
 - After an app restart during a manual Up whose outcome cannot be confirmed,
   show the interrupted/unknown outcome, request a fresh stack snapshot and
   do not automatically rerun or claim the operation succeeded or failed.
+- While the earlier work may still be running, new same-stack manager actions
+  are blocked during a bounded check; timeout alone does not confirm it stopped.
 - If an app restart interrupts an Up with a manual Restart queued behind it,
   and that Restart is confirmed not to have begun, report it as not run and
   do not execute it automatically after recovery.
@@ -393,7 +402,9 @@ approved detailed outcome from choosing queueing alone.
 - 2026-11-25: Owner selected on-demand access to retained completed-job output
   after application restart, without automatically reopening the viewer.
 - 2026-11-25: Owner selected an interrupted/unknown outcome, fresh state
-  observation and no automatic rerun for the reviewed in-flight Up restart.
+  observation and no automatic rerun for the reviewed in-flight Up restart,
+  then requested a bounded block on new same-stack actions while earlier work
+  may still be running. Timeout and recovery remain open.
 - 2026-11-25: Owner selected reporting a confirmed-unstarted manual Restart
   queued behind that Up as not run after app restart, without automatic resumption.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
