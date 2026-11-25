@@ -53,27 +53,33 @@ The caller can learn that a request is waiting; queue acceptance must not claim
 that the requested changes have executed or succeeded. Queueing alone does not
 authorize overlapping preparation or source changes to the same stack.
 
-This settles bounded queueing instead of immediate busy refusal. Replacement,
-coalescing, cancellation, expiry, predecessor-failure policy and other
-persistence/restart details remain open. Execution eligibility must be defined
-at the execution boundary, not inferred forever from admission. OPS-007 and
-OPS-008 settle bounded restart and ordering scenarios; the exact
-revalidation/ownership protocol remains to refine.
+This settles bounded queueing instead of immediate busy refusal. Apart from
+the reviewed manual replacement case below, coalescing, cancellation, expiry,
+predecessor-failure policy and other persistence/restart details remain open.
+Execution eligibility must be defined at the execution boundary, not inferred
+forever from admission. OPS-007 and OPS-008 settle bounded restart and ordering
+scenarios; the exact revalidation/ownership protocol remains to refine.
 
 For the global queue, warn when the number of pending jobs reaches 64. Permit
 up to 1,024 pending jobs; running jobs do not count toward these thresholds.
 When the pending queue is full, explicitly reject additional jobs rather than
-silently losing them or reporting acceptance. Concurrent admissions must not
-exceed the ceiling.
+silently losing them or reporting acceptance. An explicit replacement may be
+accepted only if it respects the ceiling. Concurrent admissions must not exceed
+the ceiling.
 
 The initial per-stack limit is one pending manual action, excluding running
 actions. The limit is configurable globally and individually overridable by a
 stack under OPS-008. Scheduled background jobs do not consume that manual
 slot; they remain subject to the global queue ceiling, applicable coordination
-and OPS-011's separate duplicate-pending rule. By default, when that stack's
-manual pending limit is full, warn and do not accept the new action; do not
-silently replace the pending action. CI treatment and other overflow policies
-remain to be decided.
+and OPS-011's separate duplicate-pending rule. By default, when the stack's
+manual pending limit is full, warn and show the existing pending action. Offer
+an explicit choice to cancel that pending action and queue the new one instead;
+without that choice, do not accept the new action or change the existing one.
+Replacement applies only to a still-pending action, not running work. Atomically
+recheck the target and admission conditions so that if replacement cannot be
+accepted, the existing pending action is not lost and the failure is reported.
+Selection when several pending actions exist, CI treatment, queue placement
+and other overflow policies remain to be decided.
 
 **Approval:** Owner explicitly approved option B on 2026-11-19 for competing
 same-stack manual and CI mutations, after reviewing busy refusal versus bounded,
@@ -81,7 +87,9 @@ visible queueing. On 2026-11-25 the owner selected a warning at 64 pending
 jobs and a 1,024-job ceiling rather than a hard limit of 64, then selected an
 initial limit of one pending manual action per stack, excluding scheduled
 background jobs. The owner selected warning and rejection as the default when
-that manual limit is full. Other detailed queue policies remain under review.
+that manual limit is full, then clarified that the warning should also offer
+explicit replacement of the displayed pending action. Other detailed queue
+policies remain under review.
 
 **Source provenance:** Source STATE-LOCK distinguishes project exclusion from
 queue/admission ownership and documents mixed busy-refusal/waiting mechanisms.
@@ -382,10 +390,10 @@ The owner also requested settings for a per-stack pending-action limit and
 overflow behavior, suggesting choices such as replacement or warning without
 accepting the new job. OPS-001 records the initial limit of one pending manual
 action, the exclusion of scheduled background jobs and the default full-slot
-warning and rejection; each stack can inherit or override the global limit
-default. CI treatment, alternate overflow policies, replacement target and
-setting scope remain to be decided. The overall worker count and global queue
-ceiling stay global.
+warning with explicit replacement; each stack can inherit or override the global
+limit default. CI treatment, alternate overflow policies, replacement selection
+when several jobs are pending and setting scope remain to be decided. The
+overall worker count and global queue ceiling stay global.
 
 For appropriate global settings, reuse a slider or selector with meaningful
 presets such as Low, Medium, High and Custom, omitting choices that do not
@@ -530,15 +538,17 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   admitted with waiting capacity available. It is visibly queued, not refused
   merely as busy, and does not execute concurrently with the first mutation.
 - Warn at 64 pending jobs; running jobs do not count. At 1,024 pending jobs,
-  reject additional jobs explicitly, including concurrent admission attempts
-  that would exceed the ceiling.
+  reject additional jobs that would exceed the ceiling, including concurrent
+  admissions; an explicit replacement may proceed only within that ceiling.
 - A stack initially allows one pending manual action, excluding running actions
   and scheduled background jobs. The limit can be changed globally or overridden
   for that stack; background jobs remain subject to applicable global and
   duplicate-pending limits.
-- By default, a manual action submitted while its stack's pending manual limit
-  is full is rejected with a warning and leaves the existing pending action
-  unchanged.
+- When a stack's manual pending slot is full, the warning identifies the
+  existing pending action and offers explicit replacement. Declining leaves it
+  unchanged and does not accept the new action. Confirming replaces it only
+  if it is still pending and the new action can be accepted; failure does not
+  silently discard the existing pending action.
 - The global queue uses the selected Low, Medium or High worker concurrency
   of 1, 2 or 4 stack actions respectively, without running two actions for
   the same stack concurrently. Custom remains subject to that same-stack rule.
@@ -640,7 +650,8 @@ interruption/restart cases.
   additional jobs at 1,024 pending jobs globally, then selected one pending
   manual action per stack as the initial default, excluding scheduled
   background jobs. The owner selected warning and rejection as the default
-  behavior when the per-stack manual limit is full.
+  behavior when the per-stack manual limit is full, then clarified that the
+  warning should offer explicit replacement of the displayed pending action.
 - 2026-11-24: Owner selected independent server-owned manual jobs with immediate
   optional output viewing; leaving or reopening the viewer does not stop or
   repeat the action. OPS-005 later selects bounded output replay; exact limits
