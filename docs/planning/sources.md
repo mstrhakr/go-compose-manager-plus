@@ -1017,8 +1017,8 @@ data types.
 records this without adopting the source plugin's terminal or retention
 mechanisms. Source `ui-operations.md` was consulted for viewer independence
 and missing-output qualifications. The owner then selected both per-job and
-overall output limits; exact sizes, storage placement and shared-store
-accounting remain open.
+overall output limits, with a 1 MiB per-job limit. The overall size, storage
+placement and shared-store accounting remain open.
 The Delete timeout's relationship to viewer-independent jobs and force-path
 safety remains for later review.
 

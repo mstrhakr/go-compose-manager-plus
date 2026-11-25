@@ -168,21 +168,24 @@ retained earlier output for the same job as well as any new output. If older
 output was truncated, indicate that the view is incomplete rather than
 implying it contains the entire output.
 
-Bound output both per job and in total. When a job exceeds its individual
-output limit, remove its oldest retained chunks rather than letting it grow
-without bound. The total storage budget must account for the actual storage
-arrangement and overhead; output payload bytes alone do not prove a bound on a
-SQLite database, indexes or WAL. Database placement, shared-store accounting
-and total-budget enforcement remain to be decided.
+Bound output both per job and in total. The prototype per-job limit is 1 MiB
+(1,048,576 bytes) of retained output. When a job exceeds that limit, discard
+oldest output and retain the newest within the bound, including when a single
+output chunk exceeds the limit. The total storage budget must account for the
+actual storage arrangement and overhead; output payload bytes alone do not prove
+a bound on a SQLite database, indexes or WAL. The overall limit, database
+placement, shared-store accounting and total-budget enforcement remain to be
+decided.
 
 **Approval:** On 2026-11-25 the owner selected bounded replay during the job
 and after completion, with an indication of truncation, then selected a
 one-hour completed-output window for the prototype. The owner described
 one hour as the prototype default for most things and longer retention through
 a later TimescaleDB option; this is not a blanket retention rule for all data.
-The owner then selected both per-job and overall output limits. Exact sizes,
-storage, output access, restart behavior, handling of expired output and
-future longer-retention behavior remain separate decisions.
+The owner then selected both per-job and overall output limits, with a 1 MiB
+per-job limit. The overall size, storage, output access, restart behavior,
+handling of expired output and future longer-retention behavior remain
+separate decisions.
 
 **Source provenance:** Source UI-OPS describes viewer independence and
 explicit retention/missing-evidence concerns; this standalone decision does
@@ -236,8 +239,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
 - Reopening a running or recently completed manual job shows retained earlier
   output within the prototype's one-hour completed-output window. If the
   bound truncated older output, the viewer indicates this.
-- Job output has both per-job and total bounds; exceeding a per-job limit
-  discards its oldest chunks and indicates truncation.
+- Job output has both per-job and total bounds. Exceeding the 1 MiB per-job
+  limit, including with a single oversized chunk, retains the newest output
+  within that bound and indicates truncation.
 - When work for a stack is running, an ordinary Delete is refused as
   busy without joining the queue, starting Down or removing project files.
 - When cancellation of a forced Delete is accepted, the folder is not deleted,
@@ -270,7 +274,8 @@ approved detailed outcome from choosing queueing alone.
 - 2026-11-25: Owner selected bounded manual-job output replay while running
   and for a one-hour prototype window after completion, with truncation
   indicated. Longer retention is a later TimescaleDB direction. The owner
-  also selected per-job and total output limits, with sizes still to decide.
+  also selected per-job and total output limits, with a 1 MiB per-job limit
+  and the overall size still to decide.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
   work. The owner described forced Delete confirmation, visible phases and
   cancellation that does not interrupt stopping actions. The owner later chose
