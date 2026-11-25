@@ -119,6 +119,11 @@ DB/WAL/SHM/reusable-page safeguards are now selected independently per history
 database, without cross-store eviction, budget borrowing or early state/event
 pressure eviction. Named storage presets remain undecided; managed-store
 enforcement has local regression coverage.
+On 2026-11-25 the owner selected up to 24 hours of container-log retention
+and access subject to the existing log budget, superseding the one-hour log
+target. The current implementation still enforces one-hour log limits;
+alignment is not yet implemented or verified. Raw metrics remain one hour,
+and event/state retention is under review.
 The owner selected hiding retained history while a source is Off without
 erasing it; normal age eligibility and preserved preferences remain. Dormant
 cleanup and in-flight stop/flush are separate pending decisions.

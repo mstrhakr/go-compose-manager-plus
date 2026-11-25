@@ -282,8 +282,13 @@ states still require refinement or verification.
 
 On 2026-11-25 the owner reconsidered one hour as a default for most data, while
 retaining it as sensible for raw metrics, and requested revisiting the other
-retention choices. The previously selected container-log and event-history
-windows have not yet been changed by that reconsideration.
+retention choices. The owner then selected up to 24 hours for container logs,
+subject to the existing log-storage budget and earlier pressure eviction,
+superseding the previous one-hour log window. Retained logs should be
+retrievable across that window; the default chart view can remain the last hour.
+The previously selected event-history window remains under review. The current
+log collector and query paths still enforce one-hour limits; this amended
+retention and access direction is not implemented or verified.
 
 On 2026-11-24 the owner amended the earlier same-history-database direction
 by selecting three SQLite databases: `app.db` for durable application state,
@@ -291,8 +296,9 @@ authentication, sessions, settings and project metadata; `metrics.db` for stats
 and observed state/event history; and `logs.db` for container logs, with its own
 storage target and maintenance. A separate settings/system database was not
 selected. This separates the two history files, not their host disk or the
-application process. One-hour history, single-copy event ownership and explicit
-log enablement remain unchanged. The log foundation still resides in
+application process. At that decision, one-hour history, single-copy event
+ownership and explicit log enablement remained unchanged; the log window was
+later amended above. At that point the log foundation still resided in
 `metrics.db`; the selected layout is not implemented or migration-verified.
 Layout approval alone does not settle default amounts, per-database file/index/WAL
 accounting, cross-store expiry/recovery, migration or eviction policy.
@@ -457,7 +463,8 @@ benchmark and variable log-volume limitations were explained before selection.
 
 The owner next selected **rolling history within each history database** under
 pressure. Remove oldest eligible records in bounded batches before their
-normal one-hour expiry when needed: samples in `metrics.db`, logs in `logs.db`.
+normal expiry when needed: samples in `metrics.db`, logs in `logs.db`. At
+the time both used one-hour windows; the log window was later amended above.
 This does not authorize early pressure eviction of state/event history,
 cross-database eviction or budget borrowing. Report shortened sample and log
 history separately. Logs reaching their own budget must not pause otherwise
@@ -476,7 +483,7 @@ erasing it**. This applies to a source Off selection and to sources disabled
 by overall Off. Stop the corresponding collection and hide its history;
 reenabling can show whatever remains eligible under normal retention.
 Off is not a clear-history action and does not override the preserved-preference
-rule, raw one-hour age eligibility or the separate state-baseline exception.
+rule, source-specific age eligibility or the separate state-baseline exception.
 This keeps the existing disabled-stats presentation rather than selecting the
 offered visible-history alternative. Background cleanup while all sources are
 Off, state-baseline cleanup lifetime and in-flight buffer handling were not
@@ -831,6 +838,9 @@ as read-only text.
 - Stack-wide command output is accessed through stack details, not shown
   in the container drawer. The container's associated-stack link opens
   those stack details (LIVE-004/009).
+- Container logs remain eligible for up to 24 hours and can be retrieved
+  across that window, subject to the existing log-storage budget and earlier
+  pressure eviction. This does not extend raw metric retention.
 
 ### Current Settings Design Summary
 
