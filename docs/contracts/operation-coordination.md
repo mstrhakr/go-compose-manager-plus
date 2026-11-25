@@ -51,7 +51,7 @@ This settles bounded queueing instead of immediate busy refusal, not queue size,
 ordering, replacement/coalescing, cancellation, expiry, full-capacity response,
 predecessor-failure policy or persistence/restart recovery. Execution eligibility
 must be defined at the execution boundary, not inferred forever from admission.
-OPS-007 settles one queued-manual-action restart scenario; the exact
+OPS-007 settles bounded pending-job restart behavior; the exact
 revalidation/ownership protocol remains to refine.
 
 **Approval:** Owner explicitly approved option B on 2026-11-19 for competing
@@ -275,17 +275,26 @@ reboot recovery. This standalone decision does not adopt its receipt mechanism.
 
 ### OPS-007: Confirmed Unstarted Manual Restart After App Restart
 
-When a manual Restart is queued behind a running Up for the same stack and
-the app restarts, if the Restart is confirmed not to have begun, report it as
-not run because the app restarted. Do not automatically resume or execute
-that queued Restart after recovery; the user may decide whether to request it
-again. This does not authorize dispatching a new action while the earlier
-Up's outcome or continued execution remains uncertain.
+After an app restart, start the global queue paused. Retain recoverable pending
+jobs that are confirmed not to have begun and show them in the queue, where
+the user can remove individual pending jobs or explicitly resume the queue.
+Do not automatically execute pending jobs on restart. Retain enough queue
+information across app restart to support this behavior; storage failures and
+uncertain start evidence remain separate decisions.
+
+For the reviewed example of a manual Restart queued behind a running Up,
+keep the confirmed-unstarted Restart pending instead of reporting it as not
+run and discarding it. An in-progress action whose outcome is unknown remains
+distinct from pending work and is not automatically retried under OPS-006.
+This decision does not itself settle how resumption interacts with uncertain
+earlier work or the previously selected recovery check and override.
 
 **Approval:** On 2026-11-25 the owner selected no automatic resumption for
-this confirmed-unstarted queued manual Restart scenario. Queued CI actions,
-uncertain start evidence, metadata persistence and safe subsequent admission
-remain separate decisions.
+the confirmed-unstarted queued manual Restart scenario, then selected a
+paused global queue retaining recoverable pending jobs for user removal or
+explicit resumption. This supersedes the earlier discard-and-report-not-run
+decision. Uncertain start evidence, storage failure, CI-specific behavior and
+safe subsequent admission remain separate decisions.
 
 **Source provenance:** Direct standalone owner decision, not an adoption of
 source-plugin queue or recovery mechanisms.
@@ -312,8 +321,8 @@ The Custom control may be a slider; its allowed range and whether an
 unlimited choice is offered remain undecided. The presets are initial
 direction, not measured safe host limits. This does not establish a default
 preset, queue ordering, capacity, worker resizing, or cross-stack shared-resource
-safety. The owner's separate paused-queue recovery proposal remains under
-discussion and has not superseded OPS-006/007.
+safety. OPS-007 records the paused-queue restart decision; its interaction
+with OPS-006's uncertain-work recovery remains under discussion.
 
 **Approval:** On 2026-11-25 the owner selected bounded Low/Medium/High
 concurrency presets plus Custom, and requested Go workers consuming a global
@@ -404,8 +413,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   timeout nor override automatically dispatches an action. Confirmation that
   the earlier work stopped ends this block sooner.
 - If an app restart interrupts an Up with a manual Restart queued behind it,
-  and that Restart is confirmed not to have begun, report it as not run and
-  do not execute it automatically after recovery.
+  and that Restart is confirmed not to have begun, retain it pending in the
+  paused global queue rather than executing it automatically. The user can
+  remove it or explicitly resume the queue.
 - When work for a stack is running, an ordinary Delete is refused as
   busy without joining the queue, starting Down or removing project files.
 - When cancellation of a forced Delete is accepted, the folder is not deleted,
@@ -458,7 +468,10 @@ approved detailed outcome from choosing queueing alone.
   override after a 30-second check, with earlier release when stopped is confirmed;
   override interaction remains open.
 - 2026-11-25: Owner selected reporting a confirmed-unstarted manual Restart
-  queued behind that Up as not run after app restart, without automatic resumption.
+  queued behind that Up as not run after app restart, without automatic
+  resumption. The owner later superseded that discard decision with a paused
+  global queue that retains recoverable pending jobs for user removal or
+  explicit resumption.
 - 2026-11-25: Owner selected a global queue with Go workers, bounded
   Low/Medium/High concurrency presets of 1/2/4 and a Custom option. Custom
   bounds and unlimited concurrency remain under review. The owner subsequently

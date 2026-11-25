@@ -1053,7 +1053,7 @@ release when the work is confirmed stopped. Override interaction remains open;
 elapsed time does not establish that the earlier work stopped and does not
 automatically dispatch another action.
 The owner then proposed a global queue with user-controlled pause, resume and
-removal after restart; its effect on OPS-006/007 remains under discussion.
+removal after restart.
 For global concurrency, the owner selected Low/Medium/High worker presets of
 1/2/4 plus Custom and requested Go workers consuming the queue.
 [OPS-008](../contracts/operation-coordination.md#ops-008-global-queue-worker-concurrency-direction)
@@ -1061,6 +1061,10 @@ records that direction while leaving Custom bounds, unlimited concurrency and
 queue ordering open. The owner then selected designing the shared queue for
 future background jobs, including checks and updates, without bringing those
 jobs or their scheduling policies into the initial action slice.
+The owner subsequently selected starting the global queue paused after app
+restart, retaining recoverable pending jobs for individual removal or
+explicit resumption. OPS-007 supersedes its earlier discard/not-run decision;
+interaction with OPS-006's uncertain-work recovery remains under discussion.
 The owner next chose a link from a container's associated stack to the stack
 details drawer rather than showing stack-wide output in the container drawer.
 LIVE-004/009 record this navigation direction; the current container
