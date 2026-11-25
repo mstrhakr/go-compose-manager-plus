@@ -53,16 +53,24 @@ The caller can learn that a request is waiting; queue acceptance must not claim
 that the requested changes have executed or succeeded. Queueing alone does not
 authorize overlapping preparation or source changes to the same stack.
 
-This settles bounded queueing instead of immediate busy refusal, not queue size,
-ordering, replacement/coalescing, cancellation, expiry, full-capacity response,
-predecessor-failure policy or persistence/restart recovery. Execution eligibility
-must be defined at the execution boundary, not inferred forever from admission.
-OPS-007 settles bounded pending-job restart behavior; the exact
+This settles bounded queueing instead of immediate busy refusal. Replacement,
+coalescing, cancellation, expiry, predecessor-failure policy and other
+persistence/restart details remain open. Execution eligibility must be defined
+at the execution boundary, not inferred forever from admission. OPS-007 and
+OPS-008 settle bounded restart and ordering scenarios; the exact
 revalidation/ownership protocol remains to refine.
+
+For the global queue, warn when the number of pending jobs reaches 64. Permit
+up to 1,024 pending jobs; running jobs do not count toward these thresholds.
+When the pending queue is full, explicitly reject additional jobs rather than
+silently losing them or reporting acceptance. Concurrent admissions must not
+exceed the ceiling.
 
 **Approval:** Owner explicitly approved option B on 2026-11-19 for competing
 same-stack manual and CI mutations, after reviewing busy refusal versus bounded,
-visible queueing. Detailed queue policies were explicitly left for later review.
+visible queueing. On 2026-11-25 the owner selected a warning at 64 pending
+jobs and a 1,024-job ceiling rather than a hard limit of 64. Other detailed
+queue policies remain under review.
 
 **Source provenance:** Source STATE-LOCK distinguishes project exclusion from
 queue/admission ownership and documents mixed busy-refusal/waiting mechanisms.
@@ -343,9 +351,15 @@ authorize implementing background jobs in the initial action slice.
 The Custom control may be a slider; its allowed range and whether an
 unlimited choice is offered remain undecided. The presets are initial
 direction, not measured safe host limits. This does not establish a default
-preset, queue ordering, capacity, worker resizing, or cross-stack shared-resource
-safety beyond the reviewed oldest-eligible scenario. OPS-006/007 record the
-reviewed paused-queue restart and resumption decisions.
+preset, worker resizing, or cross-stack shared-resource safety beyond the
+reviewed oldest-eligible scenario. OPS-006/007 record the reviewed paused-queue
+restart and resumption decisions.
+
+The owner requested global settings for startup queue state and retrying
+partially finished actions. Their allowed choices, defaults and safety effects
+need refinement; this request does not yet change the paused/no-automatic-retry
+restart decisions in OPS-006/007. The owner also proposed guarding paused queues
+against accumulating duplicate background jobs; the policy remains open.
 
 **Approval:** On 2026-11-25 the owner selected bounded Low/Medium/High
 concurrency presets plus Custom, and requested Go workers consuming a global
@@ -455,6 +469,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
 - A stack mutation is running; another eligible manual or CI mutation is
   admitted with waiting capacity available. It is visibly queued, not refused
   merely as busy, and does not execute concurrently with the first mutation.
+- Warn at 64 pending jobs; running jobs do not count. At 1,024 pending jobs,
+  reject additional jobs explicitly, including concurrent admission attempts
+  that would exceed the ceiling.
 - The global queue uses the selected Low, Medium or High worker concurrency
   of 1, 2 or 4 stack actions respectively, without running two actions for
   the same stack concurrently. Custom remains subject to that same-stack rule.
@@ -530,10 +547,10 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   folder deletion, or too late after the cutoff. The delay is not relied on to
   decide the winner.
 
-Pending scenarios include full capacity, concurrent admissions, multiple pending
-requests, predecessor failure, cancellation/expiry, removed/recreated stacks,
-changed inputs, lost credentials and server interruption/restart. None has an
-approved detailed outcome from choosing queueing alone.
+Pending scenarios include detailed full-capacity and concurrent-admission
+handling, multiple pending requests, predecessor failure, cancellation/expiry,
+removed/recreated stacks, changed inputs, lost credentials and other server
+interruption/restart cases.
 
 ## Decisions
 
@@ -544,6 +561,8 @@ approved detailed outcome from choosing queueing alone.
 - 2026-11-19: Owner approved B, bounded same-stack queueing, for manual and CI
   mutations. This is a standalone decision, not adoption of every plugin lock
   timeout or GitHub pending-run replacement behavior.
+- 2026-11-25: Owner selected warning at 64 pending jobs and rejecting
+  additional jobs at 1,024 pending jobs globally.
 - 2026-11-24: Owner selected independent server-owned manual jobs with immediate
   optional output viewing; leaving or reopening the viewer does not stop or
   repeat the action. OPS-005 later selects bounded output replay; exact limits
@@ -583,6 +602,9 @@ approved detailed outcome from choosing queueing alone.
   selected the same queue as the future home for background jobs, with their
   detailed policies deferred, and selected oldest-eligible scheduling that
   skips busy stacks. Force stop and pending-job priority controls were requested.
+  The owner requested startup queue and interrupted-action retry settings and
+  proposed guarding against paused-queue background duplicates; details remain
+  open.
 - 2026-11-25: Owner favored Move to top respecting limits and requested Force
   start with cancellation, a configurable wait initially set to 30 seconds
   and an explicit choice if stop remains uncertain. The owner selected keeping
