@@ -4,9 +4,10 @@ weight = 6
 +++
 # OPS: Operation Coordination
 
-**Status:** Draft / bounded same-stack queueing, manual job viewer independence
-and bounded output replay approved; limited Delete decisions retained for
-deferred work; detailed queue and lifecycle policies awaiting review
+**Status:** Draft / bounded same-stack queueing, global worker concurrency
+direction, manual job viewer independence and bounded output replay approved;
+limited Delete decisions retained for deferred work; detailed queue and
+lifecycle policies awaiting review
 
 **Baseline:** Owner refinement on 2026-11-19, from product revision `7c42ef1`.
 Documentation-only decision record; no operation executor or queue exists.
@@ -15,8 +16,9 @@ Documentation-only decision record; no operation executor or queue exists.
 
 Coordinate competing manager-initiated mutations of the same stack, whether
 requested manually or through CI. Separate accepting waiting work from owning
-execution and from completing an operation. This does not define global
-concurrency, cross-stack/shared-resource coordination or external-client safety.
+execution and from completing an operation. OPS-008 records a bounded global
+concurrency direction; cross-stack/shared-resource coordination and
+external-client safety are not defined here.
 
 ## Ownership
 
@@ -290,6 +292,31 @@ source-plugin queue or recovery mechanisms.
 
 **Enforcement:** Not implemented or verified.
 
+### OPS-008: Global Queue Worker Concurrency Direction
+
+Provide a global queue for stack actions, with Go workers taking eligible
+work from the queue. A global concurrency setting controls how many stack
+actions may execute concurrently across different stacks. The initial
+proposed presets are Low: 1, Medium: 2 and High: 4 concurrent actions, and
+the owner selected these bounded presets plus a Custom option. All settings,
+including Custom, preserve OPS-001's same-stack serialization.
+
+The Custom control may be a slider; its allowed range and whether an
+unlimited choice is offered remain undecided. The presets are initial
+direction, not measured safe host limits. This does not establish a default
+preset, queue ordering, capacity, worker resizing, or cross-stack shared-resource
+safety. The owner's separate paused-queue recovery proposal remains under
+discussion and has not superseded OPS-006/007.
+
+**Approval:** On 2026-11-25 the owner selected bounded Low/Medium/High
+concurrency presets plus Custom, and requested Go workers consuming a global
+queue. Exact Custom bounds and unlimited concurrency remain open.
+
+**Source provenance:** Direct standalone owner decision; source-plugin queue
+mechanisms and concurrency limits are not adopted by this direction.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -326,6 +353,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
 - A stack mutation is running; another eligible manual or CI mutation is
   admitted with waiting capacity available. It is visibly queued, not refused
   merely as busy, and does not execute concurrently with the first mutation.
+- The global queue uses the selected Low, Medium or High worker concurrency
+  of 1, 2 or 4 stack actions respectively, without running two actions for
+  the same stack concurrently. Custom remains subject to that same-stack rule.
 - A queued deployment still targets its requested Git commit under GIT-003;
   waiting does not authorize retargeting it to a newer branch head.
 - A waiting receipt or queue status is not reported as running or successful
@@ -419,6 +449,9 @@ approved detailed outcome from choosing queueing alone.
   override interaction remains open.
 - 2026-11-25: Owner selected reporting a confirmed-unstarted manual Restart
   queued behind that Up as not run after app restart, without automatic resumption.
+- 2026-11-25: Owner selected a global queue with Go workers, bounded
+  Low/Medium/High concurrency presets of 1/2/4 and a Custom option. Custom
+  bounds and unlimited concurrency remain under review.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
   work. The owner described forced Delete confirmation, visible phases and
   cancellation that does not interrupt stopping actions. The owner later chose

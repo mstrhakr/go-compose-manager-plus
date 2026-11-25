@@ -1052,6 +1052,13 @@ out. The owner selected 30 seconds before offering that override, or earlier
 release when the work is confirmed stopped. Override interaction remains open;
 elapsed time does not establish that the earlier work stopped and does not
 automatically dispatch another action.
+The owner then proposed a global queue with user-controlled pause, resume and
+removal after restart; its effect on OPS-006/007 remains under discussion.
+For global concurrency, the owner selected Low/Medium/High worker presets of
+1/2/4 plus Custom and requested Go workers consuming the queue.
+[OPS-008](../contracts/operation-coordination.md#ops-008-global-queue-worker-concurrency-direction)
+records that direction while leaving Custom bounds, unlimited concurrency and
+queue ordering open.
 The owner next chose a link from a container's associated stack to the stack
 details drawer rather than showing stack-wide output in the container drawer.
 LIVE-004/009 record this navigation direction; the current container
