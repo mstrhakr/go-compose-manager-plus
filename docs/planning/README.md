@@ -128,7 +128,9 @@ while container state-change and event history is also selected for up to
 current state/event implementation still expires history after one hour;
 the owner subsequently selected early state/event eviction when needed, with
 shortened-history reporting and a write pause if space cannot be recovered.
-Defaults should make eviction uncommon in normal use, but sizing and
+Defaults should make eviction uncommon in normal use. A provisional 64 MB
+state/event target for new installations was selected alongside the existing
+128 MB metrics and 256 MB log targets; representative workload validation and
 longer-range presentation remain open.
 The owner selected hiding retained history while a source is Off without
 erasing it; normal age eligibility and preserved preferences remain. Dormant
@@ -138,8 +140,8 @@ earlier same-history-file request. On 2026-11-25 the owner amended it again:
 metrics and container state/events are to use separate SQLite databases with
 independently configurable targets. Existing prototype observability history
 may be dropped during that transition; accounts, settings and other durable
-application state are outside that permission. Target amounts and existing-setting
-mapping remain open; the split and amended pressure behavior are not
+application state are outside that permission. Existing-setting mapping
+remains open; the split and amended pressure behavior are not
 implemented. Production capture currently uses managed
 `logs.db`, preserving legacy rows in `metrics.db` without destructive migration.
 On 2026-11-25 the owner selected a separate SQLite database shared by all job

@@ -329,8 +329,8 @@ On 2026-11-25 the owner amended that layout: metric samples and container
 state/event history should use separate SQLite databases with independently
 configurable targets. Logs and durable application state remain separate.
 The targets isolate accounting, not the physical disk; disk-full can affect
-multiple stores. The new target amounts, existing-settings mapping, filenames
-and cross-store recovery remain undecided.
+multiple stores. Existing-settings mapping, filenames and cross-store recovery
+remain undecided.
 The owner permits dropping existing prototype observability history during
 the transition rather than requiring history migration; this does not approve
 discarding accounts, settings or other durable application state. The split
@@ -513,9 +513,14 @@ rule without presenting missing history as continuous observation. If space
 cannot be recovered, pause the affected history writes and report the problem;
 other stores remain independent except for shared failures such as disk-full.
 The owner wants storage defaults sized to make early eviction uncommon in
-normal use. Representative workloads, target amounts and measurements remain
-open; the 24-hour window is not a guaranteed minimum. This amended behavior
-is not implemented or verified.
+normal use. Representative workloads and sizing measurements remain open;
+the 24-hour window is not a guaranteed minimum. The owner selected a
+provisional **64 MB (64,000,000 bytes)** state/event target for new
+installations, alongside the existing 128 MB metrics and 256 MB log starting
+targets. These are configurable targets, not reserved space or hard quotas.
+The new target requires realistic workload validation; no automatic change to
+existing configured settings is approved. This amended behavior and the
+separate target are not implemented or verified.
 
 Reuse existing SQLite safeguards independently: account for each database's
 DB/WAL/SHM footprint and reusable pages, and pause affected history writes when

@@ -508,8 +508,10 @@ application state are outside that permission. The owner then selected early
 oldest-first state/event eviction when necessary, with shortened-history
 reporting, the preserved state baseline, and affected-write pause if space
 cannot be recovered. Defaults should make early eviction uncommon in normal
-use; representative workloads and target amounts remain open. Existing-setting
-mapping and implementation also remain open. The separate files still share the
+use; the owner selected a provisional 64 MB (64,000,000 bytes) state/event
+target for new installations, alongside the existing 128 MB metrics and
+256 MB log targets. Representative workload validation, existing-setting
+mapping and implementation remain open. The separate files still share the
 host disk.
 
 Before that amendment, the owner selected
