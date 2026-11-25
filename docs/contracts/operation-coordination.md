@@ -42,7 +42,7 @@ is available, accept it as queued work rather than refusing solely because the
 stack is busy, except for deferred Delete under OPS-003. Waiting capacity must be
 bounded; no unbounded backlog is approved.
 
-After restart, the explicit warned queue-resume decision in OPS-006/007 can
+After restart, the explicit warned stack-resume decision in OPS-006/007 can
 allow a new manager action while an earlier action's execution is uncertain.
 The warned Force start decision in OPS-009 can likewise allow an overlap when
 stopping the earlier job cannot be confirmed. The manager cannot guarantee
@@ -258,7 +258,7 @@ redraws, and selected continuing an already running action with a warning
 when output storage fails. The owner selected one dedicated SQLite output
 database shared by all jobs, then selected completed-output access after an app
 restart without automatically reopening the viewer. Job-status storage,
-in-flight job restart behavior, handling of expired output and future
+other in-flight job restart cases, handling of expired output and future
 longer-retention behavior remain separate decisions.
 
 **Source provenance:** Source UI-OPS describes viewer independence and
@@ -271,9 +271,9 @@ not adopt its terminal, receipt or cleanup mechanisms wholesale.
 
 When the app restarts while a manual action was running and its actual outcome
 cannot be confirmed, identify the affected job as interrupted by the app
-restart with its outcome unknown. Do not automatically rerun it or report
-success or failure without evidence. The label describes interrupted manager
-observation, not proof that Docker work stopped or was rolled back.
+restart with its outcome unknown. By default do not automatically rerun it or
+report success or failure without evidence. The label describes interrupted
+manager observation, not proof that Docker work stopped or was rolled back.
 
 Request a fresh read-only stack state snapshot and report if it is unavailable;
 the observed state is not proof of the earlier command's outcome. Keep enough
@@ -281,13 +281,19 @@ job metadata to identify the affected job after restart, subject to storage
 availability. The user can inspect retained output under OPS-005 and choose
 what to do next.
 
-When the user chooses to resume the paused queue and an earlier action has an
-unknown outcome, warn before resumption that the earlier action may still be
-running or have made partial changes, and that subsequent actions may overlap
-with it. The user can choose whether to resume despite that uncertainty;
-declining leaves the queue paused. Do not automatically retry the uncertain
-action. This replaces the earlier 30-second check and separate override; it
+By default, pause pending actions for the affected stack when an earlier
+action's outcome is unknown. This recovery pause does not pause unrelated
+stacks or the entire global queue. When the user chooses to resume the affected
+stack, warn that the earlier action may still be running or have made partial
+changes, and that subsequent actions may overlap with it. The user can choose
+whether to resume despite that uncertainty; declining leaves that stack
+paused. This replaces the earlier 30-second check and separate override; it
 does not claim that the earlier work has stopped.
+
+The owner requested a setting with pause as the default and possible automatic
+retry or skip-and-continue choices. The precise effects, eligibility and safety
+of those automatic choices remain to refine; selecting this direction does not
+authorize silently retrying an uncertain action under the default policy.
 
 **Approval:** On 2026-11-25 the owner selected unknown outcome, state refresh
 and no automatic retry for the reviewed running-Up restart scenario, followed
@@ -295,8 +301,10 @@ by a bounded block on new same-stack actions while earlier work may still be
 running, then selected an explicit warned administrator override after a
 30-second timeout. The owner subsequently replaced that check and separate
 override with a warning and explicit choice when resuming the paused queue.
-OPS-007 owns the paused pending queue; storage failure and other recovery
-cases remain separate decisions.
+The owner subsequently clarified that the default recovery pause applies only
+to affected stacks, and requested configurable retry or skip-and-continue
+alternatives. OPS-007 owns retained pending work; automatic recovery details,
+storage failure and other recovery cases remain separate decisions.
 
 **Source provenance:** Source UI-OPS-11 calls for explicit missing evidence
 and no fabricated completion after restart; its source contract does not prove
@@ -306,12 +314,14 @@ reboot recovery. This standalone decision does not adopt its receipt mechanism.
 
 ### OPS-007: Confirmed Unstarted Manual Restart After App Restart
 
-After an app restart, start the global queue paused. Retain recoverable pending
-jobs that are confirmed not to have begun and show them in the queue, where
-the user can remove individual pending jobs or explicitly resume the queue.
-Do not automatically execute pending jobs on restart. Retain enough queue
-information across app restart to support this behavior; storage failures and
-uncertain start evidence remain separate decisions.
+After an app restart, retain recoverable pending jobs that are confirmed not to
+have begun and show them in the global queue, where the user can remove
+individual pending jobs. Under OPS-006's default recovery policy, pause an
+affected stack if its earlier action's outcome is unknown; allow unrelated
+stacks' eligible work to proceed rather than pausing the global queue because
+of that uncertainty. Retain enough queue information across app restart to
+support this behavior; independent global-pause settings, storage failures
+and uncertain start evidence remain separate decisions.
 
 When the user pauses the queue during normal operation, stop starting new jobs
 but allow already-running actions to finish. Pausing the queue does not request
@@ -321,7 +331,8 @@ as a one-job exception under OPS-009 while the queue remains paused.
 For the reviewed example of a manual Restart queued behind a running Up,
 keep the confirmed-unstarted Restart pending instead of reporting it as not
 run and discarding it. An in-progress action whose outcome is unknown remains
-distinct from pending work and is not automatically retried under OPS-006.
+distinct from pending work and is not automatically retried under OPS-006's
+default policy.
 OPS-006 governs the warning and user choice on resumption when earlier work
 has an unknown outcome.
 
@@ -329,10 +340,11 @@ has an unknown outcome.
 the confirmed-unstarted queued manual Restart scenario, then selected a
 paused global queue retaining recoverable pending jobs for user removal or
 explicit resumption. This supersedes the earlier discard-and-report-not-run
-decision. The owner also selected letting already-running actions finish when
-the queue is paused during normal operation. Uncertain start evidence, storage
-failure, CI-specific behavior and safe subsequent admission remain separate
-decisions.
+decision. The owner later superseded the global recovery pause with a pause
+only for affected stacks. The owner also selected letting already-running
+actions finish when the queue is paused during normal operation. Uncertain
+start evidence, storage failure, CI-specific behavior and safe subsequent
+admission remain separate decisions.
 
 **Source provenance:** Direct standalone owner decision, not an adoption of
 source-plugin queue or recovery mechanisms.
@@ -382,9 +394,9 @@ reviewed eligible-job scenario. OPS-006/007 record the reviewed paused-queue
 restart and resumption decisions.
 
 The owner requested global settings for startup queue state and retrying
-partially finished actions. Their allowed choices, defaults and safety effects
-need refinement; this request does not yet change the paused/no-automatic-retry
-restart decisions in OPS-006/007. OPS-011 records a bounded decision on
+partially finished actions. OPS-006/007 record the default affected-stack pause;
+the automatic choices, independent global-pause behavior and safety effects need
+refinement. OPS-011 records a bounded decision on
 duplicate pending background jobs; other scheduling details remain open.
 The owner also requested settings for a per-stack pending-action limit and
 overflow behavior, suggesting choices such as replacement or warning without
@@ -610,14 +622,16 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   keep its actual operation result distinct.
 - After an app restart during a manual Up whose outcome cannot be confirmed,
   show the interrupted/unknown outcome, request a fresh stack snapshot and
-  do not automatically rerun or claim the operation succeeded or failed.
-- Choosing Resume while an earlier action's outcome is unknown presents a
-  partial-effects and possible-overlap warning before resumption; declining
-  keeps the queue paused, and accepting does not retry the uncertain action.
+  do not automatically rerun under the default policy or claim the operation
+  succeeded or failed without evidence.
+- By default, an unknown action outcome after restart pauses the affected
+  stack, not unrelated stacks. Choosing Resume presents a partial-effects and
+  possible-overlap warning; declining keeps that stack paused, and accepting
+  does not retry the uncertain action.
 - If an app restart interrupts an Up with a manual Restart queued behind it,
   and that Restart is confirmed not to have begun, retain it pending in the
-  paused global queue rather than executing it automatically. The user can
-  remove it or explicitly resume the queue.
+  global queue rather than executing it automatically under the default
+  affected-stack pause. The user can remove it or explicitly resume that stack.
 - Pausing the queue during normal operation prevents ordinary new job starts
   without cancelling actions already running; explicit Force start may run
   only its selected job while the queue stays paused.
@@ -678,13 +692,16 @@ interruption/restart cases.
   may still be running. The owner then selected an explicit warned administrator
   override after a 30-second check, with earlier release when stopped is confirmed;
   the owner subsequently superseded the check and separate override with a
-  warning and explicit user choice on resuming the paused queue.
+  warning and explicit user choice on resumption. The owner later limited the
+  default recovery pause to affected stacks and requested configurable
+  automatic retry or skip-and-continue alternatives.
 - 2026-11-25: Owner selected reporting a confirmed-unstarted manual Restart
   queued behind that Up as not run after app restart, without automatic
   resumption. The owner later superseded that discard decision with a paused
   global queue that retains recoverable pending jobs for user removal or
   explicit resumption, and selected letting running actions finish on a
-  normal-operation pause.
+  normal-operation pause. The owner later changed the recovery pause from
+  global to affected stacks only.
 - 2026-11-25: Owner selected a global queue with Go workers, bounded
   Low/Medium/High concurrency presets of 1/2/4 and a Custom option. Custom
   bounds and unlimited concurrency remain under review. The owner subsequently

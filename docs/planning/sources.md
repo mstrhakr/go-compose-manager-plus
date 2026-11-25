@@ -1070,6 +1070,10 @@ separate override. Resumption may overlap with work whose status is unknown;
 the uncertain action is not automatically retried. The owner also selected
 pausing new job starts during normal operation without cancelling already
 running actions.
+The owner subsequently clarified that the default recovery pause applies only
+to affected stacks, not the global queue, and requested a setting with pause
+by default and possible automatic retry or skip-and-continue choices. The
+automatic choices and their safety effects remain to be refined.
 The owner then selected oldest-eligible queue scheduling that skips busy stacks
 and requested Force stop for running jobs and Force start or Move to top for
 pending jobs, likely using a details drawer. Those controls' effects and safety
@@ -1086,7 +1090,7 @@ remains paused, without resuming other queued jobs.
 The owner selected warning at 64 pending jobs and a ceiling of 1,024 pending
 jobs, and requested global settings for startup queue state and retrying
 partially finished actions. Those settings do not yet change the approved
-paused/no-automatic-retry defaults. The owner proposed guarding against
+affected-stack-pause/no-automatic-retry defaults. The owner proposed guarding against
 background jobs accumulating while paused, then selected at most one pending
 instance per scheduled task and target, with configurable repeat handling
 defaulting to no change in queue position.
