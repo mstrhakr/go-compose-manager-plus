@@ -196,8 +196,9 @@ Successful image preparation is not an applied container update.
 
 **Approval:** On 2026-11-24 the owner selected preparation without changing or
 starting the stopped container for this scenario. An explicit opt-in to start
-stopped containers, entirely stopped stacks, mixed-state replicas, image
+stopped containers, mixed-state replicas, image
 preparation failures and exact eligibility remain separate decisions.
+UPD-011 separately records the entirely stopped stack scenario.
 
 **Source provenance:** Source UPD-RUN-27 individually approves preparation
 without changing a separately stopped service by default, with separate
@@ -245,6 +246,25 @@ deliberately selects native dependency behavior instead for this action.
 **Enforcement:** Not implemented or verified. The CLI's available `--no-deps`
 option is not evidence that the chosen SDK or any current implementation
 fulfills this requirement.
+
+### UPD-011: Manual Update Of An Entirely Stopped Stack
+
+When all existing containers in a stack are stopped, manual Update attempts
+to prepare eligible images where applicable, respecting applicable Compose
+policies and update preferences. It leaves the stopped containers unchanged
+and does not create or start services. Report successful preparation as
+prepared, not applied; do not report failed preparation as successful.
+Starting or reconciling services remains a separate Up action.
+
+**Approval:** On 2026-11-25 the owner selected preparation without starting
+containers for an entirely stopped stack. Exact image eligibility, profiles,
+build and pull policy precedence, and failure handling remain to be refined.
+
+**Source provenance:** Direct standalone owner decision, extending the
+stopped-container direction in UPD-008 without adopting the full source
+UPD-RUN-27 policy.
+
+**Enforcement:** Not implemented or verified.
 
 ## Dependencies
 

@@ -957,7 +957,11 @@ records that bounded standalone decision, not the broader source proposal.
 The owner next selected preparation without changing a separate stopped
 container during manual Update; [UPD-008](../contracts/image-updates.md#upd-008-manual-update-of-a-separately-stopped-service)
 records the bounded source UPD-RUN-27 outcome without adopting its opt-in.
-The owner then distinguished the targeted action as service-level and Pull
+On 2026-11-25 the owner also selected eligible image preparation without
+starting containers when the entire stack is stopped; [UPD-011](../contracts/image-updates.md#upd-011-manual-update-of-an-entirely-stopped-stack)
+records that separate scenario without deciding all image eligibility or
+failure behavior.
+Previously, the owner distinguished the targeted action as service-level and Pull
 and Up as stack-level, tentatively suggesting the latter is always shown.
 [UPD-009](../contracts/image-updates.md#upd-009-separate-service-and-stack-action-scope)
 records the scope distinction, not a visibility rule. Source OPS-LIFE-04
