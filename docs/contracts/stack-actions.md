@@ -159,8 +159,9 @@ running or healthy as applicable. A running service without a health check
 is not necessarily ready, and must not be presented as health-checked.
 
 **Approval:** On 2026-11-24 the owner selected the initially Off wait option
-and requested configurable global defaults for action-dialog options. Timeout,
-failure reporting, exact scope and queued-setting capture remain to refine.
+and requested configurable global defaults for action-dialog options. OPS-013
+owns capture of confirmed manual-job options. Timeout, failure reporting and
+exact scope remain to refine.
 This does not change OPS-002's independence from the output viewer.
 
 **Source provenance:** Owner decision informed by local Compose CLI v2.24.1

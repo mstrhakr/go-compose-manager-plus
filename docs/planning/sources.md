@@ -1050,6 +1050,10 @@ now supersedes its earlier fixed Off per-invocation default, and
 records the bounded wait option. The owner also suggested a separate Recreate
 action, then clarified on 2026-11-25 that this was a misspeak: retain only the
 Force recreate option in the Up confirmation.
+The owner later selected retaining the effective options confirmed for an
+accepted manual job, even when inherited defaults change before it starts.
+[OPS-013](../contracts/operation-coordination.md#ops-013-confirmed-manual-job-options)
+records that queue boundary without deciding future background or CI settings.
 On 2026-11-25 the owner selected bounded manual-job output replay while running
 and for a one-hour prototype window after completion, with truncation indicated.
 The owner described one hour as the prototype default for most things and longer

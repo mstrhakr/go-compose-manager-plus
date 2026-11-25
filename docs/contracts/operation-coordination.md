@@ -558,6 +558,23 @@ receipt and terminal history mechanisms are not adopted by this direction.
 
 **Enforcement:** Not implemented or verified.
 
+### OPS-013: Confirmed Manual Job Options
+
+When a manual action is confirmed and accepted into the queue, retain the
+effective options shown and confirmed for that job, including values inherited
+from global or stack defaults. Later changes to those defaults affect newly
+confirmed jobs that use them, not an already accepted job. If a pending job
+is recoverable after restart under OPS-007, retain its confirmed options with it.
+
+**Approval:** On 2026-11-25 the owner selected fixed options at queue
+admission, including inherited defaults, for manual jobs. This does not settle
+when future background or CI jobs resolve settings, nor does it freeze Compose
+files or decide execution-time target revalidation.
+
+**Source provenance:** Direct standalone owner decision.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -617,6 +634,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   does not make a later action overtake earlier pending work for the same stack.
 - A stack without a placement or pending-limit override inherits the
   corresponding global default; the worker count and total ceiling stay global.
+- A manual Up confirmed with Force recreate Off remains Off when it starts,
+  even if the global default changes to On while it waits. A subsequent
+  confirmation uses the new default.
 - Move to top prioritizes a pending job without bypassing the worker limit,
   queue pause or earlier pending work for its stack.
 - Force start requests cancellation of a running same-stack job. If it is
