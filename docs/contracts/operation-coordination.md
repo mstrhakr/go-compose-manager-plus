@@ -171,12 +171,14 @@ implying it contains the entire output.
 Bound output both per job and in total. The prototype per-job limit is 1 MiB
 (1,048,576 bytes) of retained output. When a job exceeds that limit, discard
 oldest output and retain the newest within the bound, including when a single
-output chunk exceeds the limit. The starting overall job-output storage target
-is 32 MiB (33,554,432 bytes), accounting for the actual storage arrangement
-and overhead where applicable. Output payload bytes alone do not prove a bound
-on a SQLite database, indexes or WAL; this target is not yet a verified hard
-filesystem quota. Database placement, shared-store accounting and total-budget
-enforcement remain to be decided.
+output chunk exceeds the limit. Store job output in one dedicated SQLite
+database shared by all jobs, separate from the existing application, metrics
+and container-log databases. This does not decide where job status is stored.
+The starting overall job-output storage target is 32 MiB (33,554,432 bytes),
+accounting for the database and applicable SQLite overhead, including WAL
+and shared-memory files. Output payload bytes alone do not prove a disk bound;
+this target is not yet a verified hard filesystem quota. Total-budget
+enforcement and cross-database recovery remain to be decided.
 
 When total-budget pressure requires discarding retained output, use global
 first-in, first-out ordering: discard the oldest retained output first,
@@ -209,9 +211,10 @@ per-job limit and a 32 MiB starting overall target. The owner initially chose
 completed-output-first eviction, then selected global FIFO instead. The owner
 requested avoiding readily identifiable blank lines and repeated progress
 redraws, and selected continuing an already running action with a warning
-when output storage fails. Storage placement, output access, restart behavior,
-handling of expired output and future longer-retention behavior remain
-separate decisions.
+when output storage fails. The owner selected one dedicated SQLite output
+database shared by all jobs. Job-status storage, output access, restart
+behavior, handling of expired output and future longer-retention behavior
+remain separate decisions.
 
 **Source provenance:** Source UI-OPS describes viewer independence and
 explicit retention/missing-evidence concerns; this standalone decision does
@@ -270,6 +273,8 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   within that bound and indicates truncation.
 - Job-output storage uses a 32 MiB starting overall target, accounting for
   applicable storage overhead without assuming payload bytes equal disk usage.
+- All jobs' retained output uses one dedicated SQLite database, separate from
+  application, metrics and container-log databases.
 - Under total-budget pressure, discard oldest retained output first even if it
   belongs to a running job and newer output belongs to a completed job.
   Indicate truncation and retain the affected job's status.
@@ -319,6 +324,8 @@ approved detailed outcome from choosing queueing alone.
   The owner clarified that global FIFO supersedes completed-output priority.
 - 2026-11-25: Owner selected continuing an already running action and warning
   about lost output if output storage fails.
+- 2026-11-25: Owner selected a dedicated SQLite output database shared by all
+  jobs, leaving job-status storage and recovery separate.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
   work. The owner described forced Delete confirmation, visible phases and
   cancellation that does not interrupt stopping actions. The owner later chose

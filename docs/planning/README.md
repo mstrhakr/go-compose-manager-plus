@@ -125,6 +125,9 @@ cleanup and in-flight stop/flush are separate pending decisions.
 The owner selected the three-database layout on 2026-11-24, amending the
 earlier same-history-file request. Production capture now uses managed
 `logs.db`, preserving legacy rows in `metrics.db` without destructive migration.
+On 2026-11-25 the owner selected a separate SQLite database shared by all job
+outputs, adding a fourth database to the future action design. It is not yet
+implemented; job-status storage and recovery remain separate decisions.
 Independent source controls, preset transports, budget enforcement and the
 approved defaults/migration policy have local implementation evidence under
 [LIVE-003](../contracts/live-state.md#live-003-opt-in-container-metrics-and-historical-views);

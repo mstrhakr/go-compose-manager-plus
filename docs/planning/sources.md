@@ -1018,8 +1018,10 @@ records this without adopting the source plugin's terminal or retention
 mechanisms. Source `ui-operations.md` was consulted for viewer independence
 and missing-output qualifications. The owner then selected both per-job and
 overall output limits, with a 1 MiB per-job limit and a 32 MiB starting total
-storage target. Storage placement, shared-store accounting and total-budget
-enforcement remain open; the target is not a verified filesystem quota.
+storage target. The owner later selected a dedicated SQLite output database
+shared by all jobs, rather than sharing an existing database or creating one
+per job. Total-budget enforcement remains open; the target is not a verified
+filesystem quota.
 The owner selected oldest completed-job output before running-job output in
 the reviewed total-pressure scenario, with truncation indicated and job status
 retained. The owner then requested FIFO handling, avoiding readily identifiable
