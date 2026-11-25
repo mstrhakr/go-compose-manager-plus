@@ -284,6 +284,10 @@ Do not automatically execute pending jobs on restart. Retain enough queue
 information across app restart to support this behavior; storage failures and
 uncertain start evidence remain separate decisions.
 
+When the user pauses the queue during normal operation, stop starting new jobs
+but allow already-running actions to finish. Pausing the queue does not request
+cancellation of those actions.
+
 For the reviewed example of a manual Restart queued behind a running Up,
 keep the confirmed-unstarted Restart pending instead of reporting it as not
 run and discarding it. An in-progress action whose outcome is unknown remains
@@ -295,8 +299,10 @@ has an unknown outcome.
 the confirmed-unstarted queued manual Restart scenario, then selected a
 paused global queue retaining recoverable pending jobs for user removal or
 explicit resumption. This supersedes the earlier discard-and-report-not-run
-decision. Uncertain start evidence, storage failure, CI-specific behavior and
-safe subsequent admission remain separate decisions.
+decision. The owner also selected letting already-running actions finish when
+the queue is paused during normal operation. Uncertain start evidence, storage
+failure, CI-specific behavior and safe subsequent admission remain separate
+decisions.
 
 **Source provenance:** Direct standalone owner decision, not an adoption of
 source-plugin queue or recovery mechanisms.
@@ -415,6 +421,8 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   and that Restart is confirmed not to have begun, retain it pending in the
   paused global queue rather than executing it automatically. The user can
   remove it or explicitly resume the queue.
+- Pausing the queue during normal operation prevents new jobs from starting
+  without cancelling actions already running.
 - When work for a stack is running, an ordinary Delete is refused as
   busy without joining the queue, starting Down or removing project files.
 - When cancellation of a forced Delete is accepted, the folder is not deleted,
@@ -471,7 +479,8 @@ approved detailed outcome from choosing queueing alone.
   queued behind that Up as not run after app restart, without automatic
   resumption. The owner later superseded that discard decision with a paused
   global queue that retains recoverable pending jobs for user removal or
-  explicit resumption.
+  explicit resumption, and selected letting running actions finish on a
+  normal-operation pause.
 - 2026-11-25: Owner selected a global queue with Go workers, bounded
   Low/Medium/High concurrency presets of 1/2/4 and a Custom option. Custom
   bounds and unlimited concurrency remain under review. The owner subsequently
