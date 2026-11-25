@@ -303,9 +303,8 @@ retrievable across that window; the default chart view can remain the last hour.
 The owner also selected up to 24 hours for container state-change and event
 history, superseding their previous one-hour window. Preserve the separately
 selected latest pre-window state baseline; it is context, not proof of
-uninterrupted state. Raw metrics remain at one hour. Early state/event
-pressure eviction, shared system-event retention, and the presentation of
-longer ranges remain separate decisions.
+uninterrupted state. Raw metrics remain at one hour. Shared system-event
+retention and the presentation of longer ranges remain separate decisions.
 
 The current implementation still expires state/event history after one hour,
 limits individual state-history queries to one hour, and enforces one-hour
@@ -330,8 +329,8 @@ On 2026-11-25 the owner amended that layout: metric samples and container
 state/event history should use separate SQLite databases with independently
 configurable targets. Logs and durable application state remain separate.
 The targets isolate accounting, not the physical disk; disk-full can affect
-multiple stores. The new target amounts, existing-settings mapping, filenames,
-state/event pressure behavior and cross-store recovery remain undecided.
+multiple stores. The new target amounts, existing-settings mapping, filenames
+and cross-store recovery remain undecided.
 The owner permits dropping existing prototype observability history during
 the transition rather than requiring history migration; this does not approve
 discarding accounts, settings or other durable application state. The split
@@ -502,10 +501,21 @@ The owner next selected **rolling history within each history database** under
 pressure. Remove oldest eligible records in bounded batches before their
 normal expiry when needed: samples in `metrics.db`, logs in `logs.db`. At
 the time both used one-hour windows; the log window was later amended above.
-This does not authorize early pressure eviction of state/event history,
+That decision did not authorize early pressure eviction of state/event history,
 cross-database eviction or budget borrowing. Report shortened sample and log
 history separately. Logs reaching their own budget must not pause otherwise
 healthy metrics; shared host disk-full errors can still affect multiple stores.
+
+On 2026-11-25 the owner amended the state/event pressure rule for the separate
+store: remove oldest state changes and events early when necessary, and warn
+that history was shortened. Preserve the separate pre-window state-baseline
+rule without presenting missing history as continuous observation. If space
+cannot be recovered, pause the affected history writes and report the problem;
+other stores remain independent except for shared failures such as disk-full.
+The owner wants storage defaults sized to make early eviction uncommon in
+normal use. Representative workloads, target amounts and measurements remain
+open; the 24-hour window is not a guaranteed minimum. This amended behavior
+is not implemented or verified.
 
 Reuse existing SQLite safeguards independently: account for each database's
 DB/WAL/SHM footprint and reusable pages, and pause affected history writes when
@@ -883,7 +893,9 @@ as read-only text.
   pressure eviction. This does not extend raw metric retention.
 - Container state changes and events remain eligible for up to 24 hours,
   retaining the separate latest pre-window state baseline for context. Raw
-  metrics retain their one-hour window; early pressure eviction is undecided.
+  metrics retain their one-hour window. Under state/event storage pressure,
+  remove oldest history when necessary, report shortening and avoid inventing
+  continuity; pause and report affected writes if space cannot be recovered.
 - SQLite metrics history uses detailed samples for up to one hour and
   one-minute summaries for older history, up to 24 hours total. For each
   available metric, summaries preserve the average and highest observed value

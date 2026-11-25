@@ -504,9 +504,13 @@ On 2026-11-25 the owner selected separate SQLite databases and configurable
 targets for metrics and container state/events, amending the prior combined
 `metrics.db` layout. The owner permits dropping existing prototype observability
 history rather than migrating it; accounts, settings and other durable
-application state are outside that permission. New target amounts,
-existing-setting mapping, state/event pressure policy and implementation
-remain open. The separate files still share the host disk.
+application state are outside that permission. The owner then selected early
+oldest-first state/event eviction when necessary, with shortened-history
+reporting, the preserved state baseline, and affected-write pause if space
+cannot be recovered. Defaults should make early eviction uncommon in normal
+use; representative workloads and target amounts remain open. Existing-setting
+mapping and implementation also remain open. The separate files still share the
+host disk.
 
 Before that amendment, the owner selected
 "128 MB metrics / 256 MB logs — recommended" as independent initial targets
@@ -526,6 +530,7 @@ oldest-first sample/log proposal. Samples and logs may be removed oldest-first
 in bounded batches within their respective history databases before ordinary
 expiry; event/state retention stays unchanged and neither source evicts the
 other's records or borrows its budget. Show separate shortened-history warnings.
+The later state/event pressure decision above amends that protection.
 The offered boundary reuses DB/WAL/SHM accounting, reusable-page awareness and
 pause/retry safeguards, with no automatic file shrink. A log-budget problem
 does not pause healthy metrics, but host disk-full errors can affect both.

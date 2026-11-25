@@ -115,9 +115,9 @@ longer metric/log history. Separate sample/log budgets were selected on
 2026-11-24. The owner subsequently selected independent starting targets of
 128 MB for metrics history and 256 MB for logs, without changing collection
 profiles or overwriting existing configured amounts. Rolling eviction and
-DB/WAL/SHM/reusable-page safeguards are now selected independently per history
+DB/WAL/SHM/reusable-page safeguards were selected independently per history
 database, without cross-store eviction, budget borrowing or early state/event
-pressure eviction. Named storage presets remain undecided; managed-store
+pressure eviction at that stage. Named storage presets remain undecided; managed-store
 enforcement has local regression coverage.
 On 2026-11-25 the owner selected up to 24 hours of container-log retention
 and access subject to the existing log budget, superseding the one-hour log
@@ -126,7 +126,10 @@ alignment is not yet implemented or verified. Raw metrics remain one hour,
 while container state-change and event history is also selected for up to
 24 hours, retaining the existing pre-window state-baseline exception. The
 current state/event implementation still expires history after one hour;
-early pressure eviction and longer-range presentation remain separate decisions.
+the owner subsequently selected early state/event eviction when needed, with
+shortened-history reporting and a write pause if space cannot be recovered.
+Defaults should make eviction uncommon in normal use, but sizing and
+longer-range presentation remain open.
 The owner selected hiding retained history while a source is Off without
 erasing it; normal age eligibility and preserved preferences remain. Dormant
 cleanup and in-flight stop/flush are separate pending decisions.
@@ -135,8 +138,8 @@ earlier same-history-file request. On 2026-11-25 the owner amended it again:
 metrics and container state/events are to use separate SQLite databases with
 independently configurable targets. Existing prototype observability history
 may be dropped during that transition; accounts, settings and other durable
-application state are outside that permission. Target amounts, existing-setting
-mapping and state/event pressure behavior remain open; the split is not
+application state are outside that permission. Target amounts and existing-setting
+mapping remain open; the split and amended pressure behavior are not
 implemented. Production capture currently uses managed
 `logs.db`, preserving legacy rows in `metrics.db` without destructive migration.
 On 2026-11-25 the owner selected a separate SQLite database shared by all job
