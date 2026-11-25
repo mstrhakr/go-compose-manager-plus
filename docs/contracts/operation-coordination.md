@@ -329,12 +329,18 @@ proposed presets are Low: 1, Medium: 2 and High: 4 concurrent actions, and
 the owner selected these bounded presets plus a Custom option. All settings,
 including Custom, preserve OPS-001's same-stack serialization.
 
-Workers select the oldest eligible pending action, preserving requested order
-within each stack except for an explicit Force start under OPS-009. If the
-oldest pending action's stack is busy, a worker may skip it to start the next
-eligible action for a different stack; that does not permit two managed actions
-to execute concurrently for the busy stack, subject to OPS-001's uncertainty
-exceptions.
+Workers select the first eligible pending action in queue order, preserving
+requested order within each stack except for an explicit Force start under
+OPS-009. If the first pending action's stack is busy, a worker may skip it
+to start the next eligible action for a different stack; that does not permit
+two managed actions to execute concurrently for the busy stack, subject to
+OPS-001's uncertainty exceptions.
+
+Provide a setting for placing newly submitted actions at the top or bottom of
+the queue, with Bottom as the initial default. Top prioritizes new actions
+relative to other stacks but does not bypass earlier pending actions on the
+same stack. Force start remains the separately confirmed exception in OPS-009.
+Setting scope and interaction with future background jobs remain to refine.
 
 The owner requested a Force stop control for each running job, likely in a job
 details drawer, and pending-job priority controls. OPS-009 records the
@@ -352,7 +358,7 @@ The Custom control may be a slider; its allowed range and whether an
 unlimited choice is offered remain undecided. The presets are initial
 direction, not measured safe host limits. This does not establish a default
 preset, worker resizing, or cross-stack shared-resource safety beyond the
-reviewed oldest-eligible scenario. OPS-006/007 record the reviewed paused-queue
+reviewed eligible-job scenario. OPS-006/007 record the reviewed paused-queue
 restart and resumption decisions.
 
 The owner requested global settings for startup queue state and retrying
@@ -360,15 +366,19 @@ partially finished actions. Their allowed choices, defaults and safety effects
 need refinement; this request does not yet change the paused/no-automatic-retry
 restart decisions in OPS-006/007. OPS-011 records a bounded decision on
 duplicate pending background jobs; other scheduling details remain open.
-The owner also suggested a setting controlling whether newly submitted actions
-enter at the top or bottom of the queue. Its scope, default and interaction
-with per-stack ordering and future background jobs remain to be decided.
+The owner also requested settings for a per-stack pending-action limit and
+overflow behavior, suggesting a default limit of one and choices such as
+replacement or warning without accepting the new job. These are proposals;
+the exact limit, setting scope, affected job types, replacement target and
+overflow policies remain to be decided.
 
 **Approval:** On 2026-11-25 the owner selected bounded Low/Medium/High
 concurrency presets plus Custom, and requested Go workers consuming a global
 queue. The owner then selected designing that shared queue for future
-background jobs, and selected oldest-eligible scheduling that skips busy stacks.
-Exact Custom bounds, unlimited concurrency and requested job controls remain open.
+background jobs, and selected eligible scheduling that skips busy stacks.
+The owner later selected configurable Top/Bottom placement, initially Bottom,
+preserving same-stack order. Exact Custom bounds, unlimited concurrency and
+requested per-stack pending limits remain open.
 
 **Source provenance:** Direct standalone owner decision; source-plugin queue
 mechanisms and concurrency limits are not adopted by this direction.
@@ -506,6 +516,8 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   pending action, an available worker can start B while A waits. Pending
   actions for each stack retain their requested order unless explicitly
   Force started under OPS-009.
+- New actions enter at the configured top or bottom, initially Bottom; Top
+  does not make a later action overtake earlier pending work for the same stack.
 - Move to top prioritizes a pending job without bypassing the worker limit,
   queue pause or earlier pending work for its stack.
 - Force start requests cancellation of a running same-stack job. If it is
@@ -630,12 +642,13 @@ interruption/restart cases.
   Low/Medium/High concurrency presets of 1/2/4 and a Custom option. Custom
   bounds and unlimited concurrency remain under review. The owner subsequently
   selected the same queue as the future home for background jobs, with their
-  detailed policies deferred, and selected oldest-eligible scheduling that
+  detailed policies deferred, and selected eligible scheduling that
   skips busy stacks. Force stop and pending-job priority controls were requested.
   The owner requested startup queue and interrupted-action retry settings and
   selected at most one pending scheduled job per task and target, with
-  configurable repeat handling defaulting to no change. The owner also
-  proposed configurable top-or-bottom placement for newly submitted actions.
+  configurable repeat handling defaulting to no change. The owner selected
+  configurable top-or-bottom placement, initially Bottom, and proposed a
+  per-stack pending limit and overflow settings.
 - 2026-11-25: Owner favored Move to top respecting limits and requested Force
   start with cancellation, a configurable wait initially set to 30 seconds
   and an explicit choice if stop remains uncertain. The owner selected keeping

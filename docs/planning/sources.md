@@ -1093,7 +1093,10 @@ defaulting to no change in queue position.
 [OPS-011](../contracts/operation-coordination.md#ops-011-duplicate-pending-background-jobs)
 records the direction; promotion ordering and running-job cases remain open.
 The owner also proposed a setting to place new actions at the top or bottom of
-the queue; its default and ordering boundaries remain under review.
+the queue, then selected Top/Bottom with Bottom initially and same-stack
+ordering preserved. The owner also requested per-stack pending limit and
+overflow settings, suggesting one pending job by default and replacement or
+warning as possibilities; those details remain under review.
 The owner next selected confirmed Force stop for running jobs, with a warning
 about partial effects and truthful stopping/uncertain status.
 [OPS-010](../contracts/operation-coordination.md#ops-010-force-stop-a-running-job)
