@@ -178,15 +178,22 @@ on a SQLite database, indexes or WAL; this target is not yet a verified hard
 filesystem quota. Database placement, shared-store accounting and total-budget
 enforcement remain to be decided.
 
+When total-budget pressure requires discarding retained output and both
+completed-job and running-job output are available, discard the oldest
+completed-job output first. Mark affected output as truncated; do not delete a
+job's status merely because its output was discarded. Handling pressure when
+only running-job output remains is a separate decision.
+
 **Approval:** On 2026-11-25 the owner selected bounded replay during the job
 and after completion, with an indication of truncation, then selected a
 one-hour completed-output window for the prototype. The owner described
 one hour as the prototype default for most things and longer retention through
 a later TimescaleDB option; this is not a blanket retention rule for all data.
 The owner then selected both per-job and overall output limits, with a 1 MiB
-per-job limit and a 32 MiB starting overall target. Storage placement, output
-access, restart behavior, handling of expired output and future
-longer-retention behavior remain separate decisions.
+per-job limit and a 32 MiB starting overall target, followed by completed-output-
+first eviction in the reviewed pressure scenario. Storage placement, output
+access, restart behavior, handling of expired output and future longer-retention
+behavior remain separate decisions.
 
 **Source provenance:** Source UI-OPS describes viewer independence and
 explicit retention/missing-evidence concerns; this standalone decision does
@@ -245,6 +252,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   within that bound and indicates truncation.
 - Job-output storage uses a 32 MiB starting overall target, accounting for
   applicable storage overhead without assuming payload bytes equal disk usage.
+- Under total-budget pressure with completed and running jobs' output available,
+  discard the oldest completed-job output first, indicate truncation and
+  retain the job's status.
 - When work for a stack is running, an ordinary Delete is refused as
   busy without joining the queue, starting Down or removing project files.
 - When cancellation of a forced Delete is accepted, the folder is not deleted,
@@ -278,7 +288,9 @@ approved detailed outcome from choosing queueing alone.
   and for a one-hour prototype window after completion, with truncation
   indicated. Longer retention is a later TimescaleDB direction. The owner
   also selected a 1 MiB per-job limit and a 32 MiB starting total storage
-  target, whose actual enforcement depends on the storage arrangement.
+  target, whose actual enforcement depends on the storage arrangement. The
+  owner selected completed-output-first eviction when completed and running
+  output both compete for that budget.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
   work. The owner described forced Delete confirmation, visible phases and
   cancellation that does not interrupt stopping actions. The owner later chose

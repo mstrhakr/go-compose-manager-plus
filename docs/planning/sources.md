@@ -1020,6 +1020,9 @@ and missing-output qualifications. The owner then selected both per-job and
 overall output limits, with a 1 MiB per-job limit and a 32 MiB starting total
 storage target. Storage placement, shared-store accounting and total-budget
 enforcement remain open; the target is not a verified filesystem quota.
+The owner selected oldest completed-job output before running-job output in
+the reviewed total-pressure scenario, with truncation indicated and job status
+retained. Pressure involving only running jobs remains open.
 The Delete timeout's relationship to viewer-independent jobs and force-path
 safety remains for later review.
 
