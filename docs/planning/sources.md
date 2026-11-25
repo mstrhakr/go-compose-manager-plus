@@ -1087,8 +1087,13 @@ The owner selected warning at 64 pending jobs and a ceiling of 1,024 pending
 jobs, and requested global settings for startup queue state and retrying
 partially finished actions. Those settings do not yet change the approved
 paused/no-automatic-retry defaults. The owner proposed guarding against
-background jobs accumulating while paused, including avoiding duplicates;
-the exact policy remains under review.
+background jobs accumulating while paused, then selected at most one pending
+instance per scheduled task and target, with configurable repeat handling
+defaulting to no change in queue position.
+[OPS-011](../contracts/operation-coordination.md#ops-011-duplicate-pending-background-jobs)
+records the direction; promotion ordering and running-job cases remain open.
+The owner also proposed a setting to place new actions at the top or bottom of
+the queue; its default and ordering boundaries remain under review.
 The owner next selected confirmed Force stop for running jobs, with a warning
 about partial effects and truthful stopping/uncertain status.
 [OPS-010](../contracts/operation-coordination.md#ops-010-force-stop-a-running-job)

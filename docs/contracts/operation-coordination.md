@@ -358,8 +358,11 @@ restart and resumption decisions.
 The owner requested global settings for startup queue state and retrying
 partially finished actions. Their allowed choices, defaults and safety effects
 need refinement; this request does not yet change the paused/no-automatic-retry
-restart decisions in OPS-006/007. The owner also proposed guarding paused queues
-against accumulating duplicate background jobs; the policy remains open.
+restart decisions in OPS-006/007. OPS-011 records a bounded decision on
+duplicate pending background jobs; other scheduling details remain open.
+The owner also suggested a setting controlling whether newly submitted actions
+enter at the top or bottom of the queue. Its scope, default and interaction
+with per-stack ordering and future background jobs remain to be decided.
 
 **Approval:** On 2026-11-25 the owner selected bounded Low/Medium/High
 concurrency presets plus Custom, and requested Go workers consuming a global
@@ -433,6 +436,30 @@ cancellation mechanics are not adopted by this direction.
 
 **Enforcement:** Not implemented or verified.
 
+### OPS-011: Duplicate Pending Background Jobs
+
+For future scheduled background work, allow at most one pending instance of
+the same scheduled task for the same target, whether the queue is paused or
+running. By default, when another schedule tick occurs while that instance is
+pending, do nothing: do not add another copy or change the pending job's
+position.
+
+The owner requested a setting for handling a repeated tick, with doing nothing
+as the default and moving the pending job up as a possible alternative. The
+setting's scope and promotion ordering remain to refine, including interaction
+with same-stack order. Task identity, running-job deduplication, missed ticks,
+failure handling and background scheduling policy remain separate decisions.
+This does not authorize implementing background jobs in the initial slice.
+
+**Approval:** On 2026-11-25 the owner selected at most one pending instance
+per scheduled task and target, and requested configurable repeat handling
+that defaults to no change.
+
+**Source provenance:** Direct standalone owner decision; source-plugin
+scheduling and deduplication mechanisms are not adopted by this direction.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -495,6 +522,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   cannot be confirmed.
 - The global queue design can accommodate future background jobs without
   requiring background checks or updates in the initial action slice.
+- A repeated schedule tick for an already pending task and target does not
+  create a duplicate; by default it also leaves the pending job's position
+  unchanged, including when the queue is paused.
 - A queued deployment still targets its requested Git commit under GIT-003;
   waiting does not authorize retargeting it to a newer branch head.
 - A waiting receipt or queue status is not reported as running or successful
@@ -603,8 +633,9 @@ interruption/restart cases.
   detailed policies deferred, and selected oldest-eligible scheduling that
   skips busy stacks. Force stop and pending-job priority controls were requested.
   The owner requested startup queue and interrupted-action retry settings and
-  proposed guarding against paused-queue background duplicates; details remain
-  open.
+  selected at most one pending scheduled job per task and target, with
+  configurable repeat handling defaulting to no change. The owner also
+  proposed configurable top-or-bottom placement for newly submitted actions.
 - 2026-11-25: Owner favored Move to top respecting limits and requested Force
   start with cancellation, a configurable wait initially set to 30 seconds
   and an explicit choice if stop remains uncertain. The owner selected keeping
