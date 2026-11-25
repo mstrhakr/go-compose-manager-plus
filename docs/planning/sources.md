@@ -1083,6 +1083,9 @@ safety details remain to be refined. The owner also requested a historical
 queue or equivalent view for reviewing past job status and outcome;
 [OPS-012](../contracts/operation-coordination.md#ops-012-historical-job-outcomes)
 records this without deciding its retention or storage.
+The owner later selected up to 24 hours of completed job history, with a
+separate size or entry cap and visible shortening under pressure; the cap
+type and amount remain open.
 The owner then selected oldest-eligible queue scheduling that skips busy stacks
 and requested Force stop for running jobs and Force start or Move to top for
 pending jobs, likely using a details drawer. Those controls' effects and safety

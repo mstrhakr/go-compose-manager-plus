@@ -533,10 +533,17 @@ from an interrupted action whose outcome is unknown. A historical record does
 not imply the corresponding action was rolled back or that all output remains
 available. OPS-005 separately owns bounded output retention and replay.
 
+For the prototype, retain completed job records for up to 24 hours after
+completion, subject to a separate size or entry cap. Storage pressure may
+remove older records sooner; make shortened history visible rather than
+implying a guaranteed complete 24-hour record. The type and value of that
+cap remain to be decided.
+
 **Approval:** On 2026-11-25 the owner requested a historical queue or similar
-view for looking back at job status and outcome. Exact history layout,
-retention, storage, access, restart durability, resource association and
-handling of cancelled or removed pending jobs remain to refine.
+view for looking back at job status and outcome, then selected an up-to-24-hour
+completed-job window with a separate size or entry cap. Exact history layout,
+cap, storage, access, restart durability, resource association and handling of
+interrupted, cancelled or removed pending jobs remain to refine.
 
 **Source provenance:** Direct standalone owner direction. Source-plugin
 receipt and terminal history mechanisms are not adopted by this direction.
@@ -663,6 +670,8 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   automatically, with the uncertainty visible.
 - Users can revisit job status and outcome in history after jobs leave the
   active queue; an unknown outcome is not presented as success or failure.
+- Completed job history has an up-to-24-hour window and a separate size or
+  entry cap; indicate when pressure has shortened the available history.
 - If an app restart interrupts an Up with a manual Restart queued behind it,
   and that Restart is confirmed not to have begun, retain it pending in the
   global queue rather than executing it automatically under the default
@@ -760,7 +769,9 @@ interruption/restart cases.
 - 2026-11-25: Owner selected confirmed Force stop with a partial-effects warning,
   stopping progress and truthful or uncertain outcome reporting.
 - 2026-11-25: Owner requested a historical queue or equivalent view for
-  reviewing past job status and outcomes; retention and presentation remain open.
+  reviewing past job status and outcomes, then selected up to 24 hours of
+  completed job history with a separate size or entry cap. Exact cap and
+  presentation remain open.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
   work. The owner described forced Delete confirmation, visible phases and
   cancellation that does not interrupt stopping actions. The owner later chose
