@@ -199,19 +199,14 @@ adopted by this interaction direction.
 
 Retain a bounded amount of a manual job's output while it runs, including
 while its viewer is closed or disconnected. The prototype's completed-job
-output retention window is one hour after completion, subject to the output
+output retention window is up to 24 hours after completion, subject to the output
 budgets and unresolved availability constraints. Reopening the viewer shows
 retained earlier output for the same job as well as any new output. If older
 output was truncated, indicate that the view is incomplete rather than
 implying it contains the entire output.
 
-On 2026-11-25 the owner reconsidered one hour as a general prototype default:
-it makes sense for raw metrics but may be too short for other data. This
-completed-job output window is therefore flagged for review; the owner has not
-yet selected a replacement duration or size-only policy.
-
 Retained completed-job output remains accessible after an application restart
-within that one-hour window, subject to the same bounds and storage
+within that 24-hour window, subject to the same bounds and storage
 availability. Retain enough metadata to find the output again without
 rerunning the action. Do not automatically reopen the viewer after restart;
 LIVE-009 owns the requested drawer access. Restart behavior for jobs that
@@ -255,8 +250,9 @@ and after completion, with an indication of truncation, then selected a
 one-hour completed-output window for the prototype. The owner described
 one hour as the prototype default for most things and longer retention through
 a later TimescaleDB option, then reconsidered that general default and
-requested revisiting non-metric retention. No replacement output window has
-yet been selected.
+requested revisiting non-metric retention. The owner subsequently selected an
+up-to-24-hour output window, superseding the earlier one-hour choice while
+retaining the existing size limits.
 The owner then selected both per-job and overall output limits, with a 1 MiB
 per-job limit and a 32 MiB starting overall target. The owner initially chose
 completed-output-first eviction, then selected global FIFO instead. The owner
@@ -637,7 +633,7 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   navigates away or the viewer connection is lost; reopening observes the same
   job without dispatching it again.
 - Reopening a running or recently completed manual job shows retained earlier
-  output within the prototype's one-hour completed-output window. If the
+  output within the prototype's up-to-24-hour completed-output window. If the
   bound truncated older output, the viewer indicates this.
 - After an application restart within that window, retained completed-job
   output can be opened without automatically reopening its viewer or rerunning
@@ -715,8 +711,8 @@ interruption/restart cases.
   repeat the action. OPS-005 later selects bounded output replay; exact limits
   and interruption policies remain open.
 - 2026-11-25: Owner selected bounded manual-job output replay while running
-  and for a one-hour prototype window after completion, with truncation
-  indicated. Longer retention is a later TimescaleDB direction. The owner
+  and initially for one hour after completion, with truncation indicated. The
+  owner later selected up to 24 hours within the existing bounds. The owner
   also selected a 1 MiB per-job limit and a 32 MiB starting total storage
   target, whose actual enforcement depends on the storage arrangement. The
   owner selected completed-output-first eviction when completed and running

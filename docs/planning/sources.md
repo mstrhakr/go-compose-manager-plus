@@ -1015,8 +1015,9 @@ retention through TimescaleDB as a later direction, not a blanket rule for all
 data types. The owner later reconsidered one hour as a default for most data,
 considered 24 hours or size/entry limits, and requested revisiting other
 retention decisions while noting that one hour makes sense for raw metrics.
-No replacement job-output, container-log or event-history window is yet
-selected; existing implemented retention is unchanged.
+The owner subsequently selected up to 24 hours for completed job output under
+its existing size limits. No replacement container-log or event-history
+window is yet selected; existing implemented retention is unchanged.
 [OPS-005](../contracts/operation-coordination.md#ops-005-bounded-manual-job-output-replay)
 records this without adopting the source plugin's terminal or retention
 mechanisms. Source `ui-operations.md` was consulted for viewer independence
