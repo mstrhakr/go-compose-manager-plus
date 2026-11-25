@@ -140,11 +140,14 @@ opt-in, and a storage target may shorten history before 24 hours. For each
 available metric, the owner selected retaining the average and highest observed
 value in each one-minute summary. Missing observations are not zeroes, and a
 peak represents the highest sampled value, not unseen spikes between samples.
-Average weighting, coverage and partial-bucket representation, pressure behavior
-for the tiered store, and longer-range presentation remain to be refined. This
-supersedes the initial single-resolution limit as the longer-term direction;
-it does not change the current one-hour implementation or authorize runtime
-changes.
+The owner subsequently superseded that SQLite direction: retain numeric metrics
+in SQLite for up to one hour, without building a 24-hour downsampling tier
+there. The owner prefers considering TimescaleDB for longer metrics history and
+downsampling instead. Its availability, aggregation, retention and integration
+remain future decisions and are not implemented or verified. The historical
+SQLite summary choice does not by itself approve a TimescaleDB schema or
+aggregation policy. The separate 24-hour container-log and state/event
+directions remain unchanged.
 
 For the first collection slice, the owner selected per-container CPU utilization,
 memory usage and limit, network receive/transmit byte rates, and block read/write
@@ -553,8 +556,8 @@ other feature settings, rather than duplicating an observability-specific
 pattern. Future features' actual options and behavior require their own decisions.
 
 The owner selected SQLite for the initial one-hour metrics implementation,
-separate from application state, after the tstorage failure probe, and later
-selected the two-resolution 24-hour SQLite direction above. A future optional
+separate from application state, after the tstorage failure probe. The later
+two-resolution 24-hour SQLite direction was superseded above. A future optional
 TimescaleDB backend is a possibility, not an implemented feature or an approval
 of its retention limits. The owner suggested up to a year as a possible future
 goal; its scope, sizing and backend differences remain undecided. Netdata-style
@@ -577,8 +580,8 @@ authorize Compose mutations or imply that unavailable metrics are zero.
 
 **Approval:** Owner selected the opt-in collection boundary, initial preset
 sampling targets, first collection scope and the above product and storage
-directions on 2026-11-22 and selected the 24-hour SQLite tier direction on
-2026-11-25. Other metrics, collection edge cases, remaining preset behavior,
+directions on 2026-11-22, then superseded the 24-hour SQLite tier direction
+on 2026-11-25. Other metrics, collection edge cases, remaining preset behavior,
 downsampling details, resource budgets,
 recovery and other presentation details remain unresolved outside the bounded
 Settings/chart refinement below. The storage dependency's fitness and
@@ -901,11 +904,9 @@ as read-only text.
   metrics retain their one-hour window. Under state/event storage pressure,
   remove oldest history when necessary, report shortening and avoid inventing
   continuity; pause and report affected writes if space cannot be recovered.
-- SQLite metrics history uses detailed samples for up to one hour and
-  one-minute summaries for older history, up to 24 hours total. For each
-  available metric, summaries preserve the average and highest observed value
-  without treating missing observations as zero. Storage pressure may shorten
-  history; the remaining summary and pressure details need review.
+- SQLite numeric metrics history retains detailed samples for up to one hour,
+  without a longer-term SQLite downsampling tier. Storage pressure may shorten
+  history; longer metrics retention through TimescaleDB remains future work.
 - Metrics and container state/events use separate SQLite databases and
   configurable storage targets. Their history may be reset in the prototype
   transition without resetting durable application state.

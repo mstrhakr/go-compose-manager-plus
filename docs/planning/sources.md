@@ -58,9 +58,12 @@ history, subject to storage limits. The owner selected average and highest
 observed value for each available metric in the minute summaries; missing
 observations are not zeroes. The owner suggested optional TimescaleDB
 could eventually support up to a year, but did not settle its retention or
-design. Average weighting, coverage, pressure behavior and realistic sizing
-require further review and verification; the existing one-hour implementation
-is unchanged.
+design. The owner subsequently superseded the proposed 24-hour SQLite metrics
+tier, keeping numeric metrics at up to one hour in SQLite and preferring
+TimescaleDB for longer retention and downsampling rather than building SQLite
+downsampling. This does not select a TimescaleDB aggregation or retention
+implementation; the separate 24-hour log and state/event decisions remain.
+The existing one-hour implementation is unchanged.
 The [synthetic SQLite measurement](../verification.md#synthetic-sqlite-one-hour-measurement)
 covers one-hour sample-only workloads, not 24-hour summaries or peak usage.
 The owner also requested historical logs correlated with usage and relevant
