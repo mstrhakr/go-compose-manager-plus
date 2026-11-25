@@ -1061,8 +1061,9 @@ The owner subsequently selected up to 24 hours for completed job output under
 its existing size limits, then up to 24 hours for container logs under their
 existing storage budget. The owner also selected up to 24 hours for container
 state-change and event history while preserving the separately approved
-pre-window state baseline; pressure eviction remains undecided. The current
-implementation still enforces one-hour log and state/event retention.
+pre-window state baseline, then selected bounded early state/event eviction
+under pressure. The current implementation still enforces one-hour log and
+state/event retention.
 [OPS-005](../contracts/operation-coordination.md#ops-005-bounded-manual-job-output-replay)
 records this without adopting the source plugin's terminal or retention
 mechanisms. Source `ui-operations.md` was consulted for viewer independence
