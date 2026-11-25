@@ -42,6 +42,10 @@ is available, accept it as queued work rather than refusing solely because the
 stack is busy, except for deferred Delete under OPS-003. Waiting capacity must be
 bounded; no unbounded backlog is approved.
 
+After restart, the explicit warned queue-resume decision in OPS-006/007 can
+allow a new manager action while an earlier action's execution is uncertain.
+The manager cannot guarantee serialization with work it can no longer observe.
+
 Queued work is visibly distinguishable from running work and from completion.
 The caller can learn that a request is waiting; queue acceptance must not claim
 that the requested changes have executed or succeeded. Queueing alone does not
@@ -248,24 +252,22 @@ job metadata to identify the affected job after restart, subject to storage
 availability. The user can inspect retained output under OPS-005 and choose
 what to do next.
 
-When earlier work may still be running, block new manager actions for that
-stack while checking whether the work has stopped. The owner requires this
-block to be bounded, not an indefinite lock. Offer the override after 30 seconds
-if the work remains uncertain, or end this block sooner when the work is
-confirmed stopped. A timeout does not itself prove the earlier work stopped.
-The override requires an explicit administrator choice after warning that the
-earlier and new actions might overlap. Do not automatically execute an action
-because the timeout elapsed or the override was selected. The override
-interaction and how it applies to a subsequent action remain to be decided.
+When the user chooses to resume the paused queue and an earlier action has an
+unknown outcome, warn before resumption that the earlier action may still be
+running or have made partial changes, and that subsequent actions may overlap
+with it. The user can choose whether to resume despite that uncertainty;
+declining leaves the queue paused. Do not automatically retry the uncertain
+action. This replaces the earlier 30-second check and separate override; it
+does not claim that the earlier work has stopped.
 
 **Approval:** On 2026-11-25 the owner selected unknown outcome, state refresh
 and no automatic retry for the reviewed running-Up restart scenario, followed
 by a bounded block on new same-stack actions while earlier work may still be
 running, then selected an explicit warned administrator override after a
-30-second timeout, or earlier release if the work is confirmed stopped.
-OPS-007 settles one queued-action scenario; confirmation of any
-still-running external work, override interaction,
-storage failure and other recovery cases remain separate decisions.
+30-second timeout. The owner subsequently replaced that check and separate
+override with a warning and explicit choice when resuming the paused queue.
+OPS-007 owns the paused pending queue; storage failure and other recovery
+cases remain separate decisions.
 
 **Source provenance:** Source UI-OPS-11 calls for explicit missing evidence
 and no fabricated completion after restart; its source contract does not prove
@@ -286,8 +288,8 @@ For the reviewed example of a manual Restart queued behind a running Up,
 keep the confirmed-unstarted Restart pending instead of reporting it as not
 run and discarding it. An in-progress action whose outcome is unknown remains
 distinct from pending work and is not automatically retried under OPS-006.
-This decision does not itself settle how resumption interacts with uncertain
-earlier work or the previously selected recovery check and override.
+OPS-006 governs the warning and user choice on resumption when earlier work
+has an unknown outcome.
 
 **Approval:** On 2026-11-25 the owner selected no automatic resumption for
 the confirmed-unstarted queued manual Restart scenario, then selected a
@@ -321,8 +323,8 @@ The Custom control may be a slider; its allowed range and whether an
 unlimited choice is offered remain undecided. The presets are initial
 direction, not measured safe host limits. This does not establish a default
 preset, queue ordering, capacity, worker resizing, or cross-stack shared-resource
-safety. OPS-007 records the paused-queue restart decision; its interaction
-with OPS-006's uncertain-work recovery remains under discussion.
+safety. OPS-006/007 record the reviewed paused-queue restart and resumption
+decisions.
 
 **Approval:** On 2026-11-25 the owner selected bounded Low/Medium/High
 concurrency presets plus Custom, and requested Go workers consuming a global
@@ -406,12 +408,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
 - After an app restart during a manual Up whose outcome cannot be confirmed,
   show the interrupted/unknown outcome, request a fresh stack snapshot and
   do not automatically rerun or claim the operation succeeded or failed.
-- While the earlier work may still be running, new same-stack manager actions
-  are blocked during a bounded check; timeout alone does not confirm it stopped.
-- If that check times out with the earlier work still uncertain, an administrator
-  can explicitly override after 30 seconds and an overlap warning; neither
-  timeout nor override automatically dispatches an action. Confirmation that
-  the earlier work stopped ends this block sooner.
+- Choosing Resume while an earlier action's outcome is unknown presents a
+  partial-effects and possible-overlap warning before resumption; declining
+  keeps the queue paused, and accepting does not retry the uncertain action.
 - If an app restart interrupts an Up with a manual Restart queued behind it,
   and that Restart is confirmed not to have begun, retain it pending in the
   paused global queue rather than executing it automatically. The user can
@@ -466,7 +465,8 @@ approved detailed outcome from choosing queueing alone.
   then requested a bounded block on new same-stack actions while earlier work
   may still be running. The owner then selected an explicit warned administrator
   override after a 30-second check, with earlier release when stopped is confirmed;
-  override interaction remains open.
+  the owner subsequently superseded the check and separate override with a
+  warning and explicit user choice on resuming the paused queue.
 - 2026-11-25: Owner selected reporting a confirmed-unstarted manual Restart
   queued behind that Up as not run after app restart, without automatic
   resumption. The owner later superseded that discard decision with a paused

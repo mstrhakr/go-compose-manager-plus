@@ -1063,8 +1063,11 @@ future background jobs, including checks and updates, without bringing those
 jobs or their scheduling policies into the initial action slice.
 The owner subsequently selected starting the global queue paused after app
 restart, retaining recoverable pending jobs for individual removal or
-explicit resumption. OPS-007 supersedes its earlier discard/not-run decision;
-interaction with OPS-006's uncertain-work recovery remains under discussion.
+explicit resumption. OPS-007 supersedes its earlier discard/not-run decision.
+The owner next selected warning on queue resumption when an earlier action's
+outcome is unknown, replacing the previously selected 30-second check and
+separate override. Resumption may overlap with work whose status is unknown;
+the uncertain action is not automatically retried.
 The owner next chose a link from a container's associated stack to the stack
 details drawer rather than showing stack-wide output in the container drawer.
 LIVE-004/009 record this navigation direction; the current container
