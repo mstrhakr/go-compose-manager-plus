@@ -1023,9 +1023,9 @@ enforcement remain open; the target is not a verified filesystem quota.
 The owner selected oldest completed-job output before running-job output in
 the reviewed total-pressure scenario, with truncation indicated and job status
 retained. The owner then requested FIFO handling, avoiding readily identifiable
-blank lines and repeated copies of replace-in-place progress. The relationship
-between general FIFO and completed-output priority remains to be clarified;
-pressure involving only running jobs remains open.
+blank lines and repeated copies of replace-in-place progress. The owner
+subsequently clarified that global FIFO supersedes completed-output priority:
+discard oldest retained output first regardless of job state.
 The Delete timeout's relationship to viewer-independent jobs and force-path
 safety remains for later review.
 

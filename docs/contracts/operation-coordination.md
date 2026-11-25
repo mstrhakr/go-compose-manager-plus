@@ -178,11 +178,11 @@ on a SQLite database, indexes or WAL; this target is not yet a verified hard
 filesystem quota. Database placement, shared-store accounting and total-budget
 enforcement remain to be decided.
 
-When total-budget pressure requires discarding retained output and both
-completed-job and running-job output are available, discard the oldest
-completed-job output first. Mark affected output as truncated; do not delete a
-job's status merely because its output was discarded. Handling pressure when
-only running-job output remains is a separate decision.
+When total-budget pressure requires discarding retained output, use global
+first-in, first-out ordering: discard the oldest retained output first,
+regardless of whether its job is running or completed. Mark affected output as
+truncated; do not delete a job's status merely because its output was
+discarded.
 
 Avoid retaining blank-only lines when they can be identified safely and
 without undue complexity. Represent replace-in-place progress as updates
@@ -196,11 +196,11 @@ one-hour completed-output window for the prototype. The owner described
 one hour as the prototype default for most things and longer retention through
 a later TimescaleDB option; this is not a blanket retention rule for all data.
 The owner then selected both per-job and overall output limits, with a 1 MiB
-per-job limit and a 32 MiB starting overall target, followed by completed-output-
-first eviction in the reviewed pressure scenario. The owner requested avoiding
-readily identifiable blank lines and repeated progress redraws. Storage
-placement, output access, restart behavior, handling of expired output and
-future longer-retention behavior remain separate decisions.
+per-job limit and a 32 MiB starting overall target. The owner initially chose
+completed-output-first eviction, then selected global FIFO instead. The owner
+requested avoiding readily identifiable blank lines and repeated progress
+redraws. Storage placement, output access, restart behavior, handling of
+expired output and future longer-retention behavior remain separate decisions.
 
 **Source provenance:** Source UI-OPS describes viewer independence and
 explicit retention/missing-evidence concerns; this standalone decision does
@@ -259,9 +259,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   within that bound and indicates truncation.
 - Job-output storage uses a 32 MiB starting overall target, accounting for
   applicable storage overhead without assuming payload bytes equal disk usage.
-- Under total-budget pressure with completed and running jobs' output available,
-  discard the oldest completed-job output first, indicate truncation and
-  retain the job's status.
+- Under total-budget pressure, discard oldest retained output first even if it
+  belongs to a running job and newer output belongs to a completed job.
+  Indicate truncation and retain the affected job's status.
 - Replace-in-place progress updates do not accumulate as duplicate redraws in
   saved output; genuine separate repeated messages remain visible.
 - When work for a stack is running, an ordinary Delete is refused as
@@ -299,10 +299,10 @@ approved detailed outcome from choosing queueing alone.
   also selected a 1 MiB per-job limit and a 32 MiB starting total storage
   target, whose actual enforcement depends on the storage arrangement. The
   owner selected completed-output-first eviction when completed and running
-  output both compete for that budget.
+  output both compete for that budget, then superseded it with global FIFO.
 - 2026-11-25: Owner requested FIFO handling, avoiding readily identifiable
   blank lines and avoiding repeated saved copies of replace-in-place progress.
-  Whether FIFO supersedes completed-output priority needs clarification.
+  The owner clarified that global FIFO supersedes completed-output priority.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
   work. The owner described forced Delete confirmation, visible phases and
   cancellation that does not interrupt stopping actions. The owner later chose
