@@ -820,9 +820,11 @@ access, resource bounds or exact layout.
 
 Provide a way to find and open retained output for the latest applicable
 manager command from the selected stack or container details drawer. Opening
-the output observes the existing job rather than dispatching it again; do not
-automatically reopen the viewer after an application restart. OPS-005 owns
-the output's retention, bounds and completed-job restart behavior.
+the output observes the existing command's retained output rather than
+dispatching it again; do not automatically reopen the viewer after an
+application restart. OPS-005 owns
+the output's retention, bounds and completed-job restart behavior, including
+identification when the completed-job history cap removes its job record.
 
 Do not show stack-wide command output in the container drawer. Instead, use
 LIVE-004's associated-stack navigation to open the stack drawer and view that

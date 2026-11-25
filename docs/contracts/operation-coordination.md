@@ -212,6 +212,13 @@ rerunning the action. Do not automatically reopen the viewer after restart;
 LIVE-009 owns the requested drawer access. Restart behavior for jobs that
 were still running remains undecided.
 
+When OPS-012's completed-job history cap removes a job record, do not remove
+its retained output solely for that reason. Keep enough identifying and
+resource-association metadata to find applicable output independently of the
+history record, subject to the existing output retention and storage bounds.
+Do not present an unavailable job outcome as known. Exact metadata and storage
+recovery remain to be refined.
+
 Bound output both per job and in total. The prototype per-job limit is 1 MiB
 (1,048,576 bytes) of retained output. When a job exceeds that limit, discard
 oldest output and retain the newest within the bound, including when a single
@@ -263,6 +270,8 @@ database shared by all jobs, then selected completed-output access after an app
 restart without automatically reopening the viewer. Job-status storage,
 other in-flight job restart cases, handling of expired output and future
 longer-retention behavior remain separate decisions.
+The owner later selected retaining available output independently when the
+completed-job history cap removes its job record.
 
 **Source provenance:** Source UI-OPS describes viewer independence and
 explicit retention/missing-evidence concerns; this standalone decision does
@@ -535,6 +544,8 @@ oldest completed records first when the cap requires it. Storage pressure may
 also remove older records sooner; make shortened history visible rather than
 implying a guaranteed complete 24-hour record. The entry cap is not a hard
 disk-size quota and does not replace the separate command-output limits.
+Removing a record for this cap does not itself remove its retained output;
+OPS-005 owns that output and its independently bounded identifying metadata.
 
 **Approval:** On 2026-11-25 the owner requested a historical queue or similar
 view for looking back at job status and outcome, then selected an up-to-24-hour
@@ -670,6 +681,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
 - Completed job history has an up-to-24-hour window and a separate cap of
   10,000 completed records; remove oldest completed records first when needed
   to enforce the cap and indicate when available history has been shortened.
+- When that cap removes a job record, its independently retained output can
+  still be found where applicable, subject to OPS-005's own retention bounds,
+  without claiming that the removed outcome is available.
 - If an app restart interrupts an Up with a manual Restart queued behind it,
   and that Restart is confirmed not to have begun, retain it pending in the
   global queue rather than executing it automatically under the default

@@ -1120,7 +1120,9 @@ records this without deciding its retention or storage.
 The owner later selected up to 24 hours of completed job history, with a
 separate cap of 10,000 completed records, oldest-first removal and visible
 shortening under pressure. This entry cap is separate from output bounds and
-is not a hard disk-size quota.
+is not a hard disk-size quota. The owner selected retaining output and enough
+identifying metadata under its independent bounds when the history cap removes
+a job record; the removed outcome is not thereby guaranteed available.
 The owner then selected oldest-eligible queue scheduling that skips busy stacks
 and requested Force stop for running jobs and Force start or Move to top for
 pending jobs, likely using a details drawer. Those controls' effects and safety
