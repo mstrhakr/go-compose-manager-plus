@@ -530,16 +530,17 @@ not imply the corresponding action was rolled back or that all output remains
 available. OPS-005 separately owns bounded output retention and replay.
 
 For the prototype, retain completed job records for up to 24 hours after
-completion, subject to a separate size or entry cap. Storage pressure may
-remove older records sooner; make shortened history visible rather than
-implying a guaranteed complete 24-hour record. The type and value of that
-cap remain to be decided.
+completion, subject to a separate cap of 10,000 completed records. Remove
+oldest completed records first when the cap requires it. Storage pressure may
+also remove older records sooner; make shortened history visible rather than
+implying a guaranteed complete 24-hour record. The entry cap is not a hard
+disk-size quota and does not replace the separate command-output limits.
 
 **Approval:** On 2026-11-25 the owner requested a historical queue or similar
 view for looking back at job status and outcome, then selected an up-to-24-hour
-completed-job window with a separate size or entry cap. Exact history layout,
-cap, storage, access, restart durability, resource association and handling of
-interrupted, cancelled or removed pending jobs remain to refine.
+completed-job window with a separate cap of 10,000 completed records. Exact
+history layout, storage, access, restart durability, resource association and
+handling of interrupted, cancelled or removed pending jobs remain to refine.
 
 **Source provenance:** Direct standalone owner direction. Source-plugin
 receipt and terminal history mechanisms are not adopted by this direction.
@@ -666,8 +667,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   automatically, with the uncertainty visible.
 - Users can revisit job status and outcome in history after jobs leave the
   active queue; an unknown outcome is not presented as success or failure.
-- Completed job history has an up-to-24-hour window and a separate size or
-  entry cap; indicate when pressure has shortened the available history.
+- Completed job history has an up-to-24-hour window and a separate cap of
+  10,000 completed records; remove oldest completed records first when needed
+  to enforce the cap and indicate when available history has been shortened.
 - If an app restart interrupts an Up with a manual Restart queued behind it,
   and that Restart is confirmed not to have begun, retain it pending in the
   global queue rather than executing it automatically under the default
@@ -766,8 +768,8 @@ interruption/restart cases.
   stopping progress and truthful or uncertain outcome reporting.
 - 2026-11-25: Owner requested a historical queue or equivalent view for
   reviewing past job status and outcomes, then selected up to 24 hours of
-  completed job history with a separate size or entry cap. Exact cap and
-  presentation remain open.
+  completed job history with a separate cap of 10,000 completed records.
+  Presentation remains open.
 - 2026-11-24: Owner excluded ordinary Delete from queueing behind same-stack
   work. The owner described forced Delete confirmation, visible phases and
   cancellation that does not interrupt stopping actions. The owner later chose
