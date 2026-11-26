@@ -671,7 +671,8 @@ admit or execute the action: present an updated confirmation associated with
 the new snapshot and require confirmation again. Repeat this comparison on
 every confirmation attempt until the resolved configuration matches. A
 resolution failure blocks confirmation and is reported; do not accept a prior
-snapshot as a silent fallback.
+snapshot as a silent fallback. LIVE-010 owns the approved read-only resolved
+configuration diff and renewed-confirmation presentation.
 
 Once confirmed and accepted, save the final confirmed resolved configuration
 with the job and execute that exact snapshot, not newly resolved source files.
@@ -735,6 +736,7 @@ execution without source re-resolution are not implemented or verified.
   operation status rather than infer success or causation from nearby Docker
   container events. Operation-history persistence and container linking remain
   unresolved; no executor or history implementation is approved by that UI scope.
+  LIVE-010 consumes OPS-017's snapshots for read-only reconfirmation diffs.
 - Consumed by [ACT](stack-actions.md) and [UPD](image-updates.md) for OPS-017's
   initial manual job configuration snapshots; action effects and Update runtime
   eligibility remain with those contracts.

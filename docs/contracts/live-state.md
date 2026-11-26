@@ -846,6 +846,39 @@ history navigation remain to refine.
 implemented or verified. The current container drawer shows a project label
 as read-only text.
 
+### LIVE-010: Read-Only Resolved Configuration Diff On Reconfirmation
+
+When OPS-017 detects a resolved configuration change during action
+confirmation, explain that the configuration changed and show a read-only
+comparison of the snapshot being confirmed with the newly resolved snapshot.
+Offer Confirm updated configuration or Cancel. If configuration changes again,
+repeat the comparison and confirmation flow; viewing the diff does not admit
+or execute the action.
+
+Compare resolved configuration rather than source-file text so effective
+interpolation and override changes are visible without comment-only noise.
+Redact sensitive values on the server before sending the comparison to the
+browser. Indicate that a sensitive field changed even when its old and new
+values are both hidden; redaction must not suppress OPS-017's change detection.
+
+Bring read-only diff viewing into the initial action slice, not a full editor.
+Ace/ace-diff is the selected presentation direction, subject to dependency
+review. This does not authorize editing resolved output, adding a source editor
+or implementing the proposed Apply configuration workflow. Exact layout,
+desktop/mobile interaction, accessibility and safe diff generation remain to
+design and verify.
+
+**Approval:** On 2026-11-26 the owner approved read-only resolved-configuration
+diff viewing during repeated confirmation, with server-side sensitive-value
+redaction and the full editor kept separate. Ace/ace-diff was recommended
+subject to dependency review; no package has been added or verified.
+
+**Source provenance:** Direct standalone owner approval of the bounded
+presentation recommendation; no source-plugin editor implementation is adopted.
+
+**Enforcement:** Not implemented or verified. OPS-017's confirmation and snapshot
+persistence are also unimplemented; a mock diff cannot prove execution fidelity.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -859,6 +892,9 @@ as read-only text.
   coordination, manual-job viewer independence, bounded retained output and
   the reviewed unknown-outcome restart and historical-job directions. Broader
   outcome/unknown semantics still need adoption.
+- Depends on [OPS-017](operation-coordination.md#ops-017-confirmed-resolved-configuration-snapshots)
+  for LIVE-010's compared snapshots, repeated confirmation and accepted job
+  configuration. LIVE owns diff presentation, not execution admission.
 - Consumes [UPD-001](image-updates.md) for future update-check evidence; a
   check or prepared image is not an applied container update.
 - Consumes [ACT](stack-actions.md) for stack-action effects; presentation
@@ -920,6 +956,16 @@ as read-only text.
 - Metrics and container state/events use separate SQLite databases and
   configurable storage targets. Their history may be reset in the prototype
   transition without resetting durable application state.
+
+### Resolved Configuration Reconfirmation (LIVE-010)
+
+- A changed resolved image reference is shown as an old/new difference before
+  renewed confirmation; Cancel admits no job.
+- A second change requires a fresh comparison and another confirmation rather
+  than accepting the snapshot from the previous diff.
+- A changed sensitive value remains hidden from browser responses but is
+  indicated as changed and still requires renewed confirmation.
+- The diff is read-only; it cannot edit resolved output or source files.
 
 ### Current Settings Design Summary
 

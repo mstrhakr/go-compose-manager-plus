@@ -63,6 +63,20 @@ no dependency changed and no Docker lifecycle operation was executed.
 
 ## Standalone Owner Refinement
 
+2026-11-26, product revision `4fae4cb`: the owner approved bringing read-only
+resolved-configuration diff viewing into the initial action slice without
+bringing forward a full editor. The approved recommendation compares the
+previous confirmation snapshot with the newly resolved snapshot, explains the
+change, offers Confirm updated configuration or Cancel, and repeats if another
+change occurs. Sensitive values are redacted server-side while hidden changes
+remain indicated and participate in confirmation comparison.
+[LIVE-010](../contracts/live-state.md#live-010-read-only-resolved-configuration-diff-on-reconfirmation)
+owns presentation and consumes OPS-017. Ace/ace-diff is the presentation
+direction subject to dependency review; no package, editor or runtime change
+is implemented or verified by this documentation-only approval.
+`make check-contracts`, `make check-docs` and `git diff --check` passed for this
+record. No app tests or Docker lifecycle checks were run.
+
 2026-11-22: the owner selected opt-in per-container metrics collection and
 history, tstorage for metrics with SQLite retained for other application state,
 and a low-power-friendly settings approach to be refined. Docker socket

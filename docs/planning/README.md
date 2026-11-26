@@ -420,6 +420,11 @@ confirmed snapshot even if source files change while queued. Snapshot persistenc
 and execution are not implemented. The foundation does not enable actions
 or implement queue pause/resume. The current discovery input limitations remain
 explicit; executor integration, job persistence and action UI remain unfinished.
+The owner also approved
+[LIVE-010](../contracts/live-state.md#live-010-read-only-resolved-configuration-diff-on-reconfirmation):
+read-only resolved snapshot diffs on reconfirmation, with server-side sensitive
+value redaction and Ace/ace-diff subject to dependency review. Full editing and
+the proposed Apply configuration workflow remain separate from this UI slice.
 
 On 2026-11-22 the owner selected opt-in per-container metrics and historical
 views as the next direction, including real dashboard charts, a summary-focused
