@@ -57,6 +57,9 @@ bounded same-stack queueing and serialized execution for manual/CI mutations.
 Source STATE-LOCK's mixed busy errors and waits are evidence, not adopted
 timeouts or queue mechanisms. Detailed ordering, cancellation, full-capacity,
 restart and participant/revalidation rules remain open.
+On 2026-11-26 OPS-018/019/020 and amendments to OPS-008/009 settle the initial
+execution domains, failure/durability, snapshot protection, worker defaults and
+bounded Force start. Future-job and external-client policies remain distinct.
 Standalone [OPS-017](../contracts/operation-coordination.md#ops-017-confirmed-resolved-configuration-snapshots)
 now owns confirmation-time resolved snapshot comparison and saved configuration
 execution for initial manual jobs. It supersedes OPS-015/016's later-source
@@ -108,6 +111,14 @@ never-deployed ones, for later Up/create use without changing native Start.
 allows ready application despite non-application preparation failures, with
 explicit incomplete-preparation reporting; UPD-012's application-target
 preparation barrier remains.
+[UPD-018](../contracts/image-updates.md#upd-018-guarded-running-copy-and-dependency-application)
+guards running-copy-only application and no dependency expansion; unsupported
+safe execution must be reported, not replaced with Up.
+[RES-009](../contracts/project-resolution.md#res-009-retain-configurations-for-potentially-unreclaimed-deployments)
+and [ACT-008](../contracts/stack-actions.md#act-008-explicit-apply-configuration)
+retain potentially unreclaimed configurations and authorize explicit
+Down-old/Up-new. No source-plugin migration/rollback mechanism is adopted;
+snapshot rollback and editor/save hooks are deferred.
 [UPD-009](../contracts/image-updates.md#upd-009-separate-service-and-stack-action-scope)
 distinguishes targeted service actions from stack-level Pull & Up; source
 OPS-LIFE-04/13 do not automatically settle the standalone action effects.

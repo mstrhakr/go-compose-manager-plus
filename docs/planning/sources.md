@@ -63,6 +63,42 @@ no dependency changed and no Docker lifecycle operation was executed.
 
 ## Standalone Owner Refinement
 
+2026-11-26, product revision `18de55b`: the owner explicitly approved the
+remaining initial prototype policy package, then identified snapshot rollback
+as future work that may be deferred. Recorded standalone requirements:
+
+- OPS-018: normal execution serializes per folder and engine/confirmed project
+  name, including shared-lane order and both identities for transitions.
+- OPS-008/009 amendments: Medium / 2 workers, Custom 1-16 without Unlimited,
+  non-destructive limit reductions, Force start retaining cancellation-first,
+  a 30-second default wait configurable 1-300, explicit uncertain-overlap consent
+  and at most one extra worker globally. Bypass is bounded to scheduling/user
+  pause/normal worker limit, not authentication, snapshots or action meaning.
+- OPS-019: durable job/options/snapshot acceptance before starts, new-start
+  suspension on authoritative storage failure, running-work continuation,
+  honest unavailable/unknown outcomes and failed-lane pause. Non-application
+  preparation failures alone do not pause successfully applied work.
+- OPS-020: provisional 1 MiB per snapshot and 64 MiB total payload, configurable
+  total budget, protected pending/unreclaimed configurations, explicit rejection
+  rather than eviction of required data, and secret-bearing protected storage.
+  These are not measured filesystem quotas or encryption-at-rest promises.
+- UPD-018: running-copy-only Update, preserved stopped/missing services, no
+  application expansion through dependencies, explicit refusal where safe
+  executor support is absent, and no preparation fallback bypassing policies.
+- RES-009/ACT-008: retained potentially deployed configurations, including
+  partial/unknown executions, and explicit Down-old/Up-new with downtime/shared
+  target confirmation. Down must succeed before Up; failure is reported without
+  automatic rollback. Full editing, editor-save hooks and snapshot rollback
+  remain deferred.
+
+This closes the bounded overarching initial policy review, not every future
+contract mode or technical support question. No SDK, executor, UI or runtime
+code changed during this record. Existing interpolation/profile evidence is
+unchanged; these queue/migration policies are direct manager decisions, not
+Compose Specification mandates or imported plugin implementation.
+`make check-contracts`, `make check-docs` and `git diff --check` passed for the
+policy record; no app tests or Docker lifecycle operations were run.
+
 2026-11-26, product revision `1a4ffe4`: the owner selected allowing application
 of ready running targets despite preparation failure for a non-application
 service, with prominent failure and incomplete-preparation reporting.

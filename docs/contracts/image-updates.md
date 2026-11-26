@@ -437,6 +437,35 @@ failure barrier.
 
 **Enforcement:** Not implemented or verified.
 
+### UPD-018: Guarded Running-Copy And Dependency Application
+
+Ordinary manual Update applies only eligible running container copies under
+UPD-014, including eligible inactive-profile services under UPD-015. For a
+service with two running copies and one deliberately stopped copy, update the
+running copies while preserving the stopped copy. Do not expand application
+through dependencies into stopped, missing or otherwise excluded services.
+
+If the selected executor cannot safely preserve that application boundary,
+explicitly decline the affected application rather than starting protected
+containers or claiming success. Report what was prepared, applied or not
+applied. This does not weaken UPD-012/017's preparation barrier or UPD-013's
+partial-failure reporting.
+
+Preparation follows confirmed build/pull preferences and explicit Compose
+policies; do not silently fall back in a way that bypasses them. Unsupported
+preparation/targeting is reported, not treated as ready. Native service Up
+dependency behavior under UPD-010 remains a distinct action scope, not a reason
+to turn ordinary Update into Up. Automatic updating is deferred.
+
+**Approval:** On 2026-11-26 the owner approved guarded running-copy-only Update,
+no dependency scope expansion and explicit refusal where safe execution is
+unsupported, as part of the remaining prototype policy package.
+
+**Source provenance:** Direct standalone approval; no claim that a particular
+Compose SDK already supports selective-copy application.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted identity and Compose
@@ -509,6 +538,11 @@ failure barrier.
   the worker failure and incomplete preparation rather than wholly succeeding.
 - If an application target's required preparation fails, no application
   target's containers change even when another target's image is ready.
+- With two running copies and one stopped copy, Update changes only eligible
+  running copies; if the executor cannot preserve the stopped copy, report
+  the declined application rather than silently starting it.
+- Update does not start an excluded dependency or bypass confirmed preparation
+  policies through an implicit fallback.
 
 ## Decisions
 

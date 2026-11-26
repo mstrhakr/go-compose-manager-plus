@@ -56,10 +56,12 @@ authorize overlapping preparation or source changes to the same stack.
 
 This settles bounded queueing instead of immediate busy refusal. Apart from
 the reviewed manual replacement case below, coalescing, cancellation, expiry,
-predecessor-failure policy and other persistence/restart details remain open.
+and future-job policies remain open. OPS-019 now settles the initial
+predecessor-failure and authoritative persistence boundary.
 Execution eligibility must be defined at the execution boundary, not inferred
 forever from admission. OPS-007 and OPS-008 settle bounded restart and ordering
-scenarios; the exact revalidation/ownership protocol remains to refine.
+scenarios; OPS-018 now defines the initial execution domains and OPS-019 the
+initial failure/durability boundary. Their protocol still requires verification.
 
 For the global queue, warn when the number of pending jobs reaches 64. Permit
 up to 1,024 pending jobs; running jobs do not count toward these thresholds.
@@ -404,10 +406,13 @@ worker-concurrency accounting require separate decisions. This does not
 authorize implementing background jobs in the initial action slice.
 
 The Custom control may be a slider; its allowed range and whether an
-unlimited choice is offered remain undecided. The presets are initial
-direction, not measured safe host limits. This does not establish a default
-preset, worker resizing, or cross-stack shared-resource safety beyond the
-reviewed eligible-job scenario. OPS-006/007 record the reviewed paused-queue
+unlimited choice is offered were initially undecided. On 2026-11-26 the owner
+selected Medium / 2 workers as the initial default, Custom from 1 through 16,
+and no Unlimited option for the prototype. Presets remain 1/2/4. Lowering worker
+or pending limits does not cancel running work or discard accepted pending
+jobs; the new limits constrain subsequent admission/starts. These are
+provisional limits, not measured safe host limits. OPS-018 owns execution-domain
+serialization. OPS-006/007 record the reviewed paused-queue
 restart and resumption decisions.
 
 The owner requested global settings for startup queue state and retrying
@@ -438,8 +443,9 @@ background jobs, and selected eligible scheduling that skips busy stacks.
 The owner later selected configurable Top/Bottom placement, initially Bottom,
 preserving same-stack order, and global defaults with stack overrides for
 placement and the pending limit. OPS-001 records the pending manual-action
-default; exact Custom bounds, unlimited concurrency and overflow behavior
-remain open.
+default. On 2026-11-26 the owner approved the default, Custom bounds and
+non-destructive resizing above; background/CI and additional overflow options
+remain deferred.
 
 **Source provenance:** Direct standalone owner decision; source-plugin queue
 mechanisms and concurrency limits are not adopted by this direction.
@@ -471,9 +477,18 @@ If stopping cannot be confirmed within a configurable wait, prompt the user
 that the prior action may still be running and ask whether to start anyway.
 Only an explicit affirmative choice permits starting under that uncertainty;
 otherwise do not start it. The wait defaults to 30 seconds and can be changed
-in global settings; its allowed range remains to be decided. Cancellation
-failures, limits on concurrent temporary workers and the precise
-stop-confirmation mechanism remain open.
+in global settings from 1 through 300 seconds. At most one temporary extra
+worker is allowed globally. If that extra capacity is occupied, do not silently
+exceed it; retain the pending job and report that Force start cannot yet use an
+extra worker.
+
+For the initial prototype, Force start bypasses scheduling order, user pause
+and the normal worker limit under this bounded exception. It does not bypass
+authentication, saved-snapshot availability or the selected action's meaning:
+forced Update does not become Up or lose its stopped/missing-service guards.
+OPS-006's uncertain-outcome acknowledgement remains required. Cancellation
+failures and the precise stop-confirmation mechanism require truthful reporting
+and implementation verification, not fabricated stop evidence.
 
 **Approval:** On 2026-11-25 the owner favored Move to top and requested Force
 start, selected cancellation and confirmation before starting when possible,
@@ -482,6 +497,9 @@ and choice when the prior stop cannot be confirmed. The owner then selected
 30 seconds as the initial global default and selected keeping the stack's
 other pending jobs rather than removing them. The owner also selected allowing
 the selected Force start job to run while the rest of the queue remains paused.
+On 2026-11-26 the owner approved the bounded bypass above, the 1-300 second
+wait range and one global extra worker, retaining cancellation-first and
+explicit uncertain-overlap consent.
 
 **Source provenance:** Direct standalone owner direction. Source-plugin
 cancellation or queue-priority mechanisms are not adopted by this decision.
@@ -693,11 +711,10 @@ This snapshot freezes resolved Compose configuration, not build-context
 contents, bind-mounted data, external secret/config files or Docker runtime
 state. It does not waive authentication, admission, runtime eligibility,
 serialization or uncertain-outcome recovery requirements. Background/CI
-snapshot policy, runtime identity transitions and the proposed Down-old/Up-new
-Apply configuration workflow remain separate decisions. Snapshot storage,
-secret handling, retention bounds, executor fidelity and failure recovery still
-need design and verification; this decision does not approve displaying or
-logging resolved secret values.
+snapshot policy remains separate. OPS-020 now owns snapshot bounds/protection,
+RES-009 retained deployment configurations and ACT-008 Apply configuration.
+Executor fidelity and recovery still need implementation verification; this
+decision does not approve displaying or logging resolved secret values.
 
 **Approval:** On 2026-11-26 the owner selected capturing a snapshot on pressing
 Up, comparing again on every confirmation, repeating confirmation on any
@@ -715,6 +732,86 @@ snapshot timing or queue policy. No source-plugin snapshot mechanism is adopted.
 Confirmation comparison, persisted executable snapshots, queue consumption and
 execution without source re-resolution are not implemented or verified.
 
+### OPS-018: Folder And Confirmed Runtime Project Execution Domains
+
+Normal initial action jobs serialize both per registered folder and per Docker
+engine plus confirmed resolved project name. Two folders sharing that runtime
+project share one execution lane; a folder changing names does not permit
+overlapping normal mutations for that folder. Use the job's saved identity,
+not a name freshly read from edited files.
+
+Preserve execution order within the shared runtime lane across folders. Top
+placement and Move to top cannot bypass earlier pending jobs in that lane;
+Force start remains the explicitly confirmed exception in OPS-009. Per-folder
+pending limits remain per registered folder, not a new shared admission cap.
+Different eligible domains can run within the global worker limit.
+
+ACT-008's Down-old/Up-new sequence must coordinate both runtime identities and
+its folder so another manager job cannot race either phase. Locks do not
+exclude external Docker clients or establish ownership of shared resources.
+
+**Approval:** On 2026-11-26 the owner approved the remaining prototype policy
+package, including both domains and shared-lane order.
+
+**Source provenance:** Direct standalone approval; no plugin lock implementation
+is adopted.
+
+**Enforcement:** Not implemented or verified.
+
+### OPS-019: Initial Failure And Authoritative Storage Boundary
+
+Never start initial action work without durably accepted job, effective options
+and saved configuration snapshot state. Acceptance is not execution success.
+If authoritative job storage fails, stop new starts, allow already-running work
+to finish and explicitly report unavailable/uncertain outcomes where evidence
+cannot be durably recorded. Do not invent completion or automatically retry.
+OPS-005's output-recording failure remains independent of authoritative job
+storage and does not alone stop running work.
+
+Pause the affected runtime lane after a failed action or uncertain mutation,
+retaining pending work for explicit Resume or removal. A non-application image
+preparation failure alone does not pause successfully applied work under
+UPD-017, but its incomplete outcome remains visible. OPS-006/007's default
+unknown-outcome recovery and warned Skip and continue remain applicable.
+Automatic retries are deferred from the initial implementation.
+
+**Approval:** On 2026-11-26 the owner approved this failure/durability boundary
+as part of the remaining prototype policy package.
+
+**Source provenance:** Direct standalone approval.
+
+**Enforcement:** Not implemented or verified. Exactly-once execution across the
+database and Docker is not promised.
+
+### OPS-020: Bounded Protected Configuration Snapshots
+
+Initial starting caps are 1 MiB per resolved configuration snapshot and 64 MiB
+total saved snapshot payload, with a configurable total budget. These are
+provisional payload limits, not measured filesystem quotas or host-safety
+guarantees. Account for actual payloads before admission; sharing an identical
+snapshot must not weaken identity, context or secret protection.
+
+Never silently evict snapshots needed by pending jobs or by deployments that
+may still have unreclaimed resources under RES-009, including partial/unknown
+executions. If protected data plus a new snapshot cannot fit, explicitly reject
+admission without starting work or discarding an existing replacement target.
+Unneeded history may be removed within the independent job-history policy;
+ordinary completed-history expiry does not authorize losing a required
+deployment configuration.
+
+Treat snapshots as secret-bearing protected application data. Do not send raw
+values to browsers or logs; LIVE-010's redacted diff is a separate presentation.
+No encryption-at-rest guarantee is implied. Storage layout, actual enforcement,
+safe retention and snapshot round-trip fidelity must be verified before public
+execution is enabled.
+
+**Approval:** On 2026-11-26 the owner approved the proposed snapshot caps,
+protected retention, failure behavior and secret-bearing storage qualification.
+
+**Source provenance:** Direct standalone approval.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -728,7 +825,8 @@ execution without source re-resolution are not implemented or verified.
 - Depends on [RES](project-resolution.md) for identity/inputs, whose identity
   naming policy is approved but adoption/revalidation remains unresolved.
   OPS-017 owns initial manual job configuration snapshots; RES continues to
-  own resolution semantics and unresolved identity-transition policy.
+  own resolution semantics and RES-009's deployment history. ACT-008 owns
+  explicit configuration transition effects.
   Lifecycle-action contracts still need adoption;
   a folder/display name is not proof of a safe runtime target.
 - Consumed by [LIVE](live-state.md) for queued/executing presentation and
@@ -742,6 +840,7 @@ execution without source re-resolution are not implemented or verified.
 - Consumed by [ACT](stack-actions.md) and [UPD](image-updates.md) for OPS-017's
   initial manual job configuration snapshots; action effects and Update runtime
   eligibility remain with those contracts.
+  ACT-008 also consumes OPS-018's multi-identity execution coordination.
 - Consumed by [GIT-002/003/005](git-stacks.md): CI deployment is unattended after
   explicit enablement/request and retains its selected Git commit while waiting.
   Queue policy cannot silently replace the commit within an accepted request.
@@ -780,6 +879,21 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   does not make a later action overtake earlier pending work for the same stack.
 - A stack without a placement or pending-limit override inherits the
   corresponding global default; the worker count and total ceiling stay global.
+- Initial concurrency defaults to 2 workers; Custom accepts 1-16, not Unlimited.
+  Lowering limits preserves running and pending work while restricting new
+  admission/starts.
+- Jobs from two folders with the same engine/project name share one ordered
+  execution lane. A folder's name change cannot create simultaneous normal
+  execution for that same folder.
+- A failed action pauses its lane and retains waiting work; a successful
+  application with only non-application preparation failures does not pause
+  solely for those failures.
+- Authoritative job storage failure prevents new starts, not continued
+  execution of already-running work; missing durable outcomes are not success.
+- An oversized snapshot or exhausted protected snapshot budget rejects
+  admission and leaves any pending replacement target intact.
+- Completed-job history removal cannot evict a snapshot still needed to reclaim
+  a deployment that may have resources.
 - A manual Up confirmed with Force recreate Off remains Off when it starts,
   even if the global default changes to On while it waits. A subsequent
   confirmation uses the new default.
@@ -980,6 +1094,11 @@ interruption/restart cases.
   full-queue behavior, predecessor failure, durability/restart and resource limits.
 - Open: Exact stack/runtime identity domain, safe execution-time revalidation,
   source/configuration changes, shared resources and lifecycle cleanup.
+- 2026-11-26: The owner approved the initial policy package: OPS-018 execution
+  domains, OPS-019 failure/durability, OPS-020 protected snapshots, OPS-008
+  default/bounds/resizing and OPS-009 bounded Force start. Earlier open items
+  above are historical where these bounded decisions settle them; external
+  clients, future jobs and technical verification remain qualified.
 
 ## Verification
 

@@ -423,8 +423,21 @@ explicit; executor integration, job persistence and action UI remain unfinished.
 The owner also approved
 [LIVE-010](../contracts/live-state.md#live-010-read-only-resolved-configuration-diff-on-reconfirmation):
 read-only resolved snapshot diffs on reconfirmation, with server-side sensitive
-value redaction and Ace/ace-diff subject to dependency review. Full editing and
-the proposed Apply configuration workflow remain separate from this UI slice.
+value redaction and Ace/ace-diff subject to dependency review. Full editing is
+deferred; ACT-008's separately approved Apply configuration workflow is not
+permission to add a source editor in this diff-viewing slice.
+
+On 2026-11-26 the owner approved the remaining initial policy package:
+OPS-018 shared folder/runtime execution domains, OPS-019 failure/durability,
+OPS-020 protected bounded snapshots, Medium / 2 initial workers with Custom
+1-16, and bounded Force start retaining cancellation/uncertain-overlap consent.
+UPD-018 guards running-copy-only application and prevents dependency scope
+expansion. RES-009 retains potentially unreclaimed deployment configurations;
+ACT-008 adds explicit Down-old/Up-new Apply configuration with truthful failure,
+not automatic rollback. Snapshot rollback and full editing are deferred.
+These are approved requirements, not implemented outcomes or measured safety
+limits. Implementation resumes with persistent jobs/admission before public
+mutations, followed by scheduler, output, executor and UI slices.
 
 On 2026-11-22 the owner selected opt-in per-container metrics and historical
 views as the next direction, including real dashboard charts, a summary-focused

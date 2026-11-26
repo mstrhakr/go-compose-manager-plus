@@ -169,6 +169,34 @@ This does not change OPS-002's independence from the output viewer.
 
 **Enforcement:** Not implemented or verified.
 
+### ACT-008: Explicit Apply Configuration
+
+Offer an explicit Apply configuration workflow when a changed configuration
+risks leaving resources from a known prior deployment. Use RES-009's retained
+old configuration for Down, followed by Up of the newly confirmed configuration
+under OPS-017. Confirm downtime and the old/new runtime targets, including
+shared-project effects: Down can affect the runtime project seen by other
+folders, not merely resources uniquely owned by the selected folder.
+
+Down must succeed before beginning Up. If Down fails or its outcome is unknown,
+do not begin Up; report the result and use OPS recovery controls. If Up fails
+after successful Down, clearly report the stopped/partial state and do not
+automatically roll back. ACT-003's folder/volume/image preservation still
+applies. Coordinate the folder and both runtime identities under OPS-018.
+
+This is deliberate Down-old/Up-new, not automatic teardown on file edits or an
+implicit retargeting of pending jobs. Full editing and editor-save hooks remain
+deferred. Snapshot rollback is future work, not a hidden failure fallback or
+authorization to implement a basic version now.
+
+**Approval:** On 2026-11-26 the owner approved this workflow in the remaining
+prototype policy package and explicitly allowed deferring snapshot rollback.
+
+**Source provenance:** Direct standalone approval; no plugin migration or
+rollback implementation is adopted.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted Compose inputs and
@@ -177,6 +205,9 @@ This does not change OPS-002's independence from the output viewer.
   [OPS](operation-coordination.md) for operation coordination and manual-job
   viewer independence. OPS-017 owns confirmed resolved configuration snapshots
   for initial manual Up and Down; action effects remain ACT-owned.
+- Depends on [RES-009](project-resolution.md#res-009-retain-configurations-for-potentially-unreclaimed-deployments)
+  for ACT-008's old configurations and OPS-018/019/020 for transition execution,
+  failure/recovery and protected retention.
 - Shares a boundary with [UPD-007/009](image-updates.md) for the distinction
   between deployment scope, bounded Update scope and targeted service actions.
 - Consumed by [LIVE](live-state.md) for action presentation and applicable

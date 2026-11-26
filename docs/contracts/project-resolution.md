@@ -55,10 +55,11 @@ receipts or migration heuristics. Spec `04-version-and-name.md` defines native
 top-level naming and default behavior, not manager identity-adoption policy.
 
 **Still unresolved:** safe adoption of existing deployments launched under an
-external custom name, collision handling beyond RES-008, changing native
+external custom name, collision handling beyond RES-008/009, changing native
 identity after registration, and broader process-environment/SDK-resolution
-policy. No automatic guessing, pinning, alias migration or takeover workflow is
-approved here.
+policy. RES-009 and ACT-008 now settle retained configurations and an explicit
+transition workflow for known deployments, not automatic guessing, aliases or
+takeover of an externally named deployment.
 
 ### RES-002: Source Location And Input Selection Are Separate
 
@@ -167,14 +168,43 @@ same project, and other authorization and safety checks still apply.
 **Approval:** On 2026-11-25 the owner said intentional same-name stacks should
 not be blocked solely for that reason and accepted a prominent warning on
 activated entries when any other known managed folder shares the name on the
-same engine. LIVE-004 owns the warning. Shared-project coordination, identity
-changes and other collision safety remain to be refined before actions are
-implemented.
+same engine. LIVE-004 owns the warning. OPS-018 now owns shared-project
+coordination; RES-009 and ACT-008 own retained configurations and explicit
+transitions. External ownership/collision limits remain qualified.
 
 **Source provenance:** Direct standalone owner decision; no broader source
 collision or adoption policy is selected.
 
 **Enforcement:** Not implemented or verified for management operations.
+
+### RES-009: Retain Configurations For Potentially Unreclaimed Deployments
+
+Retain resolved configurations and runtime identities that may still have
+deployed resources, including partial or unknown manager executions. A newly
+confirmed name/configuration does not erase earlier deployment history or
+silently retarget existing jobs. Image preparation alone is not deployment.
+Use actual operation/observation evidence and preserve uncertainty; a saved
+model or matching Compose label is not proof of exclusive resource ownership.
+
+When a configuration change risks leaving old resources, retain the old
+configuration for the explicit ACT-008 Apply configuration workflow. Do not
+automatically Down an old project, discard needed history on normal job expiry,
+or infer that old resources disappeared because the current files changed.
+OPS-020 bounds and protects this data; admission can be rejected rather than
+silently orphaning its recovery information.
+
+This does not approve automatic adoption of external custom project names,
+general resource deletion or snapshot rollback. Rollback is deferred; no
+automatic rollback is part of the initial transition workflow.
+
+**Approval:** On 2026-11-26 the owner approved retained potentially-deployed
+configurations and the explicit Down-old/Up-new workflow, then identified
+snapshot rollback as future work that can be deferred.
+
+**Source provenance:** Direct standalone approval, not plugin receipt adoption.
+
+**Enforcement:** Not implemented or verified. Resource/history association and
+reclamation evidence still require technical design and outcome tests.
 
 ## Dependencies
 
@@ -187,6 +217,10 @@ collision or adoption policy is selected.
   now owns repeated confirmation comparison and saved resolved configuration
   execution. RES owns resolution semantics, not snapshot persistence or
   execution fidelity.
+- Depends on [OPS-020](operation-coordination.md#ops-020-bounded-protected-configuration-snapshots)
+  for protected bounded retention; consumed by
+  [ACT-008](stack-actions.md#act-008-explicit-apply-configuration)
+  for deliberate configuration transitions.
 - Consumed by proposed local actions and the [LIVE dashboard](live-state.md).
   Action/update effects are not owned by resolution.
 - Consumed by [UPD](image-updates.md) for explicit Compose options overriding
