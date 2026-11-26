@@ -614,8 +614,30 @@ Resume confirmation rather than per-action reconfirmation. The owner clarified
 that the trigger is specifically any resolved Compose configuration change, not
 every file edit. The owner raised a possible future setting and confirmation
 option, without selecting their behavior. Configuration comparison and change
-detection, resolution failures, execution-time races, and the interaction
-with Force start remain to be refined.
+detection, execution-time races, and the interaction with Force start remain
+to be refined. OPS-016 records one resolution-failure scenario.
+
+**Source provenance:** Direct standalone owner decision.
+
+**Enforcement:** Not implemented or verified.
+
+### OPS-016: Pause When Queued Action Inputs Cannot Resolve
+
+When a queued manual action is ready to start but its stack's Compose
+configuration cannot be resolved, for example because an input is invalid
+or unreadable, pause that stack and report the resolution failure. Keep the
+action pending; do not start it using stale or unresolved inputs, and do not
+claim the configuration changed merely because resolution failed. Unrelated
+stacks remain eligible.
+
+After the issue is fixed and the configuration resolves successfully, the
+user can confirm Resume for the affected stack. Normal execution-time
+revalidation still applies.
+
+**Approval:** On 2026-11-25 the owner selected pausing for this queued-action
+resolution failure rather than failing the individual job. Failure detection,
+other input errors, recovery after restart and concurrent changes remain to be
+refined.
 
 **Source provenance:** Direct standalone owner decision.
 
@@ -690,6 +712,9 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   pausing unrelated stacks or cancelling an action that is already running.
   An application data write that does not change the resolved configuration
   does not trigger the pause.
+- If an eligible queued action's Compose inputs cannot be resolved, keep it
+  pending and pause its stack with a resolution error. It cannot start until
+  the inputs resolve and the user confirms Resume.
 - Move to top prioritizes a pending job without bypassing the worker limit,
   queue pause or earlier pending work for its stack.
 - Force start requests cancellation of a running same-stack job. If it is

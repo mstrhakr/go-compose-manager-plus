@@ -1067,6 +1067,11 @@ and preferred a brief pause reason rather than structured change review. The
 owner clarified that the trigger is specifically any change to the resolved
 Compose configuration, rather than every file write. Future settings and
 confirmation options, change detection and other recovery details remain open.
+The owner next selected pausing the affected stack when a queued action's
+Compose configuration cannot be resolved, rather than failing that job.
+[OPS-016](../contracts/operation-coordination.md#ops-016-pause-when-queued-action-inputs-cannot-resolve)
+records fixing the resolution issue and confirming Resume without claiming an
+unresolved configuration changed.
 On 2026-11-25 the owner selected bounded manual-job output replay while running
 and for a one-hour prototype window after completion, with truncation indicated.
 The owner described one hour as the prototype default for most things and longer
