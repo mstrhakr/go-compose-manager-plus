@@ -55,9 +55,10 @@ receipts or migration heuristics. Spec `04-version-and-name.md` defines native
 top-level naming and default behavior, not manager identity-adoption policy.
 
 **Still unresolved:** safe adoption of existing deployments launched under an
-external custom name, collisions, changing native identity after registration,
-and broader process-environment/SDK-resolution policy. No automatic guessing,
-pinning, alias migration or takeover workflow is approved here.
+external custom name, collision handling beyond RES-008, changing native
+identity after registration, and broader process-environment/SDK-resolution
+policy. No automatic guessing, pinning, alias migration or takeover workflow is
+approved here.
 
 ### RES-002: Source Location And Input Selection Are Separate
 
@@ -155,6 +156,25 @@ already fulfills it.
 Individual option conflicts and supported Compose implementations require
 connected review and executed tests.
 
+### RES-008: Intentional Shared Compose Project Names
+
+When two distinct managed folders resolve to the same Compose project name on
+the same Docker engine, do not deny an action solely because of that duplicate
+name. It can be an intentional configuration. This does not establish that
+the folders own separate runtime projects: Compose operations may affect the
+same project, and other authorization and safety checks still apply.
+
+**Approval:** On 2026-11-25 the owner said intentional same-name stacks should
+not be blocked solely for that reason and tentatively suggested a prominent
+warning, possibly limited by activation. Warning scope and presentation,
+shared-project coordination, identity changes and other collision safety
+remain to be refined before actions are implemented.
+
+**Source provenance:** Direct standalone owner decision; no broader source
+collision or adoption policy is selected.
+
+**Enforcement:** Not implemented or verified for management operations.
+
 ## Dependencies
 
 - Consumed by [PROJ](project-membership.md) for identifying selected projects;
@@ -184,6 +204,9 @@ Adopted outcomes, not yet implemented as product behavior:
 - RES-001: Without an applicable explicit native name, resolve Compose's native
   fallback rather than derive a runtime override from the UI label. Exact SDK
   equivalence still needs tests.
+- RES-008: Two managed folders resolving to the same project name on one engine
+  are not denied actions solely because their names coincide; other safety
+  checks remain applicable.
 - RES-002: Changing source location does not itself change selection algorithm.
 - RES-003: Selecting an existing folder leaves authored bytes unchanged absent
   an explicitly requested file operation.
@@ -197,7 +220,7 @@ Adopted outcomes, not yet implemented as product behavior:
   produce an explicit limitation, not fallback to a different project config or
   suppression of applicable native `COMPOSE_FILE` behavior.
 
-Pending: identity ambiguity/collision, native-name changes, overrides/path anchors,
+Pending: other identity ambiguity/collision handling, native-name changes, overrides/path anchors,
 include/environment resolution, profiles, changed queued inputs and host paths.
 
 ## Decisions
