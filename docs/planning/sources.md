@@ -63,6 +63,22 @@ no dependency changed and no Docker lifecycle operation was executed.
 
 ## Standalone Owner Refinement
 
+2026-11-26, product revision `d568dac`: the owner selected ordinary manual
+Update runtime target selection when execution starts, followed by a
+narrowing-only check after preparation and before application. A target
+started by an earlier queued Up can be eligible; one stopped during preparation
+is left unchanged, and one started only during preparation is not added.
+[UPD-014](../contracts/image-updates.md#upd-014-select-runtime-targets-at-start-and-narrow-before-application)
+records this timing without changing OPS-017's saved configuration or deciding
+profile/dependency and mixed-replica scope.
+The local Compose Specification `15-profiles.md` was read at the previously
+verified clean revision `6b3a2a93e77c30ded1aa8264307e74d1208a6eae` for subsequent
+profile discussion: active profiles filter the model and explicit service
+targeting can activate a profile; this does not select a manager Update policy.
+No executor, dependency or runtime code was changed.
+`make check-contracts`, `make check-docs` and `git diff --check` passed for this
+documentation-only timing decision; no app tests or Docker operations were run.
+
 2026-11-26, product revision `4fae4cb`: the owner approved bringing read-only
 resolved-configuration diff viewing into the initial action slice without
 bringing forward a full editor. The approved recommendation compares the

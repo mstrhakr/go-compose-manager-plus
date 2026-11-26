@@ -307,6 +307,39 @@ update-execution policy is adopted.
 
 **Enforcement:** Not implemented or verified.
 
+### UPD-014: Select Runtime Targets At Start And Narrow Before Application
+
+For ordinary manual Update, determine eligible existing running targets when
+the job begins execution, using its OPS-017 saved resolved configuration rather
+than freezing runtime eligibility at submission. A preceding queued Up can
+therefore make a target eligible before Update starts, subject to the existing
+scope and stopped/never-deployed protections.
+
+After image preparation and before application, check runtime eligibility again
+and only narrow the application targets. Leave a target that was stopped during
+preparation unchanged and report that its update was not applied. Do not expand
+application to targets that started only during preparation. Preparing eligible
+images for stopped services remains allowed under UPD-008/011; preparation is
+not an applied container update.
+
+This does not re-resolve current Compose files or replace the confirmed
+snapshot. Exact profile/dependency scope, mixed running/stopped replicas,
+container replacement/identity checks and races during application remain to
+settle or verify. Observing a running state is not a lock against external
+Docker clients.
+
+**Approval:** On 2026-11-26 the owner selected execution-start target selection
+followed by narrowing-only revalidation before application. The reviewed
+example allows a queued Up to start web before Update begins, but leaves web
+stopped if someone stops it during image preparation. No expansion to targets
+started during preparation was approved.
+
+**Source provenance:** Direct standalone owner selection of the bounded runtime
+timing proposal; source-plugin execution-time scope is not adopted wholesale.
+
+**Enforcement:** Not implemented or verified. No executor or runtime target
+revalidation exists.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted identity and Compose
@@ -360,6 +393,12 @@ update-execution policy is adopted.
   presented as the same action as stack-level Pull & Up.
 - A service-level update-and-start request follows Compose dependency handling
   and warns before confirmation that dependencies may also change.
+- A queued Up starts an eligible web target before ordinary Update begins;
+  Update can select that running target using its saved configuration.
+- If web is stopped during Update's image preparation, application leaves it
+  unchanged and reports that it was not updated.
+- A target that starts only during preparation is not added to that job's
+  application targets.
 
 ## Decisions
 
@@ -382,6 +421,9 @@ update-execution policy is adopted.
   Pull and Up; always showing the stack action was a tentative suggestion.
 - 2026-11-24: Owner selected native Compose dependency behavior, with a warning
   about possible dependency changes, for the service update-and-start action.
+- 2026-11-26: Owner selected UPD-014's execution-start runtime selection and
+  narrowing-only check before application for ordinary manual Update; saved
+  configuration remains fixed under OPS-017.
 
 ## Verification
 
