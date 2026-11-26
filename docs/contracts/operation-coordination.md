@@ -592,6 +592,25 @@ refined. This does not select an immutable Compose-file snapshot.
 
 **Enforcement:** Not implemented or verified.
 
+### OPS-015: Pause An Edited Stack's Queue
+
+For the initial actions, an edit to a stack pauses that stack's queue,
+including edits made outside the manager. Show that the stack is paused
+because it was edited. Normal queued starts for that stack stop; unrelated
+stacks are not paused, and already-running actions are not cancelled merely
+because of the pause.
+
+**Approval:** On 2026-11-25 the owner selected pausing the affected stack's
+queue for any stack edit until built-in editing is available. The owner raised
+a possible future setting and confirmation option, without selecting their
+behavior. Edit scope and detection, paused-job review and resumption, and the
+interaction with Force start remain to be refined; OPS-014 records the
+separately approved queued-Up reconfirmation scenario.
+
+**Source provenance:** Direct standalone owner decision.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -657,6 +676,8 @@ Owner-approved outcome scenarios, not implemented or executed tests:
 - When a queued manual Up was confirmed for image A and the Compose file
   changes to image B before execution, it does not run; a new confirmation
   is required.
+- A stack edit pauses that stack's queue without pausing unrelated stacks or
+  cancelling an action that is already running.
 - Move to top prioritizes a pending job without bypassing the worker limit,
   queue pause or earlier pending work for its stack.
 - Force start requests cancellation of a running same-stack job. If it is

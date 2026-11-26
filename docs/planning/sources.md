@@ -1058,6 +1058,11 @@ The owner then selected stopping a queued manual Up for reconfirmation when
 its Compose file's image reference changes before execution.
 [OPS-014](../contracts/operation-coordination.md#ops-014-reconfirm-queued-up-after-image-reference-changes)
 records that scenario without deciding every input change or action.
+The owner then selected pausing an edited stack's queue for any stack edit
+until built-in editing exists, rather than considering only the proposed Down
+example. [OPS-015](../contracts/operation-coordination.md#ops-015-pause-an-edited-stacks-queue)
+records the affected-stack pause; future settings and confirmation options,
+edit detection and resumption details remain open.
 On 2026-11-25 the owner selected bounded manual-job output replay while running
 and for a one-hour prototype window after completion, with truncation indicated.
 The owner described one hour as the prototype default for most things and longer
