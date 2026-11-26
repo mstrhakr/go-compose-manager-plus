@@ -725,6 +725,11 @@ stack and allow opening that stack's details drawer from the association.
 Only link to a stack when the association can be resolved; a Compose label
 alone is not proof of a unique managed stack. Exact ambiguous or unavailable
 association presentation remains to refine.
+**Owner decision, 2026-11-25:** Show a prominent warning on an activated stack
+when another known managed folder resolves to the same Compose project name on
+the same engine, even if the other folder is inactive. Explain that actions
+may affect the shared project. Inactive entries do not require this action
+warning; unknown external projects are not guaranteed to be detected.
 During implementation the owner explicitly requested removing stack-row
 expansion: stacks and containers use the same list component, and the drawer
 is the single resource-details surface. The existing permission-only Activate
@@ -879,6 +884,9 @@ as read-only text.
 - A container with a resolvable managed-stack association provides a link
   from its details to that stack's details drawer. An ambiguous association
   does not link to an unverified stack.
+- An activated stack warns when another known managed folder, including an
+  inactive one, resolves to the same Compose project name on the same engine;
+  the warning explains that actions may affect the shared project.
 - Resource settings/actions must retain their owning permission and execution
   policies. Reference-only controls and deferred tags/groups are not presented
   as working capabilities merely to fill the drawer.

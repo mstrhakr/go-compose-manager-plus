@@ -165,10 +165,11 @@ the folders own separate runtime projects: Compose operations may affect the
 same project, and other authorization and safety checks still apply.
 
 **Approval:** On 2026-11-25 the owner said intentional same-name stacks should
-not be blocked solely for that reason and tentatively suggested a prominent
-warning, possibly limited by activation. Warning scope and presentation,
-shared-project coordination, identity changes and other collision safety
-remain to be refined before actions are implemented.
+not be blocked solely for that reason and accepted a prominent warning on
+activated entries when any other known managed folder shares the name on the
+same engine. LIVE-004 owns the warning. Shared-project coordination, identity
+changes and other collision safety remain to be refined before actions are
+implemented.
 
 **Source provenance:** Direct standalone owner decision; no broader source
 collision or adoption policy is selected.

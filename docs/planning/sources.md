@@ -1074,10 +1074,13 @@ records fixing the resolution issue and confirming Resume without claiming an
 unresolved configuration changed.
 The owner stated that two managed folders intentionally sharing a Compose
 project name should not be blocked solely for the duplicate, and tentatively
-suggested a prominent warning, possibly limited by activation.
+suggested a prominent warning, possibly limited by activation. The owner
+subsequently accepted a prominent warning on an activated stack when any other
+known managed folder, including an inactive one, shares its project name on
+the same engine.
 [RES-008](../contracts/project-resolution.md#res-008-intentional-shared-compose-project-names)
-records the bounded non-blocking choice; warning scope and shared-project
-coordination remain open.
+records the bounded non-blocking choice; LIVE-004 owns the warning.
+Shared-project coordination remains open.
 On 2026-11-25 the owner selected bounded manual-job output replay while running
 and for a one-hour prototype window after completion, with truncation indicated.
 The owner described one hour as the prototype default for most things and longer
