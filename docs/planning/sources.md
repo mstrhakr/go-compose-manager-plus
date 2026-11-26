@@ -1061,8 +1061,11 @@ records that scenario without deciding every input change or action.
 The owner then selected pausing an edited stack's queue for any stack edit
 until built-in editing exists, rather than considering only the proposed Down
 example. [OPS-015](../contracts/operation-coordination.md#ops-015-pause-an-edited-stacks-queue)
-records the affected-stack pause; future settings and confirmation options,
-edit detection and resumption details remain open.
+records the affected-stack pause. The owner then selected one confirmed Resume
+for waiting jobs rather than per-action reconfirmation, superseding OPS-014,
+and preferred a brief pause reason rather than structured change review. Future
+settings and confirmation options, edit detection and other recovery details
+remain open.
 On 2026-11-25 the owner selected bounded manual-job output replay while running
 and for a one-hour prototype window after completion, with truncation indicated.
 The owner described one hour as the prototype default for most things and longer

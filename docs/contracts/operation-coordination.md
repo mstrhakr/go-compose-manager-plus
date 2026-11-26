@@ -577,16 +577,15 @@ files or decide execution-time target revalidation.
 
 ### OPS-014: Reconfirm Queued Up After Image Reference Changes
 
-When a manual Up was confirmed for a Compose file using image A, but that
-file changes to use image B before the queued job starts, do not execute the
-confirmed job against B. Report that the Compose configuration changed and
-require a new confirmation before submitting another Up. The existing job's
-confirmed options remain governed by OPS-013.
+The owner initially selected requiring a new Up confirmation when its
+Compose file changes from image A to image B while queued. The owner later
+replaced that per-action reconfirmation with the affected-stack pause and
+single Resume confirmation in OPS-015. The existing job's confirmed options
+remain governed by OPS-013.
 
 **Approval:** On 2026-11-25 the owner selected reconfirmation for this queued
-Up scenario. Detection across other changes, included files and environment
-inputs, as well as other actions and execution-time races, remains to be
-refined. This does not select an immutable Compose-file snapshot.
+Up scenario, then superseded that choice with OPS-015's Resume confirmation.
+This does not select an immutable Compose-file snapshot.
 
 **Source provenance:** Direct standalone owner decision.
 
@@ -600,12 +599,20 @@ because it was edited. Normal queued starts for that stack stop; unrelated
 stacks are not paused, and already-running actions are not cancelled merely
 because of the pause.
 
+Allow the user to confirm Resume once for the paused stack rather than
+reconfirming each waiting action. After that confirmation, eligible queued jobs
+may run against the edited configuration, subject to normal revalidation; their
+previously confirmed action options remain fixed under OPS-013. Another edit
+pauses the stack again. Provide a brief reason for the pause, such as in stack
+activity or the Resume confirmation; a structured change list or diff is not
+required by this decision.
+
 **Approval:** On 2026-11-25 the owner selected pausing the affected stack's
-queue for any stack edit until built-in editing is available. The owner raised
-a possible future setting and confirmation option, without selecting their
-behavior. Edit scope and detection, paused-job review and resumption, and the
-interaction with Force start remain to be refined; OPS-014 records the
-separately approved queued-Up reconfirmation scenario.
+queue for any stack edit until built-in editing is available, then selected one
+Resume confirmation rather than per-action reconfirmation. The owner raised a
+possible future setting and confirmation option, without selecting their
+behavior. Edit scope and detection, execution-time races, and the interaction
+with Force start remain to be refined.
 
 **Source provenance:** Direct standalone owner decision.
 
@@ -674,8 +681,8 @@ Owner-approved outcome scenarios, not implemented or executed tests:
   even if the global default changes to On while it waits. A subsequent
   confirmation uses the new default.
 - When a queued manual Up was confirmed for image A and the Compose file
-  changes to image B before execution, it does not run; a new confirmation
-  is required.
+  changes to image B, the stack pauses. One confirmed Resume permits eligible
+  waiting jobs to proceed without a separate Up confirmation.
 - A stack edit pauses that stack's queue without pausing unrelated stacks or
   cancelling an action that is already running.
 - Move to top prioritizes a pending job without bypassing the worker limit,
