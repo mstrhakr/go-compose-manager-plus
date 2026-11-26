@@ -1063,9 +1063,10 @@ until built-in editing exists, rather than considering only the proposed Down
 example. [OPS-015](../contracts/operation-coordination.md#ops-015-pause-an-edited-stacks-queue)
 records the affected-stack pause. The owner then selected one confirmed Resume
 for waiting jobs rather than per-action reconfirmation, superseding OPS-014,
-and preferred a brief pause reason rather than structured change review. Future
-settings and confirmation options, edit detection and other recovery details
-remain open.
+and preferred a brief pause reason rather than structured change review. The
+owner clarified that the trigger is specifically any change to the resolved
+Compose configuration, rather than every file write. Future settings and
+confirmation options, change detection and other recovery details remain open.
 On 2026-11-25 the owner selected bounded manual-job output replay while running
 and for a one-hour prototype window after completion, with truncation indicated.
 The owner described one hour as the prototype default for most things and longer

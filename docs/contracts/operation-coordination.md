@@ -593,25 +593,28 @@ This does not select an immutable Compose-file snapshot.
 
 ### OPS-015: Pause An Edited Stack's Queue
 
-For the initial actions, an edit to a stack pauses that stack's queue,
-including edits made outside the manager. Show that the stack is paused
-because it was edited. Normal queued starts for that stack stop; unrelated
-stacks are not paused, and already-running actions are not cancelled merely
-because of the pause.
+For the initial actions, a change to a stack's resolved Compose configuration
+pauses that stack's queue, including when inputs are edited outside the manager.
+An edit that does not change the resolved configuration does not trigger this
+pause. Show that the stack is paused because its configuration changed. Normal
+queued starts for that stack stop; unrelated stacks are not paused, and
+already-running actions are not cancelled merely because of the pause.
 
 Allow the user to confirm Resume once for the paused stack rather than
 reconfirming each waiting action. After that confirmation, eligible queued jobs
-may run against the edited configuration, subject to normal revalidation; their
-previously confirmed action options remain fixed under OPS-013. Another edit
-pauses the stack again. Provide a brief reason for the pause, such as in stack
-activity or the Resume confirmation; a structured change list or diff is not
-required by this decision.
+may run against the updated configuration, subject to normal revalidation;
+their previously confirmed action options remain fixed under OPS-013. Another
+resolved configuration change pauses the stack again. Provide a brief reason
+for the pause, such as in stack activity or the Resume confirmation; a
+structured change list or diff is not required by this decision.
 
 **Approval:** On 2026-11-25 the owner selected pausing the affected stack's
 queue for any stack edit until built-in editing is available, then selected one
-Resume confirmation rather than per-action reconfirmation. The owner raised a
-possible future setting and confirmation option, without selecting their
-behavior. Edit scope and detection, execution-time races, and the interaction
+Resume confirmation rather than per-action reconfirmation. The owner clarified
+that the trigger is specifically any resolved Compose configuration change, not
+every file edit. The owner raised a possible future setting and confirmation
+option, without selecting their behavior. Configuration comparison and change
+detection, resolution failures, execution-time races, and the interaction
 with Force start remain to be refined.
 
 **Source provenance:** Direct standalone owner decision.
@@ -683,8 +686,10 @@ Owner-approved outcome scenarios, not implemented or executed tests:
 - When a queued manual Up was confirmed for image A and the Compose file
   changes to image B, the stack pauses. One confirmed Resume permits eligible
   waiting jobs to proceed without a separate Up confirmation.
-- A stack edit pauses that stack's queue without pausing unrelated stacks or
-  cancelling an action that is already running.
+- A resolved Compose configuration change pauses that stack's queue without
+  pausing unrelated stacks or cancelling an action that is already running.
+  An application data write that does not change the resolved configuration
+  does not trigger the pause.
 - Move to top prioritizes a pending job without bypassing the worker limit,
   queue pause or earlier pending work for its stack.
 - Force start requests cancellation of a running same-stack job. If it is
