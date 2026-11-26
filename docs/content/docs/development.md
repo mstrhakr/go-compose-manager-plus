@@ -66,9 +66,27 @@ profile-disabled services, without retaining or logging serialized secrets.
 Comments, unused interpolation variables and unrelated application data writes
 do not change the fingerprint. OPS-017 now selects confirmation-time snapshot
 comparison and execution of saved confirmed configuration, superseding the
-earlier queued configuration-change pause for initial manual jobs. This
-foundation does not yet persist executable snapshots or execute actions; those
-require the job coordinator and executor.</p>
+earlier queued configuration-change pause for initial manual jobs.</p>
+<p>The internal <code>actions.Store</code> now prepares confirmations, repeats
+resolved-configuration comparison and admits matching pending jobs atomically
+into the protected application database (schema version 7). Effective options
+are retained; a changed model returns a refreshed confirmation without admission.
+Accepted job IDs make confirmation retries attach to existing work. Admission
+rechecks administrator identity/setup, current-root membership and capacity
+under SQLite writer ownership, including explicit pending replacement.
+Caller identity and engine identity must come from trusted server boundaries,
+not browser form fields; public action routes do not exist yet.</p>
+<p><code>discovery.MarshalConfiguration</code> produces secret-bearing snapshot
+bytes for protected storage; <code>UnmarshalConfiguration</code> restores the
+resolved model without source-file reads. Native canonicalization/defaults,
+inactive service/job selection and resolved config contents are preserved.
+Never render or log raw snapshots. Payload caps are 1 MiB each and initially
+64 MiB total, not filesystem quotas. Snapshots are conservatively retained;
+deployment pins and safe reclamation are still pending. Focused validation is
+<code>CGO_ENABLED=1 go test -race -count=1 ./internal/auth ./internal/actions ./internal/discovery ./internal/composeresolution</code>.
+The scheduler, executor, output/history UI and redacted reconfirmation diff
+remain unimplemented. Snapshot restoration tests do not prove a future lifecycle
+executor avoids rereading environment or source references.</p>
 <p>For shorter interactive output, use <code>make check QUIET=1</code>.
 Each check announces its start and completion; output is captured and printed
 in full if that check fails. The default remains unchanged. This reduces

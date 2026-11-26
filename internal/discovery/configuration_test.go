@@ -117,3 +117,117 @@ func TestResolveProjectRejectsInvalidActionInputs(t *testing.T) {
 		t.Fatal("accepted an unresolved configuration")
 	}
 }
+
+func TestConfigurationSnapshotRestoresWithoutReadingSources(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "project")
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"compose.yaml": `name: snapshot
+x-purpose: {count: 1}
+services:
+  web:
+    image: example:${TAG}
+    command: [sh, -c, "echo $$RUNTIME"]
+    env_file: service.env
+    healthcheck:
+      test: [CMD, "true"]
+      interval: 2s
+    extra_hosts: ["local=127.0.0.1"]
+    build:
+      context: .
+      args: {TOKEN: "${TOKEN}"}
+    configs: [banner]
+    secrets: [credential]
+    x-purpose: {count: 2}
+  worker:
+    image: worker:one
+    profiles: [extra]
+configs:
+  banner:
+    environment: CONFIG_DATA
+secrets:
+  credential:
+    environment: SECRET_DATA
+`,
+		".env":        "TAG=one\nTOKEN=fixture-token\nCONFIG_DATA=fixture-config\nSECRET_DATA=fixture-secret\n",
+		"service.env": "SERVICE_DATA=fixture-environment\n",
+	}
+	for name, contents := range files {
+		if err := os.WriteFile(filepath.Join(path, name), []byte(contents), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	project, err := ResolveProject(context.Background(), root, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := ConfigurationFingerprint(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := MarshalConfiguration(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name := range files {
+		if err := os.Remove(filepath.Join(path, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	restored, err := UnmarshalConfiguration(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := ConfigurationFingerprint(restored)
+	if err != nil || before != after {
+		t.Fatalf("snapshot changed resolved configuration: %v", err)
+	}
+	if restored.WorkingDir != path || len(restored.ComposeFiles) != len(project.ComposeFiles) ||
+		len(restored.Services) != 1 || len(restored.DisabledServices) != 1 {
+		t.Fatal("snapshot lost context or profile selection")
+	}
+	if restored.Services["web"].Environment["SERVICE_DATA"] == nil ||
+		*restored.Services["web"].Environment["SERVICE_DATA"] != "fixture-environment" ||
+		restored.Configs["banner"].Content != "fixture-config" ||
+		restored.Secrets["credential"].Content != "fixture-secret" {
+		t.Fatal("snapshot lost resolved environment/config/secret content")
+	}
+	if _, err := UnmarshalConfiguration(append(data, []byte(`{}`)...)); err == nil {
+		t.Fatal("accepted trailing snapshot data")
+	}
+	if _, err := UnmarshalConfiguration([]byte(`{"Version":99}`)); err == nil {
+		t.Fatal("accepted an unsupported snapshot version")
+	}
+}
+
+func TestFingerprintIncludesResolvedEnvironmentConfigContent(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "project")
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(path, "compose.yaml"), []byte("services:\n  web:\n    image: example:one\n    configs: [banner]\nconfigs:\n  banner:\n    environment: CONFIG_DATA\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fingerprint := func(value string) string {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(path, ".env"), []byte("CONFIG_DATA="+value+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		project, err := ResolveProject(context.Background(), root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := ConfigurationFingerprint(project)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	if fingerprint("one") == fingerprint("two") {
+		t.Fatal("resolved config content changed without changing its fingerprint")
+	}
+}

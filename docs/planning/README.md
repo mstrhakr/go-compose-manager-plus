@@ -416,10 +416,11 @@ fingerprint, initially for the OPS-015/016 coordinator. The owner subsequently
 replaced those configuration-change guards for initial confirmed manual jobs
 with [OPS-017](../contracts/operation-coordination.md#ops-017-confirmed-resolved-configuration-snapshots):
 compare resolved snapshots on each confirmation, then persist and run the
-confirmed snapshot even if source files change while queued. Snapshot persistence
-and execution are not implemented. The foundation does not enable actions
-or implement queue pause/resume. The current discovery input limitations remain
-explicit; executor integration, job persistence and action UI remain unfinished.
+confirmed snapshot even if source files change while queued. The next internal
+foundation implements confirmation comparison, protected snapshot persistence
+and atomic pending-job admission. It does not enable public actions or implement
+execution or queue pause/resume. The current discovery input limitations remain
+explicit; scheduler/executor integration and action UI remain unfinished.
 The owner also approved
 [LIVE-010](../contracts/live-state.md#live-010-read-only-resolved-configuration-diff-on-reconfirmation):
 read-only resolved snapshot diffs on reconfirmation, with server-side sensitive
@@ -436,8 +437,11 @@ expansion. RES-009 retains potentially unreclaimed deployment configurations;
 ACT-008 adds explicit Down-old/Up-new Apply configuration with truthful failure,
 not automatic rollback. Snapshot rollback and full editing are deferred.
 These are approved requirements, not implemented outcomes or measured safety
-limits. Implementation resumes with persistent jobs/admission before public
-mutations, followed by scheduler, output, executor and UI slices.
+limits. Persistent jobs/admission now have focused regression evidence before
+public mutations. Next are scheduler/shared-domain safety and restart recovery,
+bounded output/history with snapshot/deployment protection, actual Up/Down
+integration and disposable outcome checks, manual Update, then action/diff/
+settings UI and explicit Apply configuration as dependencies permit.
 
 On 2026-11-22 the owner selected opt-in per-container metrics and historical
 views as the next direction, including real dashboard charts, a summary-focused

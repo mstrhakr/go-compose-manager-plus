@@ -14,7 +14,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 6
+const schemaVersion = 7
 
 var (
 	ErrBootstrapComplete = errors.New("initial administrator is already provisioned")
@@ -177,9 +177,68 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version) VALUES (6)`); err != nil {
 			return fmt.Errorf("record database schema version: %w", err)
 		}
+		currentVersion = 6
+	}
+	if currentVersion == 6 {
+		if err := migrateV7(ctx, tx); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version) VALUES (7)`); err != nil {
+			return fmt.Errorf("record database schema version: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit application database migration: %w", err)
+	}
+	return nil
+}
+
+func migrateV7(ctx context.Context, tx *sql.Tx) error {
+	for _, statement := range []string{
+		`CREATE TABLE action_settings (
+			id INTEGER PRIMARY KEY CHECK (id = 1),
+			workers INTEGER NOT NULL CHECK (workers BETWEEN 1 AND 16),
+			placement TEXT NOT NULL CHECK (placement IN ('top', 'bottom')),
+			pending_limit INTEGER NOT NULL CHECK (pending_limit BETWEEN 1 AND 1024),
+			snapshot_budget_bytes INTEGER NOT NULL CHECK (snapshot_budget_bytes > 0),
+			force_start_wait_seconds INTEGER NOT NULL CHECK (force_start_wait_seconds BETWEEN 1 AND 300),
+			force_recreate INTEGER NOT NULL CHECK (force_recreate IN (0, 1)),
+			wait INTEGER NOT NULL CHECK (wait IN (0, 1)),
+			rebuild INTEGER NOT NULL CHECK (rebuild IN (0, 1))
+		)`,
+		`INSERT INTO action_settings VALUES (1, 2, 'bottom', 1, 67108864, 30, 0, 0, 0)`,
+		`CREATE TABLE action_project_policy (
+			path TEXT PRIMARY KEY NOT NULL REFERENCES discovered_projects(path),
+			placement TEXT CHECK (placement IN ('top', 'bottom')),
+			pending_limit INTEGER CHECK (pending_limit BETWEEN 1 AND 1024)
+		)`,
+		`CREATE TABLE action_snapshots (
+			id TEXT PRIMARY KEY NOT NULL,
+			fingerprint TEXT NOT NULL,
+			payload BLOB NOT NULL CHECK (length(payload) BETWEEN 1 AND 1048576)
+		)`,
+		`CREATE TABLE action_jobs (
+			id TEXT PRIMARY KEY NOT NULL,
+			user_id TEXT NOT NULL REFERENCES users(id),
+			path TEXT NOT NULL,
+			root TEXT NOT NULL,
+			engine_id TEXT NOT NULL,
+			project_name TEXT NOT NULL,
+			action TEXT NOT NULL CHECK (action IN ('up', 'down', 'update')),
+			options BLOB NOT NULL,
+			snapshot_id TEXT NOT NULL REFERENCES action_snapshots(id),
+			state TEXT NOT NULL CHECK (state IN ('pending', 'running', 'succeeded', 'failed', 'canceled', 'unknown')),
+			queue_position INTEGER NOT NULL CHECK (queue_position > 0),
+			created_at_ns INTEGER NOT NULL,
+			completed_at_ns INTEGER
+		)`,
+		`CREATE INDEX action_jobs_pending ON action_jobs(state, queue_position)`,
+		`CREATE INDEX action_jobs_folder ON action_jobs(path, state)`,
+		`CREATE INDEX action_jobs_runtime ON action_jobs(engine_id, project_name, state)`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("apply database migration v7: %w", err)
+		}
 	}
 	return nil
 }

@@ -38,6 +38,10 @@ was modified and no Docker lifecycle operation was executed.
 
 ## Confirmed Action Configuration Snapshot Decision
 
+The later internal implementation is recorded under
+[persistent action admission](#persistent-action-admission-implementation);
+the following decision-only evidence retains its historical scope.
+
 2026-11-26, product revision `a87a441`: documentation-only owner refinement on
 `feat/actions`; the unrelated workspace-file edit remains untouched.
 [OPS-017](../contracts/operation-coordination.md#ops-017-confirmed-resolved-configuration-snapshots)
@@ -60,6 +64,32 @@ The local Compose Specification checkout was clean at
 the resolution/interpolation-before-merge boundary. It does not prescribe
 manager confirmation snapshots or queue policy. No sibling code was imported,
 no dependency changed and no Docker lifecycle operation was executed.
+
+## Persistent Action Admission Implementation
+
+2026-11-26, Linux, `feat/actions`, baseline `9ec01d4`: continuing the owner's
+authorized initial implementation, the internal action store adds persistent
+pending jobs, effective options, protected confirmed snapshots and transactional
+admission/replacement. The unrelated workspace-file edit remains untouched.
+This is bounded partial enforcement of OPS-001/013/017/018/019/020, not approval
+or fulfillment of the complete contracts.
+
+Compose-go v2.17.0 native serialization, model restoration and canonical/default
+transforms were inspected locally. Native marshaling omits environment-derived
+config content, so both fingerprints and snapshots explicitly retain that
+resolved content. Round-trip fixtures preserve resolved environment, config,
+secret, extension, profile and implicit-default behavior without reading source
+files. Existing YAML v4.0.0 is now a direct dependency; no version changed.
+No sibling runtime was imported, Ace dependency added or Docker mutation run.
+
+Application schema v7 preserves existing authentication, sessions, discovery
+activation and observability settings in a genuine v6 migration fixture.
+Legacy simulated-downgrade tests now remove the new action tables before
+replaying old migrations; production migration behavior was not weakened.
+Focused race checks and their remaining integration limits are recorded in
+[verification](../verification.md#persistent-action-admission-foundation).
+No public action routes, scheduler, executor, output/diff UI, deployment
+publication or snapshot reclamation are implemented by this slice.
 
 ## Standalone Owner Refinement
 

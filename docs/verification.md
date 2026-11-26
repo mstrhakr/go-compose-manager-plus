@@ -1729,3 +1729,69 @@ documentation-only decision does not change the historical test results above.
 For the snapshot decision record, `make check-contracts`, `make docs`,
 `make check-docs` and `git diff --check` passed. No app tests or Docker lifecycle
 checks were run for this documentation-only revision.
+
+## Persistent Action Admission Foundation
+
+**2026-11-26, Linux, `feat/actions`, baseline `9ec01d4`:** continuing authorized
+initial Up/Down/manual Update implementation, this slice adds internal
+Prepare/Confirm and durable pending admission. Public actions remain disabled.
+The unrelated workspace-file edit is excluded.
+
+Executed focused validation:
+`CGO_ENABLED=1 go test -race -count=1 ./internal/auth ./internal/actions ./internal/discovery ./internal/composeresolution`
+passed: auth 77.928s, actions 122.634s, discovery 19.996s and Compose resolution
+1.208s. Cases cover:
+
+- Repeated changed-model confirmations admit nothing until matching; inherited
+  effective options remain fixed while new confirmations see new defaults.
+- Accepted-ID retries do not redispatch; jobs/options and the accepted model
+  survive database reopening and source deletion. Returned models are fresh
+  copies; corrupted saved payloads are rejected.
+- Final transactional identity/setup and current-root activation checks,
+  atomic replacement rollback on budget and injected persistence failures,
+  and concurrent admission across two database handles.
+- Warning at 64 pending jobs, exactly 1,024 accepted with concurrent final-slot
+  contenders, running work excluded, and Top respecting folder/shared-lane
+  predecessors even after a folder's configured name changes.
+- Actual 1 MiB snapshot acceptance, one-byte-over rejection, byte-identical
+  deduplication, total payload accounting and no replacement loss on exhaustion.
+- Canceled metadata bounded to 24 hours/10,000 records on admission while
+  snapshots remain retained.
+- A genuine schema-v6 migration preserves authentication, sessions, discovery
+  activation and observability settings. Older simulated-downgrade fixtures
+  remove v7 tables before replaying migrations rather than weakening production
+  migration consistency.
+
+Snapshot fixtures exercise environment, config/secret contents, healthchecks,
+extensions, inactive profiles and native defaults without source-file reads.
+Environment-derived config content was omitted by native marshaling; explicitly
+retaining it also closes a fingerprint gap. Unsupported/lossy round trips are
+rejected. These checks do not prove lifecycle execution fidelity.
+
+`go build ./...`, changed Go formatting, `git diff --check` and
+`make check-security` passed (npm audit: zero vulnerabilities; govulncheck:
+none found). `make test-js check-assets docs check-docs check-contracts QUIET=1`
+passed Node/HTTP tests, assets, public/opt-in documentation builds, local links
+and contract structure.
+
+`make check QUIET=1` passed vet and every Go package except metrics, including
+actions (130.424s), auth (81.233s), discovery (20.715s) and web (102.937s).
+It failed in `TestStatsEventWatcherAdmitsLifecycleEventsBetweenSampleCycles`
+(state persistence reported a canceled context) and
+`TestCollectorRunOptInPersistsEventsAndStopsOnDisable` (collector activation),
+then timed out after ten minutes while the retention fixture opened SQLite
+and waited in fsync. The activation failure was previously reproduced on
+clean baseline `211cc7c`; the other current failures were not separately
+baseline-reproduced. No metrics implementation or test timeout was changed.
+This is a failed full app check, not a green delivery gate. Make stopped before
+browser checks; browsers were not rerun for this backend-only slice.
+
+This is partial internal enforcement of OPS-001/013/017/018/019/020, not whole
+contract fulfillment. There is no HTTP action binding, verified engine caller,
+scheduler/domain execution ownership, restart recovery, executor, live output,
+redacted diff/settings UI or Apply configuration. Canceled-history cleanup
+does not establish the full completed-history/output subsystem. Snapshots are
+conservatively retained; safe reclamation and deployed-resource pins are
+unfinished. Existing protected app storage is not encryption at rest; payload
+limits are not filesystem quotas. No live Docker lifecycle, rendered UI,
+container packaging or native Windows/macOS verification was performed.

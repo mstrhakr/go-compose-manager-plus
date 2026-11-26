@@ -66,6 +66,11 @@ execution for initial manual jobs. It supersedes OPS-015/016's later-source
 pause/re-resolution for that scope, without adopting plugin snapshot mechanisms
 or deciding background/CI policy. Runtime eligibility and identity-transition
 decisions remain distinct from frozen configuration.
+The internal admission foundation now persists matching confirmed snapshots
+and effective options, with transactional capacity/replacement and pending
+shared-lane ordering tests. This is bounded implementation evidence, not
+source-plugin adoption or verified scheduler/executor/UI behavior; see the
+[verification record](../verification.md#persistent-action-admission-foundation).
 Standalone [LIVE-010](../contracts/live-state.md#live-010-read-only-resolved-configuration-diff-on-reconfirmation)
 owns the read-only resolved snapshot diff for OPS-017 reconfirmation, with
 server-side sensitive-value redaction. This is not source-plugin editor

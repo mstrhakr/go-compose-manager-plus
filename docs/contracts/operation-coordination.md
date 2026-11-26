@@ -100,8 +100,11 @@ Compose's inspected service-update settings do not prescribe manager queueing.
 External queue/concurrency guidance and limitations are recorded under
 [operation queue evidence](../planning/sources.md#operation-queue-evidence).
 
-**Enforcement:** Not implemented. No runtime guarantee, queue durability,
-ordering, exactly-once execution or complete participant coverage is claimed.
+**Enforcement:** Internal admission persists pending manual jobs and enforces
+the global warning/ceiling, per-folder limit and atomic pending replacement
+under SQLite writer ownership. Focused two-handle tests cover concurrent
+admission. No public submission route, scheduler, runtime exclusion,
+exactly-once execution or complete participant coverage is claimed.
 
 ### OPS-002: Manual Jobs Independent Of Their Viewer
 
@@ -593,7 +596,10 @@ the confirmed resolved configuration for initial manual action jobs.
 
 **Source provenance:** Direct standalone owner decision.
 
-**Enforcement:** Not implemented or verified.
+**Enforcement:** Internal preparation retains displayed effective options
+through reconfirmation and admission; persisted jobs preserve them across
+database reopening. Focused tests cover changes to inherited defaults.
+Public confirmation UI and executor consumption remain unimplemented.
 
 ### OPS-014: Reconfirm Queued Up After Image Reference Changes
 
@@ -728,9 +734,12 @@ it does not approve a broader bypass of other guards.
 interpolation rules describe resolution before per-file merge, not manager
 snapshot timing or queue policy. No source-plugin snapshot mechanism is adopted.
 
-**Enforcement:** Only the shared resolver and fingerprint helpers exist.
-Confirmation comparison, persisted executable snapshots, queue consumption and
-execution without source re-resolution are not implemented or verified.
+**Enforcement:** Internal Prepare/Confirm compares resolved fingerprints on
+every unaccepted confirmation and returns a refreshed confirmation without
+admitting changed configuration. Accepted jobs persist their final snapshot;
+focused tests restore it after source deletion and database reopening.
+Public reconfirmation/diff UI, queue consumption and lifecycle execution
+without source re-resolution remain unimplemented and unverified.
 
 ### OPS-018: Folder And Confirmed Runtime Project Execution Domains
 
@@ -756,7 +765,10 @@ package, including both domains and shared-lane order.
 **Source provenance:** Direct standalone approval; no plugin lock implementation
 is adopted.
 
-**Enforcement:** Not implemented or verified.
+**Enforcement:** Pending admission records the caller-supplied engine identity
+and resolved project name. Top placement preserves earlier folder and shared
+runtime-lane predecessors in focused tests. Verified engine binding, scheduler
+domain ownership, Move to top and two-identity transitions remain unimplemented.
 
 ### OPS-019: Initial Failure And Authoritative Storage Boundary
 
@@ -780,8 +792,12 @@ as part of the remaining prototype policy package.
 
 **Source provenance:** Direct standalone approval.
 
-**Enforcement:** Not implemented or verified. Exactly-once execution across the
-database and Docker is not promised.
+**Enforcement:** Admission commits job, options and snapshot atomically; focused
+storage-failure tests reject acceptance and preserve the pending replacement
+target. Final transactional checks cover current administrator identity/setup
+and active membership in the current root. Execution, failure-lane pause,
+new-start suspension and unknown-outcome recovery remain unimplemented.
+Exactly-once execution across the database and Docker is not promised.
 
 ### OPS-020: Bounded Protected Configuration Snapshots
 
@@ -810,7 +826,13 @@ protected retention, failure behavior and secret-bearing storage qualification.
 
 **Source provenance:** Direct standalone approval.
 
-**Enforcement:** Not implemented or verified.
+**Enforcement:** Protected application SQLite storage enforces per-snapshot
+size, configured total payload accounting and byte-identical deduplication
+before admission. Focused tests cover exactly 1 MiB, one byte over, budget
+failure without replacement loss, integrity and restoration fidelity.
+All snapshots are conservatively retained even when canceled metadata expires;
+safe snapshot reclamation and deployment protection remain unimplemented.
+No raw snapshot HTTP surface or lifecycle executor exists.
 
 ## Dependencies
 
@@ -1102,7 +1124,11 @@ interruption/restart cases.
 
 ## Verification
 
-No operation queue, management behavior or concurrency acceptance tests exist.
-Source documentation was inspected, not plugin enforcement reproduced. Document
-checks validate structure, IDs and references, not fairness, durability, safe
-execution, cross-client coordination or fulfillment of this draft.
+Internal admission, confirmation, snapshot and migration race tests now exist.
+Their bounded results and full-suite qualifications are recorded in the
+[admission verification record](../verification.md#persistent-action-admission-foundation).
+No scheduler, lifecycle execution, public action/diff UI or deployment-history
+fulfillment is claimed. Source documentation was inspected, not plugin
+enforcement reproduced. Document checks validate structure, IDs and references,
+not fairness, safe execution, cross-client coordination or whole-contract
+fulfillment.
