@@ -57,6 +57,12 @@ bounded same-stack queueing and serialized execution for manual/CI mutations.
 Source STATE-LOCK's mixed busy errors and waits are evidence, not adopted
 timeouts or queue mechanisms. Detailed ordering, cancellation, full-capacity,
 restart and participant/revalidation rules remain open.
+Standalone [OPS-017](../contracts/operation-coordination.md#ops-017-confirmed-resolved-configuration-snapshots)
+now owns confirmation-time resolved snapshot comparison and saved configuration
+execution for initial manual jobs. It supersedes OPS-015/016's later-source
+pause/re-resolution for that scope, without adopting plugin snapshot mechanisms
+or deciding background/CI policy. Runtime eligibility and identity-transition
+decisions remain distinct from frozen configuration.
 Standalone [OPS-002](../contracts/operation-coordination.md#ops-002-manual-jobs-independent-of-their-viewer)
 also approves manual jobs independent of their viewer with immediate optional
 live output, without adopting source terminal or retention mechanisms.

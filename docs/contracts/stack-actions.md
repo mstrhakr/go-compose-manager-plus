@@ -175,7 +175,8 @@ This does not change OPS-002's independence from the output viewer.
   RES-007's explicit Compose-option precedence.
 - Depends on [PROJ](project-membership.md) for activation eligibility and
   [OPS](operation-coordination.md) for operation coordination and manual-job
-  viewer independence.
+  viewer independence. OPS-017 owns confirmed resolved configuration snapshots
+  for initial manual Up and Down; action effects remain ACT-owned.
 - Shares a boundary with [UPD-007/009](image-updates.md) for the distinction
   between deployment scope, bounded Update scope and targeted service actions.
 - Consumed by [LIVE](live-state.md) for action presentation and applicable

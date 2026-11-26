@@ -24,7 +24,8 @@ bootstrap publishes their branches or modifies their worktrees.
 the owner authorized beginning Up, Down and Update implementation. The worktree
 contained an unrelated workspace-file edit, left untouched. The first slice
 reuses discovery's Compose loader and exposes its full resolved model, adding
-a configuration fingerprint for future OPS-015/016 integration. It does not
+a configuration fingerprint, initially for future OPS-015/016 integration
+(subsequently superseded for initial manual jobs by OPS-017). It does not
 implement an executor or queue.
 
 The Compose Specification checkout was clean at
@@ -34,6 +35,31 @@ read. Compose-go v2.17.0 serialization and existing resolution fixtures were
 inspected locally; no SDK version changed. The fingerprint includes disabled
 services without enabling them in the original model. No sibling repository
 was modified and no Docker lifecycle operation was executed.
+
+## Confirmed Action Configuration Snapshot Decision
+
+2026-11-26, product revision `a87a441`: documentation-only owner refinement on
+`feat/actions`; the unrelated workspace-file edit remains untouched.
+[OPS-017](../contracts/operation-coordination.md#ops-017-confirmed-resolved-configuration-snapshots)
+records capturing resolved configuration on opening an action confirmation,
+comparing it again on every confirmation attempt, and requiring renewed
+confirmation after each difference. Once accepted, the job saves and executes
+that final confirmed snapshot. The owner explicitly selected running it despite
+later queued source edits, replacing OPS-015/016's configuration-change pause
+and live-source resolution gate for initial confirmed manual jobs.
+
+The owner did not approve bypassing other guards, freezing build inputs or
+Docker state, or changing background/CI policy. Earlier discussion of runtime
+eligibility, shared-project execution lanes, Apply configuration and expanded
+Force start bypasses remains separate from this bounded snapshot decision.
+Executable snapshot persistence, secret handling and executor fidelity remain
+unimplemented and unverified.
+
+The local Compose Specification checkout was clean at
+`6b3a2a93e77c30ded1aa8264307e74d1208a6eae`; `12-interpolation.md` was read for
+the resolution/interpolation-before-merge boundary. It does not prescribe
+manager confirmation snapshots or queue policy. No sibling code was imported,
+no dependency changed and no Docker lifecycle operation was executed.
 
 ## Standalone Owner Refinement
 
@@ -1088,7 +1114,9 @@ The owner next selected pausing the affected stack when a queued action's
 Compose configuration cannot be resolved, rather than failing that job.
 [OPS-016](../contracts/operation-coordination.md#ops-016-pause-when-queued-action-inputs-cannot-resolve)
 records fixing the resolution issue and confirming Resume without claiming an
-unresolved configuration changed.
+unresolved configuration changed. On 2026-11-26 the owner superseded OPS-015/016
+for initial confirmed manual action jobs with OPS-017's saved resolved snapshots;
+the preceding sequence is retained as historical provenance.
 The owner stated that two managed folders intentionally sharing a Compose
 project name should not be blocked solely for the duplicate, and tentatively
 suggested a prominent warning, possibly limited by activation. The owner

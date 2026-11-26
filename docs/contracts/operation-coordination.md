@@ -6,6 +6,7 @@ weight = 6
 
 **Status:** Draft / bounded same-stack queueing, global worker concurrency
 direction, manual job viewer independence and bounded output replay approved;
+confirmed manual configuration snapshots approved under OPS-017;
 limited Delete decisions retained for deferred work; detailed queue and
 lifecycle policies awaiting review
 
@@ -569,7 +570,8 @@ is recoverable after restart under OPS-007, retain its confirmed options with it
 **Approval:** On 2026-11-25 the owner selected fixed options at queue
 admission, including inherited defaults, for manual jobs. This does not settle
 when future background or CI jobs resolve settings, nor does it freeze Compose
-files or decide execution-time target revalidation.
+files or decide execution-time target revalidation. OPS-017 separately freezes
+the confirmed resolved configuration for initial manual action jobs.
 
 **Source provenance:** Direct standalone owner decision.
 
@@ -585,13 +587,19 @@ remain governed by OPS-013.
 
 **Approval:** On 2026-11-25 the owner selected reconfirmation for this queued
 Up scenario, then superseded that choice with OPS-015's Resume confirmation.
-This does not select an immutable Compose-file snapshot.
+Neither historical choice selected an immutable Compose-file snapshot.
+OPS-017 subsequently replaces the configuration-change pause with a confirmed
+resolved-configuration snapshot for initial manual action jobs.
 
 **Source provenance:** Direct standalone owner decision.
 
 **Enforcement:** Not implemented or verified.
 
 ### OPS-015: Pause An Edited Stack's Queue
+
+**Supersession:** On 2026-11-26 OPS-017 replaced this rule for initial confirmed
+manual action jobs. The wording below is historical, not a current requirement
+to pause those jobs or adopt newer configuration on Resume.
 
 For the initial actions, a change to a stack's resolved Compose configuration
 pauses that stack's queue, including when inputs are edited outside the manager.
@@ -622,9 +630,16 @@ to be refined. OPS-016 records one resolution-failure scenario.
 **Enforcement:** The shared guarded Compose resolver and resolved-configuration
 fingerprint foundation are implemented with focused regression coverage.
 No job coordinator consumes them yet; automatic change detection, queue pause
-and Resume remain unimplemented and unverified.
+and Resume were never implemented or verified. The helpers remain available
+for OPS-017's confirmation comparisons.
 
 ### OPS-016: Pause When Queued Action Inputs Cannot Resolve
+
+**Supersession:** On 2026-11-26 OPS-017 replaced the requirement to re-resolve
+current source files before starting an initial confirmed manual action job.
+Later invalid or unreadable source files do not invalidate its saved snapshot.
+The wording below is historical; resolution must still succeed during the
+OPS-017 confirmation flow.
 
 When a queued manual action is ready to start but its stack's Compose
 configuration cannot be resolved, for example because an input is invalid
@@ -646,6 +661,57 @@ refined.
 
 **Enforcement:** Not implemented or verified.
 
+### OPS-017: Confirmed Resolved Configuration Snapshots
+
+For the initial manual Up, Down and Update jobs, capture the resolved Compose
+configuration when the user opens the action confirmation. On each confirmation
+attempt, resolve again and compare with the snapshot associated with the
+confirmation being accepted. If the resolved configuration differs, do not
+admit or execute the action: present an updated confirmation associated with
+the new snapshot and require confirmation again. Repeat this comparison on
+every confirmation attempt until the resolved configuration matches. A
+resolution failure blocks confirmation and is reported; do not accept a prior
+snapshot as a silent fallback.
+
+Once confirmed and accepted, save the final confirmed resolved configuration
+with the job and execute that exact snapshot, not newly resolved source files.
+Retain the execution context needed to preserve its resolved project identity,
+path anchors and selected profile scope. A fingerprint alone is not an
+executable snapshot. Effective action options remain fixed under OPS-013.
+
+Later source edits, including changes to the resolved project name or image
+references, do not pause or retarget that accepted job. Current source files
+becoming invalid or unreadable do not by themselves block its execution.
+New action confirmations resolve the current inputs independently. This
+supersedes OPS-015/016's live-source revalidation and configuration-change pause
+for these manual jobs; OPS-014 remains historical.
+
+This snapshot freezes resolved Compose configuration, not build-context
+contents, bind-mounted data, external secret/config files or Docker runtime
+state. It does not waive authentication, admission, runtime eligibility,
+serialization or uncertain-outcome recovery requirements. Background/CI
+snapshot policy, runtime identity transitions and the proposed Down-old/Up-new
+Apply configuration workflow remain separate decisions. Snapshot storage,
+secret handling, retention bounds, executor fidelity and failure recovery still
+need design and verification; this decision does not approve displaying or
+logging resolved secret values.
+
+**Approval:** On 2026-11-26 the owner selected capturing a snapshot on pressing
+Up, comparing again on every confirmation, repeating confirmation on any
+difference, and saving/running the last confirmed snapshot. When explicitly
+asked about later edits while queued, the owner selected running the saved
+snapshot without pausing or retargeting, acknowledging revision of earlier
+guards. This applies to the initial confirmed manual action jobs discussed;
+it does not approve a broader bypass of other guards.
+
+**Source provenance:** Direct standalone owner decision. Compose Specification
+interpolation rules describe resolution before per-file merge, not manager
+snapshot timing or queue policy. No source-plugin snapshot mechanism is adopted.
+
+**Enforcement:** Only the shared resolver and fingerprint helpers exist.
+Confirmation comparison, persisted executable snapshots, queue consumption and
+execution without source re-resolution are not implemented or verified.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -658,6 +724,8 @@ refined.
   lifetime and queued-work handling still require connected review.
 - Depends on [RES](project-resolution.md) for identity/inputs, whose identity
   naming policy is approved but adoption/revalidation remains unresolved.
+  OPS-017 owns initial manual job configuration snapshots; RES continues to
+  own resolution semantics and unresolved identity-transition policy.
   Lifecycle-action contracts still need adoption;
   a folder/display name is not proof of a safe runtime target.
 - Consumed by [LIVE](live-state.md) for queued/executing presentation and
@@ -667,6 +735,9 @@ refined.
   operation status rather than infer success or causation from nearby Docker
   container events. Operation-history persistence and container linking remain
   unresolved; no executor or history implementation is approved by that UI scope.
+- Consumed by [ACT](stack-actions.md) and [UPD](image-updates.md) for OPS-017's
+  initial manual job configuration snapshots; action effects and Update runtime
+  eligibility remain with those contracts.
 - Consumed by [GIT-002/003/005](git-stacks.md): CI deployment is unattended after
   explicit enablement/request and retains its selected Git commit while waiting.
   Queue policy cannot silently replace the commit within an accepted request.
@@ -708,16 +779,20 @@ Owner-approved outcome scenarios, not implemented or executed tests:
 - A manual Up confirmed with Force recreate Off remains Off when it starts,
   even if the global default changes to On while it waits. A subsequent
   confirmation uses the new default.
-- When a queued manual Up was confirmed for image A and the Compose file
-  changes to image B, the stack pauses. One confirmed Resume permits eligible
-  waiting jobs to proceed without a separate Up confirmation.
-- A resolved Compose configuration change pauses that stack's queue without
-  pausing unrelated stacks or cancelling an action that is already running.
-  An application data write that does not change the resolved configuration
-  does not trigger the pause.
-- If an eligible queued action's Compose inputs cannot be resolved, keep it
-  pending and pause its stack with a resolution error. It cannot start until
-  the inputs resolve and the user confirms Resume.
+- An Up confirmation presents resolved image A. If confirming resolves image B,
+  no job is admitted; show an updated confirmation for B. A further change to C
+  requires another confirmation. Only a matching confirmation can accept a job.
+- Comments, unused interpolation variables and unrelated application data writes
+  that do not change resolved configuration do not require reconfirmation.
+- If inputs cannot resolve during confirmation, report the error and do not
+  accept a job using the earlier snapshot.
+- A queued manual job accepted for resolved image A still executes its saved
+  configuration A after source files change to image B, change project name or
+  become unreadable. Those changes do not pause or retarget this job.
+- A file change after the final matching confirmation cannot substitute newer
+  resolved configuration at execution; the saved snapshot is used instead.
+- Recoverable confirmed-unstarted jobs retain their configuration snapshots and
+  options after restart; OPS-007's recovery controls still apply.
 - Move to top prioritizes a pending job without bypassing the worker limit,
   queue pause or earlier pending work for its stack.
 - Force start requests cancellation of a running same-stack job. If it is
@@ -881,6 +956,10 @@ interruption/restart cases.
   Force start details need refinement.
 - 2026-11-25: Owner selected confirmed Force stop with a partial-effects warning,
   stopping progress and truthful or uncertain outcome reporting.
+- 2026-11-26: Owner selected OPS-017's repeated snapshot comparison during
+  confirmation and execution of the saved confirmed configuration. Later edits
+  do not pause or retarget accepted initial manual jobs, superseding OPS-015/016
+  for that scope. Other guards and background/CI policy are not revised.
 - 2026-11-25: Owner requested a historical queue or equivalent view for
   reviewing past job status and outcomes, then selected up to 24 hours of
   completed job history with a separate cap of 10,000 completed records.

@@ -412,7 +412,12 @@ This work does not require completing Git, metrics history or every queue varian
 On 2026-11-26 the owner authorized beginning implementation of Up, Down and
 Update as the first prototype actions. The first foundation exposes the existing
 guarded Compose resolver as a full model and adds a resolved-configuration
-fingerprint for the future OPS-015/016 coordinator. It does not enable actions
+fingerprint, initially for the OPS-015/016 coordinator. The owner subsequently
+replaced those configuration-change guards for initial confirmed manual jobs
+with [OPS-017](../contracts/operation-coordination.md#ops-017-confirmed-resolved-configuration-snapshots):
+compare resolved snapshots on each confirmation, then persist and run the
+confirmed snapshot even if source files change while queued. Snapshot persistence
+and execution are not implemented. The foundation does not enable actions
 or implement queue pause/resume. The current discovery input limitations remain
 explicit; executor integration, job persistence and action UI remain unfinished.
 

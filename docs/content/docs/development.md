@@ -64,8 +64,11 @@ unsupported <code>COMPOSE_FILE</code> selection is still rejected.
 <code>ConfigurationFingerprint</code> compares resolved configuration, including
 profile-disabled services, without retaining or logging serialized secrets.
 Comments, unused interpolation variables and unrelated application data writes
-do not change the fingerprint. This foundation does not yet execute actions or
-pause a queue; those require the job coordinator and executor.</p>
+do not change the fingerprint. OPS-017 now selects confirmation-time snapshot
+comparison and execution of saved confirmed configuration, superseding the
+earlier queued configuration-change pause for initial manual jobs. This
+foundation does not yet persist executable snapshots or execute actions; those
+require the job coordinator and executor.</p>
 <p>For shorter interactive output, use <code>make check QUIET=1</code>.
 Each check announces its start and completion; output is captured and printed
 in full if that check fails. The default remains unchanged. This reduces

@@ -1719,3 +1719,13 @@ passed. Queue
 admission/persistence, automatic configuration monitoring, pause/resume,
 execution and UI integration remain unimplemented. This foundation does not
 fulfill OPS-015/016 or any lifecycle action contract.
+
+On 2026-11-26 the owner subsequently superseded OPS-015/016 for initial confirmed
+manual jobs with
+[OPS-017](contracts/operation-coordination.md#ops-017-confirmed-resolved-configuration-snapshots).
+The foundation's existing checks do not verify confirmation loops, saved
+executable snapshots or execution without source re-resolution. This later
+documentation-only decision does not change the historical test results above.
+For the snapshot decision record, `make check-contracts`, `make docs`,
+`make check-docs` and `git diff --check` passed. No app tests or Docker lifecycle
+checks were run for this documentation-only revision.

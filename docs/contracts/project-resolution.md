@@ -181,9 +181,12 @@ collision or adoption policy is selected.
 - Consumed by [PROJ](project-membership.md) for identifying selected projects;
   membership and active state stay PROJ-owned.
 - Consumed by [OPS-001](operation-coordination.md) for target/input descriptions
-  and execution-time revalidation; OPS-014/015 record a queued-Up change
-  scenario and its amended resume rule. Preview is not an immutable source
-  snapshot.
+  and execution eligibility. OPS-014/015/016 retain historical queued-source
+  change and resolution-failure guards; for initial confirmed manual jobs,
+  [OPS-017](operation-coordination.md#ops-017-confirmed-resolved-configuration-snapshots)
+  now owns repeated confirmation comparison and saved resolved configuration
+  execution. RES owns resolution semantics, not snapshot persistence or
+  execution fidelity.
 - Consumed by proposed local actions and the [LIVE dashboard](live-state.md).
   Action/update effects are not owned by resolution.
 - Consumed by [UPD](image-updates.md) for explicit Compose options overriding

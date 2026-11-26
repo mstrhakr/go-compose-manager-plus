@@ -317,7 +317,9 @@ update-execution policy is adopted.
   container update.
 - Shares a boundary with [OPS](operation-coordination.md) when optional
   preparation or application mutates images or containers. Check concurrency
-  and evidence invalidation remain open.
+  and evidence invalidation remain open. OPS-017 owns saved confirmed resolved
+  configuration for initial manual Update jobs; UPD continues to own runtime
+  eligibility and preparation/application effects, not a frozen Docker state.
 - Shares a boundary with [ACT-001](stack-actions.md#act-001-selected-deployment-scope-for-pull-and-up)
   for stack Pull & Up deployment scope versus manual Update and service actions.
 
