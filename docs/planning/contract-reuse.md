@@ -98,6 +98,12 @@ service, without adopting its include-stopped option.
 adds execution-start runtime selection and narrowing-only pre-application
 revalidation for ordinary manual Update, without broad source-plugin profile,
 dependency or mixed-replica adoption.
+[UPD-015](../contracts/image-updates.md#upd-015-include-defined-running-services-from-inactive-profiles)
+adds defined running inactive-profile services to Update's application scope,
+without adopting STK-PROFILES-05 wholesale or changing Up profile selection.
+[UPD-016](../contracts/image-updates.md#upd-016-prepare-eligible-images-across-all-defined-services)
+extends eligible preparation to all defined services, including inactive and
+never-deployed ones, for later Up/create use without changing native Start.
 [UPD-009](../contracts/image-updates.md#upd-009-separate-service-and-stack-action-scope)
 distinguishes targeted service actions from stack-level Pull & Up; source
 OPS-LIFE-04/13 do not automatically settle the standalone action effects.

@@ -63,6 +63,25 @@ no dependency changed and no Docker lifecycle operation was executed.
 
 ## Standalone Owner Refinement
 
+2026-11-26, product revision `73fbf02`: the owner selected including otherwise
+eligible running services defined in the confirmed Update snapshot even when
+their profiles are inactive, without deploying other profile members.
+[UPD-015](../contracts/image-updates.md#upd-015-include-defined-running-services-from-inactive-profiles)
+records this Update-specific targeting rule; Up's profile selection is unchanged.
+The owner also requested preparing the latest applicable images for all
+potential services, then explicitly selected preparation for the next Up/create
+rather than changing native Start into pending-update application.
+[UPD-016](../contracts/image-updates.md#upd-016-prepare-eligible-images-across-all-defined-services)
+records eligible preparation for all defined services, including inactive and
+never-deployed ones, respecting configured references and existing policies.
+This is not approval to rewrite image tags/digests or deploy stopped/missing
+services. The previously read `15-profiles.md` supports the explicit-target
+distinction, not a claim of verified SDK execution. Dependency, mixed-replica,
+exact build-only preparation and wider preparation-failure boundaries remain.
+No runtime code, dependency or Docker state was changed.
+`make check-contracts`, `make check-docs` and `git diff --check` passed for this
+documentation-only decision; no app tests or Docker operations were run.
+
 2026-11-26, product revision `d568dac`: the owner selected ordinary manual
 Update runtime target selection when execution starts, followed by a
 narrowing-only check after preparation and before application. A target

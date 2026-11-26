@@ -340,6 +340,70 @@ timing proposal; source-plugin execution-time scope is not adopted wholesale.
 **Enforcement:** Not implemented or verified. No executor or runtime target
 revalidation exists.
 
+### UPD-015: Include Defined Running Services From Inactive Profiles
+
+Ordinary manual stack Update includes an otherwise eligible existing running
+service that remains defined in the confirmed configuration, even when its
+profile is inactive in that snapshot. Use UPD-014's execution-start selection
+and narrowing-only revalidation. Retain the inactive service definitions needed
+for this selection in the saved snapshot.
+
+This is an explicit Update-specific targeting rule, not permission to deploy
+other members of the service's profile. Never-deployed and stopped services
+remain protected by UPD-007/008/011. Up continues to follow its confirmed
+profile selection. Services absent from the confirmed configuration are not
+implicitly adopted by this rule. Dependency and mixed-replica handling remain
+separate from this profile boundary.
+
+**Approval:** On 2026-11-26 the owner selected including a running worker that
+remains defined in Update's confirmed snapshot despite its inactive profile,
+without creating or starting other inactive-profile services.
+
+**Source provenance:** Direct standalone owner selection. Compose Specification
+`15-profiles.md` permits explicit service targeting to activate its profile;
+it does not require this manager Update policy or prove executor support.
+Source STK-PROFILES-05's broader proposal is not adopted wholesale.
+
+**Enforcement:** Not implemented or verified. Snapshot fidelity and executor
+targeting must preserve the no-additional-deployment boundary.
+
+### UPD-016: Prepare Eligible Images Across All Defined Services
+
+Ordinary manual stack Update prepares eligible images referenced by all
+services defined in its saved confirmed configuration, including services in
+inactive profiles, stopped services and never-deployed services. Preparation
+respects explicit Compose policies under RES-007 and confirmed update
+preferences, including applicable build/rebuild policy. This broadens
+preparation scope, not container application scope.
+
+Prepare the applicable image for the configured reference on the target Docker
+engine, not merely save update-available metadata. Do not rewrite image
+references, replace pinned tags/digests with `latest`, or claim an image is
+ready when preparation failed or was ineligible. UPD-012's reviewed preparation
+failure barrier remains applicable; wider failure cases still need review.
+
+Leave stopped containers unchanged and do not deploy missing services. A later
+Up/create can use prepared images according to its own confirmed configuration
+and Compose policies. Native Start remains restart of existing containers, not
+application of the prepared image. This is not automatic pending-update
+application on Start, image pinning for future jobs, or a guarantee that images
+survive external pruning. Build-only services and other exact preparation
+eligibility still require policy/support verification; do not claim all
+services became ready merely because the action succeeded for others.
+
+**Approval:** On 2026-11-26 the owner requested preparing the latest applicable
+images for all potential services so their next start can be up to date. After
+the Up-versus-native-Start distinction was explained, the owner selected
+preparing now for the next Up/create while leaving native Start unchanged,
+respecting configured image references and existing build/pull policies.
+
+**Source provenance:** Direct standalone owner direction and clarification,
+extending preparation beyond the stopped-service scenarios without wholesale
+source-plugin Update adoption.
+
+**Enforcement:** Not implemented or verified. No image preparation executor or
+readiness tracking exists.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted identity and Compose
@@ -399,6 +463,14 @@ revalidation exists.
   unchanged and reports that it was not updated.
 - A target that starts only during preparation is not added to that job's
   application targets.
+- A running worker defined in the confirmed snapshot remains eligible for
+  Update despite an inactive profile; other never-deployed profile members are
+  not created or started.
+- Eligible image preparation includes defined inactive-profile and
+  never-deployed services without changing their deployment state.
+- Preparation retains configured image references and explicit policies. A
+  later Up/create may use prepared images; native Start of an existing stopped
+  container still uses that container's image.
 
 ## Decisions
 
@@ -424,6 +496,9 @@ revalidation exists.
 - 2026-11-26: Owner selected UPD-014's execution-start runtime selection and
   narrowing-only check before application for ordinary manual Update; saved
   configuration remains fixed under OPS-017.
+- 2026-11-26: Owner selected UPD-015's inclusion of defined running
+  inactive-profile services and UPD-016's broader image preparation, without
+  deploying other services or changing native Start semantics.
 
 ## Verification
 

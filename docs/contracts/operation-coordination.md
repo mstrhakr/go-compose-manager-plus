@@ -677,7 +677,9 @@ configuration diff and renewed-confirmation presentation.
 Once confirmed and accepted, save the final confirmed resolved configuration
 with the job and execute that exact snapshot, not newly resolved source files.
 Retain the execution context needed to preserve its resolved project identity,
-path anchors and selected profile scope. A fingerprint alone is not an
+path anchors and profile definitions/selection. UPD-015 separately permits
+Update to target defined running services in inactive profiles; it does not
+change Up's selected profile scope. A fingerprint alone is not an
 executable snapshot. Effective action options remain fixed under OPS-013.
 
 Later source edits, including changes to the resolved project name or image
