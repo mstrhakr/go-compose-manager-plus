@@ -1686,3 +1686,36 @@ increased.
 The corrected test also passed in the first full Go race suite described above.
 Native macOS Intel reproduction and hosted CI verification on this branch remain
 unexecuted; local success does not establish a native-platform CI pass.
+
+## Initial Action Resolution Foundation
+
+**2026-11-26, Linux, `feat/actions`, baseline `211cc7c`:** the owner authorized
+beginning Up, Down and Update implementation. This first slice exposes the
+existing guarded discovery resolver as a full Compose model and adds a
+resolved-configuration fingerprint. Existing path, local-environment and
+unsupported-input safeguards are preserved.
+
+Focused discovery and Compose-resolution race tests passed. They exercise
+image, interpolation, override, service-environment, extension and inactive
+profile changes; comments, unused interpolation variables and application
+data writes leave the fingerprint unchanged. Fingerprinting does not enable
+disabled services or rewrite inputs. Invalid models and missing interpolation
+values return errors without an actionable project or process-environment leak.
+These checks use Compose-go fixtures, not live Docker operations.
+
+`make check QUIET=1` passed vet and the changed Go packages, but failed in
+metrics collector timing tests and exhausted the metrics package's ten-minute
+budget during SQLite synchronization. The isolated collector-activation test
+also failed on a clean detached worktree at the unmodified baseline `211cc7c`;
+that temporary worktree was removed. This is failed full-suite evidence, not
+a successful app check. Focused live-log persistence, reconnect and exclusive
+store cases passed separately while the activation case still failed.
+
+Node unit and HTTP tests passed. Browser checks reported 98 passed, six skipped
+and four Firefox timeouts in component/timeline tests; this is not a passing
+browser suite. Asset verification, application build, vet, `make docs`,
+documentation variants/local links, contract structure and whitespace checks
+passed. Queue
+admission/persistence, automatic configuration monitoring, pause/resume,
+execution and UI integration remain unimplemented. This foundation does not
+fulfill OPS-015/016 or any lifecycle action contract.

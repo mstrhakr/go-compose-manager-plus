@@ -619,7 +619,10 @@ to be refined. OPS-016 records one resolution-failure scenario.
 
 **Source provenance:** Direct standalone owner decision.
 
-**Enforcement:** Not implemented or verified.
+**Enforcement:** The shared guarded Compose resolver and resolved-configuration
+fingerprint foundation are implemented with focused regression coverage.
+No job coordinator consumes them yet; automatic change detection, queue pause
+and Resume remain unimplemented and unverified.
 
 ### OPS-016: Pause When Queued Action Inputs Cannot Resolve
 

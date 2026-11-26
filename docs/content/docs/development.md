@@ -57,6 +57,15 @@ when their independent source is enabled; retained history is hidden while Off.<
 <p>Go tests use the standard testing and httptest packages. Add table-driven
 configuration tests and handler tests near the implementation. For an individual
 package, run <code>go test -race ./internal/web</code>.</p>
+<p>The initial action foundation exposes discovery's guarded Compose model
+through <code>discovery.ResolveProject</code>. It preserves the existing local
+interpolation environment, native default-file selection and explicit errors;
+unsupported <code>COMPOSE_FILE</code> selection is still rejected.
+<code>ConfigurationFingerprint</code> compares resolved configuration, including
+profile-disabled services, without retaining or logging serialized secrets.
+Comments, unused interpolation variables and unrelated application data writes
+do not change the fingerprint. This foundation does not yet execute actions or
+pause a queue; those require the job coordinator and executor.</p>
 <p>For shorter interactive output, use <code>make check QUIET=1</code>.
 Each check announces its start and completion; output is captured and printed
 in full if that check fails. The default remains unchanged. This reduces

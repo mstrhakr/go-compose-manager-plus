@@ -18,6 +18,23 @@ Template source at a published fixed revision:
 The source repositories retain their own ownership; nothing in this product
 bootstrap publishes their branches or modifies their worktrees.
 
+## Initial Action Resolution Implementation
+
+2026-11-26, product baseline `211cc7c70fe4d508d75a024118da3d9f93593df8`:
+the owner authorized beginning Up, Down and Update implementation. The worktree
+contained an unrelated workspace-file edit, left untouched. The first slice
+reuses discovery's Compose loader and exposes its full resolved model, adding
+a configuration fingerprint for future OPS-015/016 integration. It does not
+implement an executor or queue.
+
+The Compose Specification checkout was clean at
+`6b3a2a93e77c30ded1aa8264307e74d1208a6eae`. The opening interpolation rules in
+`12-interpolation.md` and profile activation rules in `15-profiles.md` were
+read. Compose-go v2.17.0 serialization and existing resolution fixtures were
+inspected locally; no SDK version changed. The fingerprint includes disabled
+services without enabling them in the original model. No sibling repository
+was modified and no Docker lifecycle operation was executed.
+
 ## Standalone Owner Refinement
 
 2026-11-22: the owner selected opt-in per-container metrics collection and

@@ -409,6 +409,13 @@ the later LIVE-002 approval is limited to on-demand status. Management actions
 require further bounded decisions.
 This work does not require completing Git, metrics history or every queue variant.
 
+On 2026-11-26 the owner authorized beginning implementation of Up, Down and
+Update as the first prototype actions. The first foundation exposes the existing
+guarded Compose resolver as a full model and adds a resolved-configuration
+fingerprint for the future OPS-015/016 coordinator. It does not enable actions
+or implement queue pause/resume. The current discovery input limitations remain
+explicit; executor integration, job persistence and action UI remain unfinished.
+
 On 2026-11-22 the owner selected opt-in per-container metrics and historical
 views as the next direction, including real dashboard charts, a summary-focused
 dashboard and a reusable inventory column customizer. The owner initially selected
