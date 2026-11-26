@@ -380,7 +380,8 @@ Prepare the applicable image for the configured reference on the target Docker
 engine, not merely save update-available metadata. Do not rewrite image
 references, replace pinned tags/digests with `latest`, or claim an image is
 ready when preparation failed or was ineligible. UPD-012's reviewed preparation
-failure barrier remains applicable; wider failure cases still need review.
+failure barrier remains applicable; UPD-017 distinguishes failures for services
+outside application scope.
 
 Leave stopped containers unchanged and do not deploy missing services. A later
 Up/create can use prepared images according to its own confirmed configuration
@@ -403,6 +404,38 @@ source-plugin Update adoption.
 
 **Enforcement:** Not implemented or verified. No image preparation executor or
 readiness tracking exists.
+
+### UPD-017: Non-Application Preparation Failures Do Not Block Ready Targets
+
+After UPD-014's runtime revalidation, ordinary manual Update may apply its
+remaining eligible targets only if every application target's required image
+preparation succeeded. If preparation failed for any of those targets, preserve
+UPD-012's barrier: do not change any application target's containers and report
+the preparation failure. Successfully prepared images remain available.
+
+A preparation failure for a service outside application scope, such as an
+inactive never-deployed worker, does not by itself block applying the ready
+running targets. Prominently report the failed preparation and distinguish
+the applied target updates from incomplete preparation. Do not report the
+entire job as wholly successful or all services as ready. The failed service
+remains undeployed or unchanged; this does not authorize a retry that expands
+application scope.
+
+This settles the running-web/never-deployed-worker example, without changing
+UPD-013's partial application-failure behavior or promising automatic rollback.
+Exact terminal-state representation and other preparation failures remain to
+design or verify.
+
+**Approval:** On 2026-11-26 the owner selected applying web after its preparation
+succeeds despite a non-application worker's download failure, with prominent
+failure and incomplete-preparation reporting. Preparation failure of an
+application target continues to block all container application.
+
+**Source provenance:** Direct standalone owner selection, extending the broader
+UPD-016 preparation scope without superseding UPD-012's two-application-target
+failure barrier.
+
+**Enforcement:** Not implemented or verified.
 
 ## Dependencies
 
@@ -471,6 +504,11 @@ readiness tracking exists.
 - Preparation retains configured image references and explicit policies. A
   later Up/create may use prepared images; native Start of an existing stopped
   container still uses that container's image.
+- Web's preparation succeeds and an inactive never-deployed worker's fails:
+  web may update, the worker remains undeployed, and the job visibly reports
+  the worker failure and incomplete preparation rather than wholly succeeding.
+- If an application target's required preparation fails, no application
+  target's containers change even when another target's image is ready.
 
 ## Decisions
 
@@ -499,6 +537,8 @@ readiness tracking exists.
 - 2026-11-26: Owner selected UPD-015's inclusion of defined running
   inactive-profile services and UPD-016's broader image preparation, without
   deploying other services or changing native Start semantics.
+- 2026-11-26: Owner selected UPD-017's distinction between non-application
+  preparation failures and the barrier for failed application-target preparation.
 
 ## Verification
 

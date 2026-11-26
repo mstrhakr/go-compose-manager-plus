@@ -63,6 +63,17 @@ no dependency changed and no Docker lifecycle operation was executed.
 
 ## Standalone Owner Refinement
 
+2026-11-26, product revision `1a4ffe4`: the owner selected allowing application
+of ready running targets despite preparation failure for a non-application
+service, with prominent failure and incomplete-preparation reporting.
+[UPD-017](../contracts/image-updates.md#upd-017-non-application-preparation-failures-do-not-block-ready-targets)
+records the running-web/never-deployed-worker example. Preparation failure for
+an application target still blocks all container application under UPD-012.
+This is not approval to report the entire job as wholly successful or deploy
+the failed service. No runtime code or Docker state was changed.
+`make check-contracts`, `make check-docs` and `git diff --check` passed for this
+documentation-only decision; no app tests or Docker operations were run.
+
 2026-11-26, product revision `73fbf02`: the owner selected including otherwise
 eligible running services defined in the confirmed Update snapshot even when
 their profiles are inactive, without deploying other profile members.

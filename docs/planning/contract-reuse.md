@@ -104,6 +104,10 @@ without adopting STK-PROFILES-05 wholesale or changing Up profile selection.
 [UPD-016](../contracts/image-updates.md#upd-016-prepare-eligible-images-across-all-defined-services)
 extends eligible preparation to all defined services, including inactive and
 never-deployed ones, for later Up/create use without changing native Start.
+[UPD-017](../contracts/image-updates.md#upd-017-non-application-preparation-failures-do-not-block-ready-targets)
+allows ready application despite non-application preparation failures, with
+explicit incomplete-preparation reporting; UPD-012's application-target
+preparation barrier remains.
 [UPD-009](../contracts/image-updates.md#upd-009-separate-service-and-stack-action-scope)
 distinguishes targeted service actions from stack-level Pull & Up; source
 OPS-LIFE-04/13 do not automatically settle the standalone action effects.
