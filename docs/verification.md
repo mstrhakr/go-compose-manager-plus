@@ -1795,3 +1795,42 @@ conservatively retained; safe reclamation and deployed-resource pins are
 unfinished. Existing protected app storage is not encryption at rest; payload
 limits are not filesystem quotas. No live Docker lifecycle, rendered UI,
 container packaging or native Windows/macOS verification was performed.
+
+## Internal Action Reservation Foundation
+
+**2026-12-01, Linux, `feat/actions`, baseline `67e7900`:** internal reservation
+serializes the worker-capacity check, pending-order selection, active membership
+and saved-model integrity checks, and transition to running under SQLite writer
+ownership. Observed outcomes can be recorded; failed runtime lanes and unknown
+folder/runtime domains conservatively block later claims. Explicit interruption
+recovery marks persisted running jobs unknown without claiming Docker stopped.
+
+`CGO_ENABLED=1 go test -race -count=1 -run 'Test(Claim|ConcurrentClaims|ReservationPersistence|RecoveryKeeps|FailureBlocks)' ./internal/actions`
+passed. The cases exercise simultaneous claims across two database handles,
+busy-lane skipping, folder changes and shared-lane predecessors, worker limits,
+membership/snapshot errors, an injected reservation write failure, failed-lane
+blocking, and reopening saved jobs with an interrupted action and deleted source.
+Reopening is a database simulation, not a process crash or live Docker test.
+
+`make docs check-docs check-contracts QUIET=1` and `git diff --check` passed.
+`make check QUIET=1` passed vet and the Go race tests for all packages except
+metrics, including actions (422.418s). Metrics failed
+`TestCollectorPersistsReadOnlySamplesAndStates`,
+`TestStatsEventWatcherAdmitsLifecycleEventsBetweenSampleCycles` and
+`TestCollectorRunOptInPersistsEventsAndStopsOnDisable`, then hit the
+ten-minute package timeout during a SQLite fsync in
+`TestManagedLogsSeparateDatabaseAndPreserveOriginalBytes`. The latter two
+collector failures were also observed in the preceding admission slice; only
+the activation failure has previously been reproduced on the clean baseline.
+Make stopped before its JS, browser, asset and contract stages. This is not a
+passing full app check. A separate `make test-js check-assets QUIET=1` passed
+Node, HTTP and asset checks; browser tests were not run for this backend slice.
+
+The primitives are not connected to an executor, worker loop, startup or UI.
+Exclusive startup is a caller precondition for interruption recovery and is not
+enforced. Warned resume/skip controls, user queue pause, runtime/engine
+validation, an application-wide storage-failure latch, output, deployment
+retention, multi-identity transitions and lifecycle effects remain unimplemented.
+An ineligible or corrupt first candidate returns an error rather than skipping
+it. No external Docker client is coordinated. These checks do not establish
+complete OPS compliance.

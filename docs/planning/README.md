@@ -420,7 +420,9 @@ confirmed snapshot even if source files change while queued. The next internal
 foundation implements confirmation comparison, protected snapshot persistence
 and atomic pending-job admission. It does not enable public actions or implement
 execution or queue pause/resume. The current discovery input limitations remain
-explicit; scheduler/executor integration and action UI remain unfinished.
+explicit. Internal normal-job reservation and interruption-recovery primitives
+now have focused evidence; scheduler/executor integration and action UI remain
+unfinished.
 The owner also approved
 [LIVE-010](../contracts/live-state.md#live-010-read-only-resolved-configuration-diff-on-reconfirmation):
 read-only resolved snapshot diffs on reconfirmation, with server-side sensitive
@@ -438,10 +440,13 @@ ACT-008 adds explicit Down-old/Up-new Apply configuration with truthful failure,
 not automatic rollback. Snapshot rollback and full editing are deferred.
 These are approved requirements, not implemented outcomes or measured safety
 limits. Persistent jobs/admission now have focused regression evidence before
-public mutations. Next are scheduler/shared-domain safety and restart recovery,
-bounded output/history with snapshot/deployment protection, actual Up/Down
-integration and disposable outcome checks, manual Update, then action/diff/
-settings UI and explicit Apply configuration as dependencies permit.
+public mutations. The reservation primitive serializes the approved single-job
+folder/runtime domains and records unknown interruptions, but it does not yet
+enforce exclusive startup, resume paused domains or latch authoritative storage
+failures. Next are those scheduler/recovery controls and integration, bounded
+output/history with snapshot/deployment protection, actual Up/Down integration
+and disposable outcome checks, manual Update, then action/diff/settings UI and
+explicit Apply configuration as dependencies permit.
 
 On 2026-11-22 the owner selected opt-in per-container metrics and historical
 views as the next direction, including real dashboard charts, a summary-focused

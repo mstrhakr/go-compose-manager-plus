@@ -437,9 +437,13 @@ func (s *Store) Pending(ctx context.Context) ([]Job, error) {
 }
 
 func (s *Store) Configuration(ctx context.Context, id string) (*types.Project, error) {
+	return configuration(ctx, s.db, id)
+}
+
+func configuration(ctx context.Context, db rowReader, id string) (*types.Project, error) {
 	var payload []byte
 	var snapshotID, fingerprint, name, path string
-	err := s.db.QueryRowContext(ctx, `SELECT s.payload, s.id, s.fingerprint, j.project_name, j.path
+	err := db.QueryRowContext(ctx, `SELECT s.payload, s.id, s.fingerprint, j.project_name, j.path
 		FROM action_jobs j JOIN action_snapshots s ON s.id = j.snapshot_id WHERE j.id = ?`, id).
 		Scan(&payload, &snapshotID, &fingerprint, &name, &path)
 	if errors.Is(err, sql.ErrNoRows) {

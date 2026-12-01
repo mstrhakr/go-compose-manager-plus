@@ -91,6 +91,18 @@ Focused race checks and their remaining integration limits are recorded in
 No public action routes, scheduler, executor, output/diff UI, deployment
 publication or snapshot reclamation are implemented by this slice.
 
+## Internal Action Reservation Foundation
+
+2026-12-01, Linux, `feat/actions`, after `67e7900`: internal primitives reserve
+normal pending jobs transactionally, verify their saved models and membership,
+record observed outcomes, and mark interrupted running jobs unknown on explicit
+recovery. Focused race tests cover shared lanes, folder changes, worker capacity,
+concurrent database handles, persistence failures and database reopening. The
+recovery primitive requires exclusive manager startup, not yet established by
+the app. This is not an integrated scheduler, executor, complete recovery flow
+or lifecycle verification; see the
+[verification record](../verification.md#internal-action-reservation-foundation).
+
 ## Standalone Owner Refinement
 
 2026-11-26, product revision `18de55b`: the owner explicitly approved the

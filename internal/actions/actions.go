@@ -33,8 +33,12 @@ const (
 type State string
 
 const (
-	Pending  State = "pending"
-	Canceled State = "canceled"
+	Pending   State = "pending"
+	Running   State = "running"
+	Succeeded State = "succeeded"
+	Failed    State = "failed"
+	Canceled  State = "canceled"
+	Unknown   State = "unknown"
 )
 
 var (
@@ -47,6 +51,8 @@ var (
 	ErrSnapshotTooLarge       = errors.New("resolved configuration snapshot exceeds the per-snapshot limit")
 	ErrSnapshotBudget         = errors.New("saved configuration snapshot budget is exhausted")
 	ErrJobNotFound            = errors.New("action job was not found")
+	ErrNoEligibleJob          = errors.New("no action job is eligible to start")
+	ErrJobNotRunning          = errors.New("action job is not running")
 )
 
 type Options struct {

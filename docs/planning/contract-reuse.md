@@ -69,8 +69,10 @@ decisions remain distinct from frozen configuration.
 The internal admission foundation now persists matching confirmed snapshots
 and effective options, with transactional capacity/replacement and pending
 shared-lane ordering tests. This is bounded implementation evidence, not
-source-plugin adoption or verified scheduler/executor/UI behavior; see the
-[verification record](../verification.md#persistent-action-admission-foundation).
+source-plugin adoption or verified scheduler/executor/UI behavior. Internal
+normal-job reservations and explicit interruption marking now have separate
+focused evidence; see the
+[verification record](../verification.md#internal-action-reservation-foundation).
 Standalone [LIVE-010](../contracts/live-state.md#live-010-read-only-resolved-configuration-diff-on-reconfirmation)
 owns the read-only resolved snapshot diff for OPS-017 reconfirmation, with
 server-side sensitive-value redaction. This is not source-plugin editor

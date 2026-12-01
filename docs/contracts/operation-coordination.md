@@ -102,9 +102,12 @@ External queue/concurrency guidance and limitations are recorded under
 
 **Enforcement:** Internal admission persists pending manual jobs and enforces
 the global warning/ceiling, per-folder limit and atomic pending replacement
-under SQLite writer ownership. Focused two-handle tests cover concurrent
-admission. No public submission route, scheduler, runtime exclusion,
-exactly-once execution or complete participant coverage is claimed.
+under SQLite writer ownership. An internal reservation primitive also uses
+writer ownership to prevent concurrent normal claims of the same folder or
+confirmed runtime project. Focused two-handle tests cover admission and
+reservation. No public submission route, integrated scheduler, runtime exclusion
+across external clients, exactly-once execution or complete participant coverage
+is claimed.
 
 ### OPS-002: Manual Jobs Independent Of Their Viewer
 
@@ -332,7 +335,11 @@ and other recovery cases remain separate decisions.
 and no fabricated completion after restart; its source contract does not prove
 reboot recovery. This standalone decision does not adopt its receipt mechanism.
 
-**Enforcement:** Not implemented or verified.
+**Enforcement:** An internal, explicitly invoked recovery primitive marks
+persisted running jobs unknown and conservatively blocks their folder and
+runtime domains. It requires exclusive manager startup, which is not yet
+enforced. It is not wired into startup, does not request a fresh state snapshot
+or provide warned resumption, and does not prove that Docker work stopped.
 
 ### OPS-007: Confirmed Unstarted Manual Restart After App Restart
 
@@ -371,7 +378,10 @@ admission remain separate decisions.
 **Source provenance:** Direct standalone owner decision, not an adoption of
 source-plugin queue or recovery mechanisms.
 
-**Enforcement:** Not implemented or verified.
+**Enforcement:** Pending jobs are persisted, and an internal reservation
+primitive leaves pending jobs untouched during interruption recovery. Startup
+integration, user pause/removal/resumption and recovery presentation remain
+unimplemented.
 
 ### OPS-008: Global Queue Worker Concurrency Direction
 
@@ -453,7 +463,10 @@ remain deferred.
 **Source provenance:** Direct standalone owner decision; source-plugin queue
 mechanisms and concurrency limits are not adopted by this direction.
 
-**Enforcement:** Not implemented or verified.
+**Enforcement:** An internal reservation primitive applies the current worker
+limit and skips busy domains while preserving folder and runtime-lane pending
+order. It is not a running worker pool or an integrated scheduler. Pause,
+Force start, priority changes and execution-time validation remain unfinished.
 
 ### OPS-009: Pending Job Priority And Force Start Direction
 
@@ -766,9 +779,11 @@ package, including both domains and shared-lane order.
 is adopted.
 
 **Enforcement:** Pending admission records the caller-supplied engine identity
-and resolved project name. Top placement preserves earlier folder and shared
-runtime-lane predecessors in focused tests. Verified engine binding, scheduler
-domain ownership, Move to top and two-identity transitions remain unimplemented.
+and resolved project name. Top placement and internal normal reservations
+preserve earlier folder and shared runtime-lane predecessors; reservation
+serializes both domains across database handles. Verified engine binding,
+integrated scheduler ownership, Move to top and two-identity transitions
+remain unimplemented.
 
 ### OPS-019: Initial Failure And Authoritative Storage Boundary
 
@@ -794,10 +809,13 @@ as part of the remaining prototype policy package.
 
 **Enforcement:** Admission commits job, options and snapshot atomically; focused
 storage-failure tests reject acceptance and preserve the pending replacement
-target. Final transactional checks cover current administrator identity/setup
-and active membership in the current root. Execution, failure-lane pause,
-new-start suspension and unknown-outcome recovery remain unimplemented.
-Exactly-once execution across the database and Docker is not promised.
+target. Internal reservation verifies active membership and snapshot integrity
+before marking a job running, and refuses starts when the reservation write
+fails. Recorded failed runtime lanes and unknown folder/runtime domains are
+conservatively blocked, without a resume control. The primitive does not
+implement an application-wide storage-failure latch, execution, or integrated
+restart recovery. Exactly-once execution across the database and Docker is not
+promised.
 
 ### OPS-020: Bounded Protected Configuration Snapshots
 

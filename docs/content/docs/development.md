@@ -87,6 +87,16 @@ deployment pins and safe reclamation are still pending. Focused validation is
 The scheduler, executor, output/history UI and redacted reconfirmation diff
 remain unimplemented. Snapshot restoration tests do not prove a future lifecycle
 executor avoids rereading environment or source references.</p>
+<p>Internal action reservation uses SQLite writer ownership to select normal
+jobs within the worker limit, preserving pending folder and confirmed
+engine/project order. It checks active membership and saved snapshot integrity
+before recording a running state. A separate internal recovery operation
+marks interrupted running jobs unknown; it must only be invoked after exclusive
+manager startup is established, which the app does not yet enforce. Failed
+runtime lanes and unknown folder/runtime domains remain blocked without a
+resume control. These primitives are not wired to public actions or an executor:
+global pause, authoritative-storage failure latching, safe restart integration,
+runtime/engine validation and actual lifecycle effects remain unfinished.</p>
 <p>For shorter interactive output, use <code>make check QUIET=1</code>.
 Each check announces its start and completion; output is captured and printed
 in full if that check fails. The default remains unchanged. This reduces
