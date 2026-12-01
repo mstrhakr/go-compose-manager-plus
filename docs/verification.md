@@ -1686,3 +1686,402 @@ increased.
 The corrected test also passed in the first full Go race suite described above.
 Native macOS Intel reproduction and hosted CI verification on this branch remain
 unexecuted; local success does not establish a native-platform CI pass.
+
+## Initial Action Resolution Foundation
+
+**2026-11-26, Linux, `feat/actions`, baseline `211cc7c`:** the owner authorized
+beginning Up, Down and Update implementation. This first slice exposes the
+existing guarded discovery resolver as a full Compose model and adds a
+resolved-configuration fingerprint. Existing path, local-environment and
+unsupported-input safeguards are preserved.
+
+Focused discovery and Compose-resolution race tests passed. They exercise
+image, interpolation, override, service-environment, extension and inactive
+profile changes; comments, unused interpolation variables and application
+data writes leave the fingerprint unchanged. Fingerprinting does not enable
+disabled services or rewrite inputs. Invalid models and missing interpolation
+values return errors without an actionable project or process-environment leak.
+These checks use Compose-go fixtures, not live Docker operations.
+
+`make check QUIET=1` passed vet and the changed Go packages, but failed in
+metrics collector timing tests and exhausted the metrics package's ten-minute
+budget during SQLite synchronization. The isolated collector-activation test
+also failed on a clean detached worktree at the unmodified baseline `211cc7c`;
+that temporary worktree was removed. This is failed full-suite evidence, not
+a successful app check. Focused live-log persistence, reconnect and exclusive
+store cases passed separately while the activation case still failed.
+
+Node unit and HTTP tests passed. Browser checks reported 98 passed, six skipped
+and four Firefox timeouts in component/timeline tests; this is not a passing
+browser suite. Asset verification, application build, vet, `make docs`,
+documentation variants/local links, contract structure and whitespace checks
+passed. Queue
+admission/persistence, automatic configuration monitoring, pause/resume,
+execution and UI integration remain unimplemented. This foundation does not
+fulfill OPS-015/016 or any lifecycle action contract.
+
+On 2026-11-26 the owner subsequently superseded OPS-015/016 for initial confirmed
+manual jobs with
+[OPS-017](contracts/operation-coordination.md#ops-017-confirmed-resolved-configuration-snapshots).
+The foundation's existing checks do not verify confirmation loops, saved
+executable snapshots or execution without source re-resolution. This later
+documentation-only decision does not change the historical test results above.
+For the snapshot decision record, `make check-contracts`, `make docs`,
+`make check-docs` and `git diff --check` passed. No app tests or Docker lifecycle
+checks were run for this documentation-only revision.
+
+## Persistent Action Admission Foundation
+
+**2026-11-26, Linux, `feat/actions`, baseline `9ec01d4`:** continuing authorized
+initial Up/Down/manual Update implementation, this slice adds internal
+Prepare/Confirm and durable pending admission. Public actions remain disabled.
+The unrelated workspace-file edit is excluded.
+
+Executed focused validation:
+`CGO_ENABLED=1 go test -race -count=1 ./internal/auth ./internal/actions ./internal/discovery ./internal/composeresolution`
+passed: auth 77.928s, actions 122.634s, discovery 19.996s and Compose resolution
+1.208s. Cases cover:
+
+- Repeated changed-model confirmations admit nothing until matching; inherited
+  effective options remain fixed while new confirmations see new defaults.
+- Accepted-ID retries do not redispatch; jobs/options and the accepted model
+  survive database reopening and source deletion. Returned models are fresh
+  copies; corrupted saved payloads are rejected.
+- Final transactional identity/setup and current-root activation checks,
+  atomic replacement rollback on budget and injected persistence failures,
+  and concurrent admission across two database handles.
+- Warning at 64 pending jobs, exactly 1,024 accepted with concurrent final-slot
+  contenders, running work excluded, and Top respecting folder/shared-lane
+  predecessors even after a folder's configured name changes.
+- Actual 1 MiB snapshot acceptance, one-byte-over rejection, byte-identical
+  deduplication, total payload accounting and no replacement loss on exhaustion.
+- Canceled metadata bounded to 24 hours/10,000 records on admission while
+  snapshots remain retained.
+- A genuine schema-v6 migration preserves authentication, sessions, discovery
+  activation and observability settings. Older simulated-downgrade fixtures
+  remove v7 tables before replaying migrations rather than weakening production
+  migration consistency.
+
+Snapshot fixtures exercise environment, config/secret contents, healthchecks,
+extensions, inactive profiles and native defaults without source-file reads.
+Environment-derived config content was omitted by native marshaling; explicitly
+retaining it also closes a fingerprint gap. Unsupported/lossy round trips are
+rejected. These checks do not prove lifecycle execution fidelity.
+
+`go build ./...`, changed Go formatting, `git diff --check` and
+`make check-security` passed (npm audit: zero vulnerabilities; govulncheck:
+none found). `make test-js check-assets docs check-docs check-contracts QUIET=1`
+passed Node/HTTP tests, assets, public/opt-in documentation builds, local links
+and contract structure.
+
+`make check QUIET=1` passed vet and every Go package except metrics, including
+actions (130.424s), auth (81.233s), discovery (20.715s) and web (102.937s).
+It failed in `TestStatsEventWatcherAdmitsLifecycleEventsBetweenSampleCycles`
+(state persistence reported a canceled context) and
+`TestCollectorRunOptInPersistsEventsAndStopsOnDisable` (collector activation),
+then timed out after ten minutes while the retention fixture opened SQLite
+and waited in fsync. The activation failure was previously reproduced on
+clean baseline `211cc7c`; the other current failures were not separately
+baseline-reproduced. No metrics implementation or test timeout was changed.
+This is a failed full app check, not a green delivery gate. Make stopped before
+browser checks; browsers were not rerun for this backend-only slice.
+
+This is partial internal enforcement of OPS-001/013/017/018/019/020, not whole
+contract fulfillment. There is no HTTP action binding, verified engine caller,
+scheduler/domain execution ownership, restart recovery, executor, live output,
+redacted diff/settings UI or Apply configuration. Canceled-history cleanup
+does not establish the full completed-history/output subsystem. Snapshots are
+conservatively retained; safe reclamation and deployed-resource pins are
+unfinished. Existing protected app storage is not encryption at rest; payload
+limits are not filesystem quotas. No live Docker lifecycle, rendered UI,
+container packaging or native Windows/macOS verification was performed.
+
+## Internal Action Reservation Foundation
+
+**2026-12-01, Linux, `feat/actions`, baseline `67e7900`:** internal reservation
+serializes the worker-capacity check, pending-order selection, active membership
+and saved-model integrity checks, and transition to running under SQLite writer
+ownership. Observed outcomes can be recorded; failed runtime lanes and unknown
+folder/runtime domains conservatively block later claims. Explicit interruption
+recovery marks persisted running jobs unknown without claiming Docker stopped.
+
+`CGO_ENABLED=1 go test -race -count=1 -run 'Test(Claim|ConcurrentClaims|ReservationPersistence|RecoveryKeeps|FailureBlocks)' ./internal/actions`
+passed. The cases exercise simultaneous claims across two database handles,
+busy-lane skipping, folder changes and shared-lane predecessors, worker limits,
+membership/snapshot errors, an injected reservation write failure, failed-lane
+blocking, and reopening saved jobs with an interrupted action and deleted source.
+Reopening is a database simulation, not a process crash or live Docker test.
+
+`make docs check-docs check-contracts QUIET=1` and `git diff --check` passed.
+`make check QUIET=1` passed vet and the Go race tests for all packages except
+metrics, including actions (422.418s). Metrics failed
+`TestCollectorPersistsReadOnlySamplesAndStates`,
+`TestStatsEventWatcherAdmitsLifecycleEventsBetweenSampleCycles` and
+`TestCollectorRunOptInPersistsEventsAndStopsOnDisable`, then hit the
+ten-minute package timeout during a SQLite fsync in
+`TestManagedLogsSeparateDatabaseAndPreserveOriginalBytes`. The latter two
+collector failures were also observed in the preceding admission slice; only
+the activation failure has previously been reproduced on the clean baseline.
+Make stopped before its JS, browser, asset and contract stages. This is not a
+passing full app check. A separate `make test-js check-assets QUIET=1` passed
+Node, HTTP and asset checks; browser tests were not run for this backend slice.
+
+The primitives are not connected to an executor, worker loop, startup or UI.
+Exclusive startup is a caller precondition for interruption recovery and is not
+enforced. On 2026-12-01 the owner deferred both an app-enforced duplicate-
+process guard and restart-recovery startup wiring until executor integration;
+shared-volume replicas are out of current scope. Warned resume/skip controls,
+user queue pause, runtime/engine
+validation, an application-wide storage-failure latch, output, deployment
+retention, multi-identity transitions and lifecycle effects remain unimplemented.
+Corrupt saved configuration returns an error rather than being skipped. No
+external Docker client is coordinated. These checks do not establish complete
+OPS compliance.
+
+**2026-12-01 review follow-up, baseline `dae6b71`:** the earlier reservation
+primitive stopped at the first job with inactive or changed project membership,
+preventing unrelated eligible work. Reservation now reports all such blocked
+pending job IDs and selects an unrelated eligible job; same-domain predecessors
+are still respected. Corrupt snapshots remain explicit errors. Focused
+`CGO_ENABLED=1 go test -race -count=1 -run 'Test(Claim|ConcurrentClaims|ReservationPersistence|RecoveryKeeps|FailureBlocks)' ./internal/actions`
+passed. No scheduler or public action route consumes these reports yet.
+
+## Durable Action Pause Foundation
+
+**2026-12-01, Linux, `feat/actions`, baseline `445ac97`:** the reservation
+review found that failed and unknown outcomes were being used directly as
+pause records. That made normal resume impossible and could silently release
+a failed lane if job history were removed. Schema v8 backfills existing
+failed/unknown jobs into separate durable pauses. Recording a failure or
+interruption and its pause is atomic; removing job history does not remove a
+pause. Internal resume releases one specific pause and requires explicit
+acknowledgement for unknown outcomes without changing the historical outcome.
+
+`CGO_ENABLED=1 go test -race -count=1 -run 'Test(Claim|ConcurrentClaims|ReservationPersistence|RecoveryKeeps|FailureBlocks|PauseStorageFailure|OpenDatabaseMigratesV[367]|OpenDatabasePreservesLegacyCapture)' ./internal/actions ./internal/auth`
+passed before the additional concurrent-resume case. The expanded run timed out
+after ten minutes in SQLite fsync with a heavily loaded shared host.
+An isolated changed-path race run covering interruption acknowledgement,
+history removal, atomic pause-write failures, concurrent resume across two
+handles and genuine v7 migration then passed for actions and auth.
+`make docs check-docs check-contracts QUIET=1` passed.
+
+`make check QUIET=1` passed vet but timed out in the actions, auth, metrics and
+web packages while the host was heavily loaded; it stopped before JS, browser,
+asset and contract stages. The output includes SQLite activity and fsync waits;
+these timeouts are not passing results. The full check started before the
+additional concurrent-resume test was added.
+
+After resuming, the focused action/auth race selector above was rerun and passed,
+including concurrent resume and rejecting missing or null saved options.
+The latter review fix prevents incomplete saved options from silently becoming
+false defaults when a job is read or claimed.
+`GOFLAGS=-p=1 make check QUIET=1` passed vet and all Go packages other than
+metrics, including actions (141.155s), auth (12.868s) and web (177.462s).
+Metrics failed `TestCollectorRunOptInPersistsEventsAndStopsOnDisable`,
+`TestCollectorStreamsAndPersistsContainerLogs`, and
+`TestLiveReconnectResumesFromAcknowledgedDockerTimestamp`; the package was
+then killed after running too long (725.084s). Only the collector activation
+failure has previously been reproduced on the clean baseline. The full check
+again stopped before JS, browser, asset and contract stages.
+Separately, `make test-js QUIET=1` passed on retry after an initial HTTP test
+server startup timeout; `make check-assets docs check-docs check-contracts
+QUIET=1` and `git diff --check` passed. Browser tests were not run for this
+backend slice.
+
+Resumption is not exposed to users; a future authenticated caller must present
+the required uncertainty warning and consume blocked-job reports. Automatic
+restart recovery, global pause and authoritative-storage failure latching remain
+unwired. Pauses remain protected until explicitly resumed; their storage is not
+currently capped. No Docker actions or native Windows/macOS tests were run.
+
+## History Read Contention Correction
+
+**2026-12-01, Linux, `feat/actions`, baseline `0adcc77`, LIVE-003:** the owner
+authorized a separate metrics-reliability correction on the action-foundation
+branch before PR delivery. Public action execution remains disabled.
+
+The three previously failing collector activation/live-log/reconnect tests
+failed again on this shared host's disk-backed temporary storage. A bounded
+temporary-file probe measured individual `fsync` calls at 456-1,333 ms.
+The same unchanged tests passed with temporary databases on tmpfs in 3.598s.
+This isolates the five-/four-second test windows from storage latency; it
+does not identify the user's deployed Docker host's exact blocking operation.
+
+A deterministic regression holds a managed write after its records commit
+but before marker cleanup and maintenance finish. Before the fix, metrics
+and log container-identity queries both exhausted their one-second contexts
+even though SQLite was available. They now read the committed data, including
+source-filtered identities, charts, logs and transactional state history.
+Reads share the existing single SQLite connection and can still wait for an
+active SQL transaction. No additional connection, writer or relaxed durability
+setting is introduced. Maintenance/write serialization, pressure gates and
+interruption reconciliation remain intact. Expired history requests no longer
+misreport a settings-read deadline as invalid metrics settings.
+
+Focused race-enabled managed-store/state-history regressions passed with
+tmpfs temporary databases (7.765s). The contention regression also passed on
+the slow disk (17.180s including database setup/finalization), with both
+subtests completing their history reads inside the one-second read deadline.
+The production Docker deployment and its representative workload have not
+been reproduced; complete-container aggregate gaps, including missing network
+counters, remain unchanged. No lifecycle mutation was enabled or executed.
+
+## Slow-Disk History And Log Write Amplification
+
+**2026-12-01, Linux, `feat/actions`, baseline `e699f14`, LIVE-003:** deployed
+Docker logs on the owner's shared host confirmed identity-query deadlines and
+2.2-3.3-second successful history loads. These were read-only observations; no
+production configuration, data or running container was changed.
+
+The first correction was insufficient: a temporary, disk-backed fixture with
+44 containers and 158,400 observations timed out its second identity/chart
+request after 5.011s during durable collection. This is not a tmpfs-only
+acceptance task. PR #28 remains draft pending the follow-up and delivery gates.
+
+The follow-up uses indexed seeks for the latest full observation per chart
+bucket instead of sorting or decoding every retained sample in Go. Missing fields on the latest
+observation remain missing; neither older values nor partial aggregate totals
+are substituted. Maintenance no longer checkpoints immediately before expiry;
+the post-expiry checkpoint, accounting, bounded eviction and interruption gates
+remain. Live log streams now flush on 128 records, approximately 256 KiB of
+message payload, or a one-second timer. One record can cross the byte threshold;
+each message remains capped at 64 KiB. An unbuffered decoder channel provides
+backpressure, and cancellation/error joins the decoder. Committed-write
+acknowledgements, FULL synchronous mode and SQLite-exclusive ownership remain.
+Uncommitted memory is not durable; this adds no shutdown-flush/replay guarantee.
+
+Executed on disk-backed temporary databases:
+
+- The complete metrics race suite passed (71.033s).
+- Focused burst, quiet-stream timer, 129-record, byte-bound and failed-write
+  cancellation tests passed with the race detector. A 32-line burst uses one
+  durable batch instead of 32; a failed write does not advance the cursor.
+- Existing reconnect and committed-cleanup-failure regressions passed.
+- Chart regressions preserve latest readings, missing buckets/fields, unaligned
+  bucket origins, selected-container isolation and large retained histories.
+- The initial optimized metrics-only workload on the mounted `fuse.shfs`
+  filesystem passed while the race suite ran: 17 requests, median 1.281s,
+  p95 1.378s, maximum 1.482s.
+- The expanded mounted-disk workload including log writes and selected-container
+  chart/state/event/log reads passed: 12 requests, median 1.307s, p95 1.628s,
+  maximum 1.710s. This version used three write batches per writer; a subsequent
+  version keeps both collectors writing throughout the read measurement.
+- With 44 independent per-container writers active throughout, the grouped-query
+  prototype failed its first request after 19.972s while the browser suite was
+  running and host load was approximately 94. This counterexample is not erased
+  by the lighter-load results. After browser activity ended, adjacent mounted-disk
+  control/final runs used the same sustained workload: grouped query median
+  1.304s, maximum 1.915s; indexed bucket seeks median 678ms, maximum 715ms.
+  An earlier indexed-seek run had median 726ms and maximum 1.146s.
+  The measured improvement is not proof of responsiveness under the earlier
+  extreme host pressure. No host processes or production services were stopped.
+
+The final workload retains stats writes and 44 independent 32-record log-burst
+writers throughout twelve read requests, rather than merely starting three
+write batches. It checks a two-second nearest-rank p95, five-second shared
+request contexts, and that every log writer and the stats writer committed
+new data. The event query has no seeded events; this is not event-volume
+capacity evidence.
+
+`make check QUIET=1` passed vet, all Go race packages, build, Node unit and HTTP
+tests before the final indexed-seek refinement. Browser tests reported 92 passed,
+6 skipped and 10 timeouts, including fixture navigation and simple controls,
+during the heavy-load period; the command did not pass or reach its final asset
+and contract stages. `make docs check-docs check-contracts QUIET=1` passed all
+documentation variants, local links and contract structure. The final query
+passed chart race regressions and partial/oversized-bucket timestamp-limit
+coverage. A final full check is recorded separately when completed.
+
+Final executed follow-up checks:
+
+- The final mounted-disk workload passed including committed data from all 44
+  log writers and newly collected stats: 12 requests, median 708ms, nearest-rank
+  p95/maximum 806ms (18.862s including setup and cleanup).
+- The final `make check QUIET=1` again passed vet, all Go race packages, build,
+  Node unit and HTTP tests. Browser results improved to 100 passed, 6 skipped,
+  with two Firefox timeouts (Observability navigation and theme reload).
+  Both failed cases then passed together with one Firefox worker, without
+  changing test timeouts (21.1s). Neither complete `make check` run was green.
+- `make docs check-docs check-assets check-contracts QUIET=1` passed with the
+  final documents, all site variants, local links and embedded assets.
+
+## Action Foundation Review Corrections
+
+**2026-12-01, Linux, baseline `19388b2`, OPS-017/019, PR #28:** three confirmed
+review findings were corrected without enabling public actions or Docker effects.
+
+- Action capture resolves inactive services' environment and label files using
+  the pinned Compose SDK while retaining their inactive selection. Ordinary
+  inventory discovery still follows the prior native active-profile behavior.
+- Protected snapshot restoration disables both environment and label file
+  resolution. Saved values remain usable after the files are deleted.
+- The action store owns a FULL-synchronous connection to the application's
+  existing WAL database. Driver configuration applies after connection
+  replacement; ordinary page/session connections retain NORMAL mode. This avoids
+  introducing extra synchronous session commits while enforcing authoritative
+  action acceptance, reservation, outcome and pause durability.
+
+Focused race tests passed for inactive-file reconfirmation, source-independent
+active/inactive snapshots, reconnecting FULL action connections and the existing
+confirmation/persistence loop (actions 8.382s, discovery 1.218s). The complete
+affected-package suite also passed with the race detector (actions 111.554s,
+discovery 8.859s). Actual writer-closure/reopen regressions passed separately
+(2.218s). `make docs check-docs check-contracts QUIET=1` passed. A complete
+application rerun and native hosted verification of this review slice remain
+pending; the unresolved admission-retention policy still blocks delivery.
+These checks inspect SQLite configuration and normal durable transaction behavior,
+not actual power-cut survival or physical storage honesty. A separate review
+finding remains unresolved: canceled-job history cleanup can remove admission
+idempotency records, allowing an old confirmation to be admitted again. No
+confirmation lifetime or receipt-reclamation policy is silently selected here.
+
+## One-Hour Action Confirmation And Retry Protection
+
+**2026-12-01, Linux, baseline `8176435`, OPS-021, PR #28:** the owner explicitly
+selected one-hour confirmations with protected retry records and cap rejection.
+This subsequently settles the remaining review policy above.
+
+Prepare records a one-hour deadline. Changed-configuration reconfirmation keeps
+that deadline; Confirm checks expiry before re-resolution and again after
+obtaining SQLite writer ownership. An accepted confirmation still attaches to
+retained history after expiry. Canceled-history cleanup preserves live retry
+records using the actual persisted deadline, not job creation/completion age.
+If protected canceled history fills 10,000 records, admission fails before
+replacing pending work. Other canceled history retains the existing 24-hour/
+10,000-record policy, evicting only unprotected records, even when protected
+records are older.
+
+Schema 9 adds the confirmation deadline to action metadata. Prior v7/v8 jobs
+retain their data and pauses, with an explicit expired deadline for legacy
+in-memory confirmations that cannot survive a manager restart. Snapshot payload
+format and conservative retention are unchanged. Public routes, executor and
+Docker lifecycle effects remain disabled.
+
+Regressions cover one-hour preparation, unchanged reconfirmation deadlines,
+retained accepted-job attachment, rejection after canceled-history pruning,
+serialized expiry checks, the actual 10,000 protected-record boundary, no
+replacement loss, reclaiming an expired newer record ahead of protected old
+records, and genuine v7/v8 migration fixtures. Executed results follow when
+available; approval alone is not verification.
+
+Executed: focused expiry/cap/history/reconfirmation race regressions passed
+(actions 50.470s), as did both prior-schema migration fixtures (auth 1.625s).
+The final `make check QUIET=1` passed vet, all Go race packages (including the
+optimized 10,000-record fixture), build, Node unit and HTTP tests. Browser results
+were 101 passed, 6 skipped, with one WebKit test timeout in the large
+Observability navigation scenario. That case then passed alone without changing
+timeouts (27.6s including setup). The complete local command was not green and
+did not reach its final asset/contract stages. Separate `make docs check-docs
+check-contracts QUIET=1` passed all site variants and links; the preceding
+unchanged-asset checks passed. Latest hosted validation remains required before
+merge and dev-image publication.
+
+The hosted Go timeout exposed a test assuming that committed state and
+`StateCollecting` publish atomically. The watcher test now waits for both and
+cancels/joins its watcher before closing the test HTTP server, including on
+assertion failure. Production status-publication semantics are unchanged.
+
+These fixtures are not a full log/event-hour, authenticated-page benchmark or
+proof of arbitrary overload tolerance. Native hosted platforms, the new dev
+image and actual Docker network-counter availability still need separate
+verification. Strict network aggregate gaps are not silently changed to zero.

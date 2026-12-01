@@ -132,6 +132,23 @@ exception does not approve discarding raw data before scheduled downsampling
 once longer-term tiers are implemented. Automatic tuning, preset defaults,
 confirmation and data-retention effects when changing settings remain open.
 
+On 2026-11-25 the owner selected SQLite for a two-resolution metrics history:
+retain detailed samples for up to one hour and use one-minute summaries for
+older history, with up to 24 hours total. Recent dashboard and container views
+can use detailed samples at the selected collection cadence. Collection remains
+opt-in, and a storage target may shorten history before 24 hours. For each
+available metric, the owner selected retaining the average and highest observed
+value in each one-minute summary. Missing observations are not zeroes, and a
+peak represents the highest sampled value, not unseen spikes between samples.
+The owner subsequently superseded that SQLite direction: retain numeric metrics
+in SQLite for up to one hour, without building a 24-hour downsampling tier
+there. The owner prefers considering TimescaleDB for longer metrics history and
+downsampling instead. Its availability, aggregation, retention and integration
+remain future decisions and are not implemented or verified. The historical
+SQLite summary choice does not by itself approve a TimescaleDB schema or
+aggregation policy. The separate 24-hour container-log and state/event
+directions remain unchanged.
+
 For the first collection slice, the owner selected per-container CPU utilization,
 memory usage and limit, network receive/transmit byte rates, and block read/write
 byte rates. Show running and health-check state, including no health check and
@@ -280,19 +297,50 @@ and explicit preset-based enablement. Source compatibility, defaults/migration,
 access details, synchronization, shared-budget pressure behavior and unavailable
 states still require refinement or verification.
 
+On 2026-11-25 the owner reconsidered one hour as a default for most data, while
+retaining it as sensible for raw metrics, and requested revisiting the other
+retention choices. The owner then selected up to 24 hours for container logs,
+subject to the existing log-storage budget and earlier pressure eviction,
+superseding the previous one-hour log window. Retained logs should be
+retrievable across that window; the default chart view can remain the last hour.
+The owner also selected up to 24 hours for container state-change and event
+history, superseding their previous one-hour window. Preserve the separately
+selected latest pre-window state baseline; it is context, not proof of
+uninterrupted state. Raw metrics remain at one hour. Shared system-event
+retention and the presentation of longer ranges remain separate decisions.
+
+The current implementation still expires state/event history after one hour,
+limits individual state-history queries to one hour, and enforces one-hour
+log limits. These amended retention directions are not implemented or verified;
+their approval alone does not authorize runtime changes.
+
 On 2026-11-24 the owner amended the earlier same-history-database direction
 by selecting three SQLite databases: `app.db` for durable application state,
 authentication, sessions, settings and project metadata; `metrics.db` for stats
 and observed state/event history; and `logs.db` for container logs, with its own
 storage target and maintenance. A separate settings/system database was not
 selected. This separates the two history files, not their host disk or the
-application process. One-hour history, single-copy event ownership and explicit
-log enablement remain unchanged. The log foundation still resides in
-`metrics.db`; the selected layout is not implemented or migration-verified.
+application process. At that decision, one-hour history, single-copy event
+ownership and explicit log enablement remained unchanged; the log and
+container state/event windows were later amended above. At that point the log
+foundation still resided in `metrics.db`; the selected layout is not implemented
+or migration-verified.
 Layout approval alone does not settle default amounts, per-database file/index/WAL
 accounting, cross-store expiry/recovery, migration or eviction policy.
 
-The owner then approved read-only Docker container stdout/stderr as the initial
+On 2026-11-25 the owner amended that layout: metric samples and container
+state/event history should use separate SQLite databases with independently
+configurable targets. Logs and durable application state remain separate.
+The targets isolate accounting, not the physical disk; disk-full can affect
+multiple stores. Existing-settings mapping, filenames and cross-store recovery
+remain undecided.
+The owner permits dropping existing prototype observability history during
+the transition rather than requiring history migration; this does not approve
+discarding accounts, settings or other durable application state. The split
+and transition are not implemented or verified, and this decision alone does
+not authorize runtime changes.
+
+Earlier, the owner approved read-only Docker container stdout/stderr as the initial
 source and authorized beginning implementation. Preserve the original message
 alongside Docker timestamp, receipt timestamp, immutable container ID and stream;
 decode transport framing rather than storing raw Docker wire frames. Structured
@@ -449,14 +497,33 @@ configured amounts are not overwritten on upgrade. The answer does not assign
 named storage presets or settle accounting, eviction, migration or the other
 source preference seeds. No one-hour guarantee is implied: the sample-only
 benchmark and variable log-volume limitations were explained before selection.
+The later state/event database split does not yet select how the existing
+metrics/state target maps to the two new targets.
 
 The owner next selected **rolling history within each history database** under
 pressure. Remove oldest eligible records in bounded batches before their
-normal one-hour expiry when needed: samples in `metrics.db`, logs in `logs.db`.
-This does not authorize early pressure eviction of state/event history,
+normal expiry when needed: samples in `metrics.db`, logs in `logs.db`. At
+the time both used one-hour windows; the log window was later amended above.
+That decision did not authorize early pressure eviction of state/event history,
 cross-database eviction or budget borrowing. Report shortened sample and log
 history separately. Logs reaching their own budget must not pause otherwise
 healthy metrics; shared host disk-full errors can still affect multiple stores.
+
+On 2026-11-25 the owner amended the state/event pressure rule for the separate
+store: remove oldest state changes and events early when necessary, and warn
+that history was shortened. Preserve the separate pre-window state-baseline
+rule without presenting missing history as continuous observation. If space
+cannot be recovered, pause the affected history writes and report the problem;
+other stores remain independent except for shared failures such as disk-full.
+The owner wants storage defaults sized to make early eviction uncommon in
+normal use. Representative workloads and sizing measurements remain open;
+the 24-hour window is not a guaranteed minimum. The owner selected a
+provisional **64 MB (64,000,000 bytes)** state/event target for new
+installations, alongside the existing 128 MB metrics and 256 MB log starting
+targets. These are configurable targets, not reserved space or hard quotas.
+The new target requires realistic workload validation; no automatic change to
+existing configured settings is approved. This amended behavior and the
+separate target are not implemented or verified.
 
 Reuse existing SQLite safeguards independently: account for each database's
 DB/WAL/SHM footprint and reusable pages, and pause affected history writes when
@@ -471,7 +538,7 @@ erasing it**. This applies to a source Off selection and to sources disabled
 by overall Off. Stop the corresponding collection and hide its history;
 reenabling can show whatever remains eligible under normal retention.
 Off is not a clear-history action and does not override the preserved-preference
-rule, raw one-hour age eligibility or the separate state-baseline exception.
+rule, source-specific age eligibility or the separate state-baseline exception.
 This keeps the existing disabled-stats presentation rather than selecting the
 offered visible-history alternative. Background cleanup while all sources are
 Off, state-baseline cleanup lifetime and in-flight buffer handling were not
@@ -489,13 +556,15 @@ other feature settings, rather than duplicating an observability-specific
 pattern. Future features' actual options and behavior require their own decisions.
 
 The owner selected SQLite for the initial one-hour metrics implementation,
-separate from application state, after the tstorage failure probe. A future
-optional TimescaleDB backend is a possibility, not an implemented feature or
-an approval of its retention limits. Longer SQLite limits and differences
-between backends require evidence and a later decision. Netdata-style historical retention and a
-UniFi-inspired display are design goals, not approval of a longer-term
-retention duration, aggregation, disk limit or visual implementation. The owner wants
-the storage budget managed toward approximately 90% usage, reserving roughly
+separate from application state, after the tstorage failure probe. The later
+two-resolution 24-hour SQLite direction was superseded above. A future optional
+TimescaleDB backend is a possibility, not an implemented feature or an approval
+of its retention limits. The owner suggested up to a year as a possible future
+goal; its scope, sizing and backend differences remain undecided. Netdata-style
+historical retention and a UniFi-inspired display are design goals, not
+approval of additional retention, aggregation, disk limits or visual
+implementation. The owner wants the storage budget managed toward approximately
+90% usage, reserving roughly
 10% as working headroom. For later tiered retention, downsampling should happen
 before eligible raw data is removed; configurations known to prevent that
 should be rejected. This is a
@@ -511,8 +580,9 @@ authorize Compose mutations or imply that unavailable metrics are zero.
 
 **Approval:** Owner selected the opt-in collection boundary, initial preset
 sampling targets, first collection scope and the above product and storage
-directions on 2026-11-22. Other metrics, collection edge cases, remaining preset behavior,
-longer-term retention/downsampling, resource budgets,
+directions on 2026-11-22, then superseded the 24-hour SQLite tier direction
+on 2026-11-25. Other metrics, collection edge cases, remaining preset behavior,
+downsampling details, resource budgets,
 recovery and other presentation details remain unresolved outside the bounded
 Settings/chart refinement below. The storage dependency's fitness and
 operational characteristics still need evaluation.
@@ -645,6 +715,21 @@ actions should require confirmation is tentative, not an adopted universal
 policy; other entry points, action types and unattended CI remain to refine.
 This decision does not authorize implementing actions or changing the existing
 permission-only Activate control.
+**Owner decision, 2026-11-24:** Make applicable stack and container actions
+accessible from both their inventory tables and their details drawers, including
+keyboard and touch access. The same action uses the same permissions,
+confirmation and job regardless of entry point. Exact action availability,
+buttons versus menus, and dashboard access remain undecided.
+**Owner decision, 2026-11-25:** The container drawer should show its associated
+stack and allow opening that stack's details drawer from the association.
+Only link to a stack when the association can be resolved; a Compose label
+alone is not proof of a unique managed stack. Exact ambiguous or unavailable
+association presentation remains to refine.
+**Owner decision, 2026-11-25:** Show a prominent warning on an activated stack
+when another known managed folder resolves to the same Compose project name on
+the same engine, even if the other folder is inactive. Explain that actions
+may affect the shared project. Inactive entries do not require this action
+warning; unknown external projects are not guaranteed to be detected.
 During implementation the owner explicitly requested removing stack-row
 expansion: stacks and containers use the same list component, and the drawer
 is the single resource-details surface. The existing permission-only Activate
@@ -673,6 +758,127 @@ flow passed. Full-gate results and remaining platform qualifications are recorde
 in the [verification record](../verification.md#resource-details-drawer-live-004).
 This is not whole-LIVE approval or fulfillment.
 
+### LIVE-005: On-Demand Container Logs With Collection Off
+
+When background container-log collection is Off, opening a container's Logs
+section may start a read-only, on-demand live log view while that section is
+open. It must not enable background collection or save the viewed messages to
+history. Closing the view ends its stream, not the container. This is separate
+from operation output such as Up progress.
+
+The logs view presents the original application log messages in a readable
+box, rather than mixing operational activity into the log text. Report
+meaningful stream disconnects and unavailability rather than implying stale
+output is live; their activity presentation is described in LIVE-006.
+
+**Approval:** On 2026-11-24 the owner selected on-demand viewing independent
+of background collection, and requested a clean log view. Exact layout,
+backlog, filtering and retention when collection is On remain separate
+decisions. LIVE-007 subsequently records the stack aggregation direction.
+
+**Enforcement:** Not implemented or verified for the resource drawer.
+
+### LIVE-006: Separate Operational Activity
+
+Provide a separate activity section for operational events, including
+meaningful log-stream disconnections and manager operations such as Up, rather
+than inserting them as application log lines. Operation state must reflect the
+job's actual status; a viewer disconnect is not proof of operation completion.
+
+**Approval:** On 2026-11-24 the owner requested a separate activity section
+for disconnects and operations, while keeping logs a raw log view. Exact
+placement, scope, retention, event linking, deduplication and outcome details
+remain open. This direction does not authorize an executor or imply durable
+activity history.
+
+**Enforcement:** The separate activity section is not implemented or verified.
+
+### LIVE-007: Stack Logs Follow Compose Logs
+
+The stack's live Logs section must follow native Compose logs behavior for the
+selected project, including Compose's service/container attribution, rather
+than inventing a different stack aggregation. Follow the output while viewing;
+LIVE-005's on-demand versus background-history distinction applies. Project
+selection must use the accepted project context, not treat a project name as a
+service argument.
+
+**Approval:** On 2026-11-24 the owner selected native `docker compose logs`
+behavior for stack-level logs. Exact backlog, filtering controls, display
+styling, unavailable states and supported Compose implementations remain to
+be reviewed; no exact command invocation or backend mechanism is mandated.
+
+**Enforcement:** Not implemented or verified. Compare the selected project's
+actual output and follow behavior with native Compose before claiming parity.
+
+### LIVE-008: Future Cross-Stack Live Logs Page
+
+The owner wants a later logs page providing live logs across stacks with easy
+filtering and search. This is future product direction, not authorization for
+the current slice or a decision about history, indexing, collection defaults,
+access, resource bounds or exact layout.
+
+**Approval:** Owner-requested future capability on 2026-11-24.
+
+**Enforcement:** Not implemented or verified.
+
+### LIVE-009: Last Command Output In Resource Details
+
+Provide a way to find and open retained output for the latest applicable
+manager command from the selected stack or container details drawer. Opening
+the output observes the existing command's retained output rather than
+dispatching it again; do not automatically reopen the viewer after an
+application restart. OPS-005 owns
+the output's retention, bounds and completed-job restart behavior, including
+identification when the completed-job history cap removes its job record.
+
+Do not show stack-wide command output in the container drawer. Instead, use
+LIVE-004's associated-stack navigation to open the stack drawer and view that
+command's output there.
+
+**Approval:** On 2026-11-25 the owner requested on-demand access to the last
+command's output from stack and container details, including after app restart
+within the retention window, then selected stack-drawer navigation rather
+than displaying stack-wide output in the container drawer. Exact layout,
+resource-to-job association, permissions, expired/unavailable output and other
+history navigation remain to refine.
+
+**Enforcement:** Last-command output and associated-stack navigation are not
+implemented or verified. The current container drawer shows a project label
+as read-only text.
+
+### LIVE-010: Read-Only Resolved Configuration Diff On Reconfirmation
+
+When OPS-017 detects a resolved configuration change during action
+confirmation, explain that the configuration changed and show a read-only
+comparison of the snapshot being confirmed with the newly resolved snapshot.
+Offer Confirm updated configuration or Cancel. If configuration changes again,
+repeat the comparison and confirmation flow; viewing the diff does not admit
+or execute the action.
+
+Compare resolved configuration rather than source-file text so effective
+interpolation and override changes are visible without comment-only noise.
+Redact sensitive values on the server before sending the comparison to the
+browser. Indicate that a sensitive field changed even when its old and new
+values are both hidden; redaction must not suppress OPS-017's change detection.
+
+Bring read-only diff viewing into the initial action slice, not a full editor.
+Ace/ace-diff is the selected presentation direction, subject to dependency
+review. This does not authorize editing resolved output, adding a source editor
+or implementing the proposed Apply configuration workflow. Exact layout,
+desktop/mobile interaction, accessibility and safe diff generation remain to
+design and verify.
+
+**Approval:** On 2026-11-26 the owner approved read-only resolved-configuration
+diff viewing during repeated confirmation, with server-side sensitive-value
+redaction and the full editor kept separate. Ace/ace-diff was recommended
+subject to dependency review; no package has been added or verified.
+
+**Source provenance:** Direct standalone owner approval of the bounded
+presentation recommendation; no source-plugin editor implementation is adopted.
+
+**Enforcement:** Not implemented or verified. OPS-017's confirmation and snapshot
+persistence are also unimplemented; a mock diff cannot prove execution fidelity.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -682,8 +888,17 @@ This is not whole-LIVE approval or fulfillment.
   AUTH-005's required password-change gate also applies to protected streams.
 - Depends on [RES](project-resolution.md) for accepted identity/inputs and
   [PROJ](project-membership.md) for membership/active state.
-- Depends on [OPS-001](operation-coordination.md) for queued/executing
-  coordination. Broader outcome/unknown semantics still need adoption.
+- Depends on [OPS-001/002/005/006/012](operation-coordination.md) for queued/executing
+  coordination, manual-job viewer independence, bounded retained output and
+  the reviewed unknown-outcome restart and historical-job directions. Broader
+  outcome/unknown semantics still need adoption.
+- Depends on [OPS-017](operation-coordination.md#ops-017-confirmed-resolved-configuration-snapshots)
+  for LIVE-010's compared snapshots, repeated confirmation and accepted job
+  configuration. LIVE owns diff presentation, not execution admission.
+- Consumes [UPD-001](image-updates.md) for future update-check evidence; a
+  check or prepared image is not an applied container update.
+- Consumes [ACT](stack-actions.md) for stack-action effects; presentation
+  does not alter action scope or execution policy.
 - Consumed by the [prototype plan](../planning/README.md#local-prototype-contract-triage).
   Desktop/mobile presentation does not grant authority to execute actions.
 
@@ -699,9 +914,58 @@ This is not whole-LIVE approval or fulfillment.
 - When a future manual quick action is offered, choosing it opens a confirmation
   popup/modal; the action is not executed without confirmation. Quick actions
   are not implemented or verified in the current slice.
+- Applicable stack/container actions are accessible from the corresponding
+  inventory table and details drawer, including by touch and keyboard. Either
+  entry point invokes the same action policy and job.
+- A container with a resolvable managed-stack association provides a link
+  from its details to that stack's details drawer. An ambiguous association
+  does not link to an unverified stack.
+- An activated stack warns when another known managed folder, including an
+  inactive one, resolves to the same Compose project name on the same engine;
+  the warning explains that actions may affect the shared project.
 - Resource settings/actions must retain their owning permission and execution
   policies. Reference-only controls and deferred tags/groups are not presented
   as working capabilities merely to fill the drawer.
+
+### On-Demand Logs And Activity (LIVE-005/006)
+
+- With background log collection Off, opening a container Logs section can
+  follow its live output without enabling collection or persisting that view.
+  Closing it ends the stream without changing the container.
+- Operational events such as a meaningful stream disconnect or Up operation
+  appear as activity, not fabricated application log messages.
+- A selected stack's live logs follow the corresponding native Compose project
+  logs behavior, including service/container attribution (LIVE-007).
+- A user can find and open the latest applicable command's retained output
+  from stack or container details without rerunning it; the viewer does not
+  automatically reopen after an app restart (LIVE-009).
+- Stack-wide command output is accessed through stack details, not shown
+  in the container drawer. The container's associated-stack link opens
+  those stack details (LIVE-004/009).
+- Container logs remain eligible for up to 24 hours and can be retrieved
+  across that window, subject to the existing log-storage budget and earlier
+  pressure eviction. This does not extend raw metric retention.
+- Container state changes and events remain eligible for up to 24 hours,
+  retaining the separate latest pre-window state baseline for context. Raw
+  metrics retain their one-hour window. Under state/event storage pressure,
+  remove oldest history when necessary, report shortening and avoid inventing
+  continuity; pause and report affected writes if space cannot be recovered.
+- SQLite numeric metrics history retains detailed samples for up to one hour,
+  without a longer-term SQLite downsampling tier. Storage pressure may shorten
+  history; longer metrics retention through TimescaleDB remains future work.
+- Metrics and container state/events use separate SQLite databases and
+  configurable storage targets. Their history may be reset in the prototype
+  transition without resetting durable application state.
+
+### Resolved Configuration Reconfirmation (LIVE-010)
+
+- A changed resolved image reference is shown as an old/new difference before
+  renewed confirmation; Cancel admits no job.
+- A second change requires a fresh comparison and another confirmation rather
+  than accepting the snapshot from the previous diff.
+- A changed sensitive value remains hidden from browser responses but is
+  indicated as changed and still requires renewed confirmation.
+- The diff is read-only; it cannot edit resolved output or source files.
 
 ### Current Settings Design Summary
 
@@ -922,8 +1186,9 @@ establish real driver continuity or physical disk-full recovery.
   separate dynamically as zoom increases. Hover detail includes the recorded
   unavailable-observation interval, not an invented container-offline event.
   Wheel, pointer/touch and keyboard access must preserve chart synchronization.
-  The reference's 24-hour label does not expand the approved one-hour retention,
-  authorize network-management features or imply a new live-refresh transport.
+  At that time, the reference's 24-hour label did not expand the approved
+  one-hour retention, authorize network-management features or imply a new
+  live-refresh transport. Later retention decisions are recorded above.
   Private image provenance is recorded in the [source register](../planning/sources.md).
 
 ### Proposed Cases Requiring Review And Eventual Execution-Based Checks
@@ -987,6 +1252,26 @@ These checks do not establish the whole LIVE-003 contract. Live Docker
 collection, physical disk-full recovery, platform-specific behavior, measured
 resource costs, and historical logs remain unverified or unimplemented. See
 the [source register](../planning/sources.md).
+
+The 2026-12-01 reliability follow-up allows history queries between the managed
+writer's SQLite transactions rather than waiting for its entire maintenance
+and write-finalization sequence. Writes, pending markers, exclusive database
+ownership, durability settings and pressure safeguards are unchanged.
+Multi-query state history uses a read transaction to preserve a consistent
+baseline/state/gap snapshot. This does not promise reads during an active
+SQLite transaction or alter complete-bucket aggregate semantics. See the
+[verification record](../verification.md#history-read-contention-correction).
+
+The owner requested a multifaceted slow-disk correction after representative
+disk testing showed that read interleaving alone still timed out. The follow-up
+reduces chart payloads in SQLite to the latest observation per container/bucket,
+removes the redundant checkpoint before expiry while retaining the checkpoint
+needed for accounting, and batches followed log output by bounded count/bytes
+with a one-second timer. Durability, exclusive ownership, cursor acknowledgement
+after commit, pressure safeguards and complete-bucket aggregate gaps remain
+unchanged. The timer is an implementation detail of the approved bounded live
+stream, not a new Custom cadence setting or approval of unresolved stop/flush
+guarantees. See the [slow-disk follow-up evidence](../verification.md#slow-disk-history-and-log-write-amplification).
 
 The aggregate Overview presentation slice was exercised on Linux on
 2026-11-23. `make check QUIET=1` and `make docs && make check-docs` passed.

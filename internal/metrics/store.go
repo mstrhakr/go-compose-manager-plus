@@ -524,17 +524,29 @@ func (s *Store) SelectChartSeries(ctx context.Context, id string, start, end tim
 	}
 	bucketCount := int((rangeNS-1)/bucketNS + 1)
 	filter := ""
-	args := []any{from, to}
+	args := []any{bucketCount, from, to}
 	if id != "" {
 		filter = " AND container_id = ?"
 		args = append(args, id)
 	}
-	// Stream in index order instead of sorting every retained sample in a
-	// SQLite window query. Only the newest reading per display bucket is kept.
-	rows, err := s.db.QueryContext(ctx, `SELECT container_id, observed_ns, cpu_percent,
-		CAST(memory_usage_bytes AS REAL), network_rx_bytes_per_sec, network_tx_bytes_per_sec
+	args = append(args, from, bucketNS, from, bucketNS, rangeNS)
+	// Seek the latest sample in each bounded bucket instead of sorting or
+	// transferring every retained observation.
+	rows, err := s.db.QueryContext(ctx, `WITH RECURSIVE buckets(number) AS (
+		VALUES (0) UNION ALL SELECT number + 1 FROM buckets WHERE number + 1 < ?
+	), identities AS (
+		SELECT DISTINCT container_id
 		FROM samples WHERE observed_ns >= ? AND observed_ns < ?`+filter+`
-		ORDER BY observed_ns, container_id`, args...)
+	) SELECT s.container_id, s.observed_ns, s.cpu_percent,
+		CAST(s.memory_usage_bytes AS REAL), s.network_rx_bytes_per_sec, s.network_tx_bytes_per_sec
+		FROM identities CROSS JOIN buckets JOIN samples s
+		ON s.container_id = identities.container_id AND s.observed_ns = (
+			SELECT observed_ns FROM samples
+			WHERE container_id = identities.container_id
+				AND observed_ns >= ? + number * ?
+				AND observed_ns < ? + MIN((number + 1) * ?, ?)
+			ORDER BY observed_ns DESC LIMIT 1
+		)`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query chart metrics: %w", err)
 	}

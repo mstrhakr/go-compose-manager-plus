@@ -448,6 +448,7 @@ func (c *Collector) followContainerLogs(ctx context.Context, store *ManagedStore
 
 func (c *Collector) readAndPersistLogs(ctx context.Context, store *ManagedStore, id string, options runtime.LogOptions, connected func(), acknowledged func(time.Time)) error {
 	batch := make([]Log, 0, maxLogBatch)
+	batchBytes := 0
 	flushFailed := false
 	flush := func() error {
 		if len(batch) == 0 {
@@ -467,7 +468,9 @@ func (c *Collector) readAndPersistLogs(ctx context.Context, store *ManagedStore,
 			}
 		}
 		if len(eligible) == 0 {
+			clear(batch)
 			batch = batch[:0]
+			batchBytes = 0
 			return nil
 		}
 		err := store.InsertLogs(ctx, writeTime, eligible)
@@ -492,26 +495,37 @@ func (c *Collector) readAndPersistLogs(ctx context.Context, store *ManagedStore,
 			if committed && acknowledged != nil {
 				acknowledged(latest)
 			}
+			clear(batch)
 			batch = batch[:0]
+			batchBytes = 0
 			flushFailed = true
 			return err
 		}
 		if acknowledged != nil {
 			acknowledged(latest)
 		}
+		clear(batch)
 		batch = batch[:0]
+		batchBytes = 0
 		return nil
 	}
-	err := c.docker.ReadContainerLogsWithConnect(ctx, id, options, connected, func(item runtime.ContainerLog) error {
+	consume := func(item runtime.ContainerLog) error {
 		batch = append(batch, Log{
 			ContainerID: item.ID, Time: item.Time, ReceivedAt: item.ReceivedAt,
 			Stream: item.Stream, Message: item.Message, Truncated: item.Truncated,
 		})
-		if options.Follow || len(batch) == maxLogBatch {
+		batchBytes += len(item.Message)
+		if len(batch) == maxLogBatch || batchBytes >= 256<<10 {
 			return flush()
 		}
 		return nil
-	})
+	}
+	var err error
+	if options.Follow {
+		err = c.readLiveLogBatches(ctx, id, options, connected, consume, flush)
+	} else {
+		err = c.docker.ReadContainerLogsWithConnect(ctx, id, options, connected, consume)
+	}
 	var flushErr error
 	if !flushFailed {
 		flushErr = flush()
@@ -520,6 +534,46 @@ func (c *Collector) readAndPersistLogs(ctx context.Context, store *ManagedStore,
 		return errors.Join(err, flushErr)
 	}
 	return nil
+}
+
+func (c *Collector) readLiveLogBatches(ctx context.Context, id string, options runtime.LogOptions, connected func(), consume func(runtime.ContainerLog) error, flush func() error) error {
+	ctx, cancel := context.WithCancel(ctx)
+	items := make(chan runtime.ContainerLog)
+	done := make(chan struct{})
+	var readErr error
+	go func() {
+		defer close(done)
+		readErr = c.docker.ReadContainerLogsWithConnect(ctx, id, options, connected, func(item runtime.ContainerLog) error {
+			select {
+			case items <- item:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		})
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-done:
+			return readErr
+		case item := <-items:
+			if err := consume(item); err != nil {
+				return err
+			}
+		case <-ticker.C:
+			if err := flush(); err != nil {
+				return err
+			}
+		}
+	}
 }
 
 type logCursorMap struct {

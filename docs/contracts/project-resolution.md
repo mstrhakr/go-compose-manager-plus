@@ -55,9 +55,11 @@ receipts or migration heuristics. Spec `04-version-and-name.md` defines native
 top-level naming and default behavior, not manager identity-adoption policy.
 
 **Still unresolved:** safe adoption of existing deployments launched under an
-external custom name, collisions, changing native identity after registration,
-and broader process-environment/SDK-resolution policy. No automatic guessing,
-pinning, alias migration or takeover workflow is approved here.
+external custom name, collision handling beyond RES-008/009, changing native
+identity after registration, and broader process-environment/SDK-resolution
+policy. RES-009 and ACT-008 now settle retained configurations and an explicit
+transition workflow for known deployments, not automatic guessing, aliases or
+takeover of an externally named deployment.
 
 ### RES-002: Source Location And Input Selection Are Separate
 
@@ -130,14 +132,99 @@ plugin tier/settings behavior; that entire feature set is not copied. Spec text,
 CLI precedence and actual SDK support are distinct evidence; implementation
 equivalence still requires executed checks.
 
+### RES-007: Explicit Compose Options Take Precedence
+
+When an explicitly configured Compose option conflicts with a manager
+preference, honor the Compose option rather than silently overriding it with
+that preference. If the manager cannot honor the explicit option for an
+operation, report the limitation rather than claim the requested policy was
+respected. Defaults for omitted options and the effects of individual actions
+remain separate decisions.
+
+**Approval:** On 2026-11-24 the owner stated that explicit Compose-file options
+always take precedence over manager preferences. In the reviewed scenario, an
+Update with proactive rebuilding enabled does not force a base refresh during
+the build when `build.pull: false` is explicit and the base is available locally.
+This does not decide what a separate check may download or guarantee an offline
+build.
+
+**Source provenance:** Source BOU-18 individually approves the reviewed
+`build.pull: false` outcome for the plugin. The broader precedence direction
+is a standalone owner decision, not a claim that every source-plugin path
+already fulfills it.
+
+**Enforcement:** Not implemented or verified for management operations.
+Individual option conflicts and supported Compose implementations require
+connected review and executed tests.
+
+### RES-008: Intentional Shared Compose Project Names
+
+When two distinct managed folders resolve to the same Compose project name on
+the same Docker engine, do not deny an action solely because of that duplicate
+name. It can be an intentional configuration. This does not establish that
+the folders own separate runtime projects: Compose operations may affect the
+same project, and other authorization and safety checks still apply.
+
+**Approval:** On 2026-11-25 the owner said intentional same-name stacks should
+not be blocked solely for that reason and accepted a prominent warning on
+activated entries when any other known managed folder shares the name on the
+same engine. LIVE-004 owns the warning. OPS-018 now owns shared-project
+coordination; RES-009 and ACT-008 own retained configurations and explicit
+transitions. External ownership/collision limits remain qualified.
+
+**Source provenance:** Direct standalone owner decision; no broader source
+collision or adoption policy is selected.
+
+**Enforcement:** Not implemented or verified for management operations.
+
+### RES-009: Retain Configurations For Potentially Unreclaimed Deployments
+
+Retain resolved configurations and runtime identities that may still have
+deployed resources, including partial or unknown manager executions. A newly
+confirmed name/configuration does not erase earlier deployment history or
+silently retarget existing jobs. Image preparation alone is not deployment.
+Use actual operation/observation evidence and preserve uncertainty; a saved
+model or matching Compose label is not proof of exclusive resource ownership.
+
+When a configuration change risks leaving old resources, retain the old
+configuration for the explicit ACT-008 Apply configuration workflow. Do not
+automatically Down an old project, discard needed history on normal job expiry,
+or infer that old resources disappeared because the current files changed.
+OPS-020 bounds and protects this data; admission can be rejected rather than
+silently orphaning its recovery information.
+
+This does not approve automatic adoption of external custom project names,
+general resource deletion or snapshot rollback. Rollback is deferred; no
+automatic rollback is part of the initial transition workflow.
+
+**Approval:** On 2026-11-26 the owner approved retained potentially-deployed
+configurations and the explicit Down-old/Up-new workflow, then identified
+snapshot rollback as future work that can be deferred.
+
+**Source provenance:** Direct standalone approval, not plugin receipt adoption.
+
+**Enforcement:** Not implemented or verified. Resource/history association and
+reclamation evidence still require technical design and outcome tests.
+
 ## Dependencies
 
 - Consumed by [PROJ](project-membership.md) for identifying selected projects;
   membership and active state stay PROJ-owned.
 - Consumed by [OPS-001](operation-coordination.md) for target/input descriptions
-  and execution-time revalidation. Preview is not an immutable source snapshot.
+  and execution eligibility. OPS-014/015/016 retain historical queued-source
+  change and resolution-failure guards; for initial confirmed manual jobs,
+  [OPS-017](operation-coordination.md#ops-017-confirmed-resolved-configuration-snapshots)
+  now owns repeated confirmation comparison and saved resolved configuration
+  execution. RES owns resolution semantics, not snapshot persistence or
+  execution fidelity.
+- Depends on [OPS-020](operation-coordination.md#ops-020-bounded-protected-configuration-snapshots)
+  for protected bounded retention; consumed by
+  [ACT-008](stack-actions.md#act-008-explicit-apply-configuration)
+  for deliberate configuration transitions.
 - Consumed by proposed local actions and the [LIVE dashboard](live-state.md).
   Action/update effects are not owned by resolution.
+- Consumed by [UPD](image-updates.md) for explicit Compose options overriding
+  conflicting manager preferences under RES-007.
 - Also consumed by [GIT](git-stacks.md) for shared identity/input outcomes;
   future Git acquisition/revision/credential policy stays with GIT. No Git
   default, source ownership or plugin migration compatibility is adopted here.
@@ -146,12 +233,18 @@ equivalence still requires executed checks.
 
 Adopted outcomes, not yet implemented as product behavior:
 
+- RES-007: With rebuild-on-update enabled, explicit `build.pull: false` and an
+  available local base, the build must not force a base refresh. A separate
+  check's download behavior is not decided by this case.
 - RES-001: UI display name is `Home Entertainment`, while Compose `name` is
   `media`; changing the UI label alone preserves runtime targeting and source
   bytes. No manager project-name override is offered or synthesized.
 - RES-001: Without an applicable explicit native name, resolve Compose's native
   fallback rather than derive a runtime override from the UI label. Exact SDK
   equivalence still needs tests.
+- RES-008: Two managed folders resolving to the same project name on one engine
+  are not denied actions solely because their names coincide; other safety
+  checks remain applicable.
 - RES-002: Changing source location does not itself change selection algorithm.
 - RES-003: Selecting an existing folder leaves authored bytes unchanged absent
   an explicitly requested file operation.
@@ -165,7 +258,7 @@ Adopted outcomes, not yet implemented as product behavior:
   produce an explicit limitation, not fallback to a different project config or
   suppression of applicable native `COMPOSE_FILE` behavior.
 
-Pending: identity ambiguity/collision, native-name changes, overrides/path anchors,
+Pending: other identity ambiguity/collision handling, native-name changes, overrides/path anchors,
 include/environment resolution, profiles, changed queued inputs and host paths.
 
 ## Decisions

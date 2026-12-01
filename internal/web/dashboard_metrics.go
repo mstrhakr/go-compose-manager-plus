@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/url"
@@ -86,6 +87,9 @@ func (server *authServer) dashboardChartsForRange(ctx context.Context, start, en
 	settings, _, err := server.metricsSettings.LoadConfiguration(ctx)
 	if err != nil {
 		server.logger.ErrorContext(ctx, "load dashboard metrics settings", "error", err)
+		if errors.Is(err, context.DeadlineExceeded) {
+			return emptyDashboardCharts("Unavailable", "Metrics could not be loaded before the history request timed out. Try refreshing.", aggregate), "Unavailable"
+		}
 		return emptyDashboardCharts("Unavailable", "Metrics settings could not be loaded.", aggregate), "Unavailable"
 	}
 	if !settings.Enabled {

@@ -42,8 +42,10 @@ authorization. Updated 2026-11-21. This repository contains the end product.
   reset. Recovery is separate. OIDC/multi-account UI are deferred; interrupted
   persistence/recovery, session and proxy/security details remain open.
   No user-ID format, database or auth-provider framework is selected.
-- Include network and volume management in product planning. Their exact feature
-  set, safety policy and delivery order are not yet approved.
+- Include network, image and volume management areas in product planning. The
+  owner considers them important later goals but defers them from the initial
+  basic-actions slice. Their exact feature set, safety policy and delivery order
+  are not yet approved.
 - Include first-class Git stacks: repository acquisition/pulls, private-repository
   credentials and CI-triggered deployment through webhooks or deployment APIs.
   [GIT-001](../contracts/git-stacks.md) approves capability scope only; security,
@@ -113,16 +115,38 @@ longer metric/log history. Separate sample/log budgets were selected on
 2026-11-24. The owner subsequently selected independent starting targets of
 128 MB for metrics history and 256 MB for logs, without changing collection
 profiles or overwriting existing configured amounts. Rolling eviction and
-DB/WAL/SHM/reusable-page safeguards are now selected independently per history
+DB/WAL/SHM/reusable-page safeguards were selected independently per history
 database, without cross-store eviction, budget borrowing or early state/event
-pressure eviction. Named storage presets remain undecided; managed-store
+pressure eviction at that stage. Named storage presets remain undecided; managed-store
 enforcement has local regression coverage.
+On 2026-11-25 the owner selected up to 24 hours of container-log retention
+and access subject to the existing log budget, superseding the one-hour log
+target. The current implementation still enforces one-hour log limits;
+alignment is not yet implemented or verified. Raw metrics remain one hour,
+while container state-change and event history is also selected for up to
+24 hours, retaining the existing pre-window state-baseline exception. The
+current state/event implementation still expires history after one hour;
+the owner subsequently selected early state/event eviction when needed, with
+shortened-history reporting and a write pause if space cannot be recovered.
+Defaults should make eviction uncommon in normal use. A provisional 64 MB
+state/event target for new installations was selected alongside the existing
+128 MB metrics and 256 MB log targets; representative workload validation and
+longer-range presentation remain open.
 The owner selected hiding retained history while a source is Off without
 erasing it; normal age eligibility and preserved preferences remain. Dormant
 cleanup and in-flight stop/flush are separate pending decisions.
 The owner selected the three-database layout on 2026-11-24, amending the
-earlier same-history-file request. Production capture now uses managed
+earlier same-history-file request. On 2026-11-25 the owner amended it again:
+metrics and container state/events are to use separate SQLite databases with
+independently configurable targets. Existing prototype observability history
+may be dropped during that transition; accounts, settings and other durable
+application state are outside that permission. Existing-setting mapping
+remains open; the split and amended pressure behavior are not
+implemented. Production capture currently uses managed
 `logs.db`, preserving legacy rows in `metrics.db` without destructive migration.
+On 2026-11-25 the owner selected a separate SQLite database shared by all job
+outputs, adding another database to the future action design. It is not yet
+implemented; job-status storage and recovery remain separate decisions.
 Independent source controls, preset transports, budget enforcement and the
 approved defaults/migration policy have local implementation evidence under
 [LIVE-003](../contracts/live-state.md#live-003-opt-in-container-metrics-and-historical-views);
@@ -332,11 +356,18 @@ imply a shared backend, plugin rewrite or drop-in plugin migration compatibility
 Already approved standalone deviations remain authoritative.
 
 Prototype target: status dashboard home, manual addition/on-demand discovery,
-established activation rules, Up/Down/Restart, manual Update and an explicitly
-selected small set of combined actions. Exact combinations and action details
+established activation rules, Up/Down/Restart/Stop/Start, manual Update and an
+explicitly selected small set of combined actions. Exact combinations and action details
 still need the lifecycle/update adoption batch. Git Deploy/acquisition/private
 credentials/webhooks, network/volume management and history are later delivery
 slices, not removed product goals.
+
+On 2026-11-24 the owner refocused the initial actions on Up, Down, Restart and
+Update, then agreed to add Stop and Start. Stack Delete is deferred: do not
+expose or implement a Delete option in this prototype slice.
+The previously discussed deletion scenarios are retained for later refinement,
+not a prerequisite for implementing the selected basic actions. This priority
+direction does not by itself approve a complete action matrix or implementation.
 
 | Order | Small batch | Ready-to-implement outcome |
 | --- | --- | --- |
@@ -367,7 +398,7 @@ actions remain unimplemented.
 | AUTH | Local form/server sessions, one-time bootstrap and forced password change implemented | Further exposure/security, recovery and multi-account scope remain separate work. |
 | PROJ / RES | Entry-path active membership, native naming/selection, portable source/env safety | Path/env/profile scope, existing-project ambiguity/collisions, saved-state and SDK verification before real targeting. |
 | Lifecycle/manual Update | Source contracts and approved portable action outcomes are available for adoption | A bounded standalone action matrix has not yet been recorded/approved; preserve Update scope, stopped/never-deployed safety and partial effects. |
-| OPS | Shared bounded same-stack queueing and serialized execution | Minimal order/capacity/full-queue/interruption and execution revalidation before mutating jobs ship. |
+| OPS | Shared bounded same-stack queueing, serialized execution and manual-job viewer independence | Minimal order/capacity/full-queue/interruption and execution revalidation before mutating jobs ship. |
 | LIVE | Dashboard scope, SSE preference, separate runtime/operation/metrics responsibilities | Concrete reconciliation/fallback/freshness rules and measured collection cost before real live-state claims. |
 | GIT / history / resource management | Product direction and selected Git decisions recorded | Later slices; not blockers for initial local auth/dashboard work. |
 
@@ -377,6 +408,49 @@ approved persistent read-only discovery and activation after the fixture work;
 the later LIVE-002 approval is limited to on-demand status. Management actions
 require further bounded decisions.
 This work does not require completing Git, metrics history or every queue variant.
+
+On 2026-11-26 the owner authorized beginning implementation of Up, Down and
+Update as the first prototype actions. The first foundation exposes the existing
+guarded Compose resolver as a full model and adds a resolved-configuration
+fingerprint, initially for the OPS-015/016 coordinator. The owner subsequently
+replaced those configuration-change guards for initial confirmed manual jobs
+with [OPS-017](../contracts/operation-coordination.md#ops-017-confirmed-resolved-configuration-snapshots):
+compare resolved snapshots on each confirmation, then persist and run the
+confirmed snapshot even if source files change while queued. The next internal
+foundation implements confirmation comparison, protected snapshot persistence
+and atomic pending-job admission. It does not enable public actions or implement
+execution or queue pause/resume. The current discovery input limitations remain
+explicit. Internal normal-job reservation and interruption-recovery primitives
+now have focused evidence; scheduler/executor integration and action UI remain
+unfinished.
+The owner also approved
+[LIVE-010](../contracts/live-state.md#live-010-read-only-resolved-configuration-diff-on-reconfirmation):
+read-only resolved snapshot diffs on reconfirmation, with server-side sensitive
+value redaction and Ace/ace-diff subject to dependency review. Full editing is
+deferred; ACT-008's separately approved Apply configuration workflow is not
+permission to add a source editor in this diff-viewing slice.
+
+On 2026-11-26 the owner approved the remaining initial policy package:
+OPS-018 shared folder/runtime execution domains, OPS-019 failure/durability,
+OPS-020 protected bounded snapshots, Medium / 2 initial workers with Custom
+1-16, and bounded Force start retaining cancellation/uncertain-overlap consent.
+UPD-018 guards running-copy-only application and prevents dependency scope
+expansion. RES-009 retains potentially unreclaimed deployment configurations;
+ACT-008 adds explicit Down-old/Up-new Apply configuration with truthful failure,
+not automatic rollback. Snapshot rollback and full editing are deferred.
+These are approved requirements, not implemented outcomes or measured safety
+limits. Persistent jobs/admission now have focused regression evidence before
+public mutations. The reservation primitive serializes the approved single-job
+folder/runtime domains and records unknown interruptions. Failure/uncertainty
+pauses now persist independently of historical jobs, with an internal
+acknowledgement-gated resume primitive; the app does not yet enforce exclusive
+startup, provide a public warned resume or latch authoritative storage failures.
+Next are the remaining scheduler/recovery controls and integration, bounded
+output/history with snapshot/deployment protection, actual Up/Down integration
+and disposable outcome checks, manual Update, then action/diff/settings UI and
+explicit Apply configuration as dependencies permit. The owner deferred an
+app-enforced duplicate-process guard and restart recovery until executor
+integration; shared-volume replicas are not in current scope.
 
 On 2026-11-22 the owner selected opt-in per-container metrics and historical
 views as the next direction, including real dashboard charts, a summary-focused
@@ -391,10 +465,15 @@ including an adjustable storage limit; editing an individual setting selects
 Custom. Suggested limits need measurement. Use a reusable preset/custom settings
 UI structure suitable for other features.
 The initial single-resolution window is one hour, with target sample intervals
-of 15 seconds for Low, 5 seconds for Medium and 1 second for High. Longer-term
-tiers and other preset details are undecided. For this initial version, samples
-older than one hour may expire without downsampling, with the limit made clear
-in the UI. The initial observability view defaults to the last hour and uses a
+of 15 seconds for Low, 5 seconds for Medium and 1 second for High. On 2026-11-25
+the owner selected, then superseded, a longer-term SQLite direction of up to
+one hour detailed and one-minute summaries for older history. Numeric metrics
+remain up to one hour in SQLite, potentially shortened under storage pressure,
+without building the proposed 24-hour SQLite downsampling tier. Longer metrics
+retention and downsampling through optional TimescaleDB remain future work.
+Samples older than one hour may expire without downsampling, with the limit
+made clear in the UI. The
+initial observability view defaults to the last hour and uses a
 timeline synchronized with the charts. Longer ranges and custom timeframes are
 future advanced options; display aggregation does not determine stored
 resolution. The owner also wants historical logs and relevant usage together at

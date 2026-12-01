@@ -4,10 +4,11 @@ weight = 1
 +++
 # Behavioral Contracts
 
-PROJ has eleven individually approved requirements; GIT has capability-scope,
+PROJ has twelve individually approved requirements; GIT has capability-scope,
 enabled-CI unattended-deployment and exact CI-selected Git revision approval,
 plus GitHub-first CI scope and explicit CI requests, with other policies awaiting
-review. OPS records approved bounded same-stack queueing. No management draft is wholly approved
+review. OPS records approved bounded same-stack queueing and manual-job viewer independence;
+UPD records check-only defaults and pull-target accuracy. No management draft is wholly approved
 or implemented; a bounded discovery and activation slice is in progress. The inherited REPO document records
 the template's delivery baseline and historical decisions;
 EXAMPLE is only an example. See the [product plan](../planning/README.md) and
@@ -22,11 +23,13 @@ description of every implementation detail or a substitute for tests.
 | --- | --- | --- |
 | [REPO](repo.md) | Inherited repository/delivery baseline | Draft; template decisions, product setup not wholly verified |
 | [EXAMPLE](example-feature.md) | Small example showing the format | Example, not an approved product promise |
-| [PROJ](project-membership.md) | On-demand discovery, activation and retention of missing discovered projects | Draft; PROJ-001 through PROJ-011 owner-approved within stated scopes; bounded discovery/activation slice in progress |
+| [PROJ](project-membership.md) | On-demand discovery, activation and retention of missing discovered projects | Draft; PROJ-001 through PROJ-012 owner-approved within stated scopes; bounded discovery/activation implemented, deletion deferred and unimplemented |
 | [GIT](git-stacks.md) | Git-backed stacks, private-repository credentials and CI/webhook deployment | Draft; GIT-001 through GIT-005 approved within stated scope; remaining behavior/security unresolved, not implemented or verified |
-| [OPS](operation-coordination.md) | Shared same-stack manual/CI mutation coordination | Draft; OPS-001 bounded queueing approved, detailed queue/lifecycle policies unresolved; not implemented or verified |
-| [RES](project-resolution.md) | Runtime identity and Compose inputs | Draft; RES-001/006 native naming/selection approved, RES-002 through RES-005 adopted portable source outcomes; bounded discovery resolution in progress, with environment and identity limits |
-| [LIVE](live-state.md) | Dashboard home and live delivery | Draft; approved source/preset Settings, consent-preserving defaults/migration, separate metrics/log targets and managed databases, source-local pressure, Off/history visibility, sparse state baselines and gap precedence implemented with local regression evidence; advanced Custom delivery, named storage presets, destructive legacy-log migration, stop/cleanup/exactly-once recovery details and physical/native-platform verification remain unresolved or unverified |
+| [OPS](operation-coordination.md) | Shared same-stack manual/CI mutation coordination | Draft; bounded OPS-001/002/005 through OPS-013 and OPS-017 through OPS-021 approved, including initial defaults, Force start bounds, execution domains, durability, protected snapshots and one-hour confirmation/retry protection; OPS-014 historical, OPS-015/016 superseded for initial confirmed manual jobs; OPS-003/004 Delete deferred; internal confirmation, admission, reservation, durable pause/resume and interruption primitives have focused evidence; integrated scheduler/executor/UI absent; external/future-job limits remain |
+| [UPD](image-updates.md) | Image update checks and preparation boundaries | Draft; UPD-001 through UPD-018 approve bounded checking, preparation, setting, action-scope, runtime eligibility, inactive-profile and guarded-copy decisions; future modes and executor support unverified; not implemented |
+| [ACT](stack-actions.md) | Stack-level action effects | Draft; ACT-001 through ACT-008 approve bounded basic effects, configurable Up options and explicit Apply configuration; full editor and snapshot rollback deferred; not implemented or verified |
+| [RES](project-resolution.md) | Runtime identity and Compose inputs | Draft; RES-001/006 native naming/selection, RES-007 explicit-option precedence, RES-008 intentional shared names and RES-009 retained deployment configurations approved; RES-002 through RES-005 adopted portable source outcomes; bounded discovery resolution implemented, with external identity/ownership limits |
+| [LIVE](live-state.md) | Dashboard home and live delivery | Draft; bounded observability decisions implemented with local regression evidence; LIVE-005/006/007 on-demand logs, separate activity, LIVE-009 last-command output and LIVE-010 read-only resolved configuration diff approved but unimplemented, LIVE-008 future cross-stack logs requested; other delivery and native-platform verification remain unresolved or unverified |
 | [AUTH](authentication.md) | App login and shared authentication boundary | Draft; AUTH-001 through AUTH-006 approved within stated scope; local-auth/dashboard-shell slice partially implemented and verified on `feat/local-auth`; OIDC, recovery, detailed security cases and Compose operations remain deferred or unverified |
 
 The owner-requested [LIVE-004](live-state.md#live-004-shared-resource-details-drawer)

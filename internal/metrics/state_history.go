@@ -33,10 +33,15 @@ func (s *Store) SelectStateHistory(ctx context.Context, id string, start, end ti
 	if limit == int(^uint(0)>>1) {
 		return StateHistory{}, errors.New("state history limit is too large")
 	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return StateHistory{}, fmt.Errorf("begin state history read: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
 	history := StateHistory{}
 	var baseline State
 	var ns int64
-	err = s.db.QueryRowContext(ctx, `SELECT observed_ns, state, health, reconnect_observed FROM (
+	err = tx.QueryRowContext(ctx, `SELECT observed_ns, state, health, reconnect_observed FROM (
 		SELECT observed_ns, state, health, reconnect_observed FROM container_states
 			WHERE container_id = ? AND observed_ns < ?
 		UNION ALL
@@ -54,11 +59,11 @@ func (s *Store) SelectStateHistory(ctx context.Context, id string, start, end ti
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return StateHistory{}, fmt.Errorf("query state baseline: %w", err)
 	}
-	history.States, history.Truncated, err = s.selectStatesNewest(ctx, id, from, to, limit)
+	history.States, history.Truncated, err = selectStatesNewest(ctx, tx, id, from, to, limit)
 	if err != nil {
 		return StateHistory{}, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT started_ns, ended_ns, shared FROM (
+	rows, err := tx.QueryContext(ctx, `SELECT started_ns, ended_ns, shared FROM (
 		SELECT started_ns, ended_ns, 0 AS shared FROM container_state_gaps
 			WHERE container_id = ? AND started_ns < ? AND (ended_ns IS NULL OR ended_ns > ?)
 		UNION ALL
@@ -95,6 +100,12 @@ func (s *Store) SelectStateHistory(ctx context.Context, id string, start, end ti
 	}
 	if err := rows.Err(); err != nil {
 		return StateHistory{}, fmt.Errorf("read state observation gaps: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return StateHistory{}, fmt.Errorf("close state observation gaps: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return StateHistory{}, fmt.Errorf("finish state history read: %w", err)
 	}
 	for left, right := 0, len(history.Gaps)-1; left < right; left, right = left+1, right-1 {
 		history.Gaps[left], history.Gaps[right] = history.Gaps[right], history.Gaps[left]
@@ -288,8 +299,8 @@ func (s *Store) OpenStateGap(ctx context.Context, id string) (time.Time, bool, e
 	return time.Unix(0, started).UTC(), true, nil
 }
 
-func (s *Store) selectStatesNewest(ctx context.Context, id string, from, to int64, limit int) ([]State, bool, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT observed_ns, state, health, reconnect_observed FROM container_states
+func selectStatesNewest(ctx context.Context, tx *sql.Tx, id string, from, to int64, limit int) ([]State, bool, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT observed_ns, state, health, reconnect_observed FROM container_states
 		WHERE container_id = ? AND observed_ns >= ? AND observed_ns < ?
 		ORDER BY observed_ns DESC LIMIT ?`, id, from, to, limit+1)
 	if err != nil {

@@ -18,7 +18,236 @@ Template source at a published fixed revision:
 The source repositories retain their own ownership; nothing in this product
 bootstrap publishes their branches or modifies their worktrees.
 
+## Initial Action Resolution Implementation
+
+2026-11-26, product baseline `211cc7c70fe4d508d75a024118da3d9f93593df8`:
+the owner authorized beginning Up, Down and Update implementation. The worktree
+contained an unrelated workspace-file edit, left untouched. The first slice
+reuses discovery's Compose loader and exposes its full resolved model, adding
+a configuration fingerprint, initially for future OPS-015/016 integration
+(subsequently superseded for initial manual jobs by OPS-017). It does not
+implement an executor or queue.
+
+The Compose Specification checkout was clean at
+`6b3a2a93e77c30ded1aa8264307e74d1208a6eae`. The opening interpolation rules in
+`12-interpolation.md` and profile activation rules in `15-profiles.md` were
+read. Compose-go v2.17.0 serialization and existing resolution fixtures were
+inspected locally; no SDK version changed. The fingerprint includes disabled
+services without enabling them in the original model. No sibling repository
+was modified and no Docker lifecycle operation was executed.
+
+## Action Foundation Review Corrections
+
+2026-12-01, product baseline `19388b2`, PR #28: review found that native
+compose-go v2.17.0 resolves service environment/label files only for enabled
+services, and that restoring serialized `label_file` declarations could reread
+sources. The bounded correction adds action-only inactive-service input
+resolution without changing enabled profiles or ordinary discovery, and skips
+environment/label file resolution when restoring protected snapshots.
+
+The local Compose Specification at
+`6b3a2a93e77c30ded1aa8264307e74d1208a6eae` was clean. The `env_file` and
+`label_file` sections of `spec.md` and the activation rules in `15-profiles.md`
+were consulted: ordered files contribute container values, explicit environment
+and labels take precedence, and retaining an inactive service does not enable
+it. Compose-go's pinned environment/label resolvers and loader skip options were
+inspected directly. This corrects OPS-017 snapshot fidelity for UPD-015's retained
+service targets; it does not enable execution or claim new jobs/platform support.
+No sibling repository or dependency was changed.
+
+The same review found that action acceptance/reservations inherited the
+application connection's NORMAL synchronous mode. The action store now opens
+and owns a FULL-synchronous connection to the existing application WAL, without
+making normal authenticated page/session writes synchronous at FULL or changing
+the exclusive metrics/log database ownership model. Power-loss behavior remains
+dependent on actual host flush guarantees.
+
+On 2026-12-01 the owner selected OPS-021's one-hour confirmation lifetime,
+protected retry records and cap rejection, explicitly authorizing that policy's
+implementation after reviewing the idempotency/history defect. This is separate
+from the three implementation corrections above. No permanent unbounded receipt
+ledger or silent eviction of live IDs was approved. Schema 9 records actual
+confirmation deadlines; prior-schema jobs default to an expired deadline because
+unaccepted in-memory confirmations do not survive a manager restart.
+
+## Confirmed Action Configuration Snapshot Decision
+
+The later internal implementation is recorded under
+[persistent action admission](#persistent-action-admission-implementation);
+the following decision-only evidence retains its historical scope.
+
+2026-11-26, product revision `a87a441`: documentation-only owner refinement on
+`feat/actions`; the unrelated workspace-file edit remains untouched.
+[OPS-017](../contracts/operation-coordination.md#ops-017-confirmed-resolved-configuration-snapshots)
+records capturing resolved configuration on opening an action confirmation,
+comparing it again on every confirmation attempt, and requiring renewed
+confirmation after each difference. Once accepted, the job saves and executes
+that final confirmed snapshot. The owner explicitly selected running it despite
+later queued source edits, replacing OPS-015/016's configuration-change pause
+and live-source resolution gate for initial confirmed manual jobs.
+
+The owner did not approve bypassing other guards, freezing build inputs or
+Docker state, or changing background/CI policy. Earlier discussion of runtime
+eligibility, shared-project execution lanes, Apply configuration and expanded
+Force start bypasses remains separate from this bounded snapshot decision.
+Executable snapshot persistence, secret handling and executor fidelity remain
+unimplemented and unverified.
+
+The local Compose Specification checkout was clean at
+`6b3a2a93e77c30ded1aa8264307e74d1208a6eae`; `12-interpolation.md` was read for
+the resolution/interpolation-before-merge boundary. It does not prescribe
+manager confirmation snapshots or queue policy. No sibling code was imported,
+no dependency changed and no Docker lifecycle operation was executed.
+
+## Persistent Action Admission Implementation
+
+2026-11-26, Linux, `feat/actions`, baseline `9ec01d4`: continuing the owner's
+authorized initial implementation, the internal action store adds persistent
+pending jobs, effective options, protected confirmed snapshots and transactional
+admission/replacement. The unrelated workspace-file edit remains untouched.
+This is bounded partial enforcement of OPS-001/013/017/018/019/020, not approval
+or fulfillment of the complete contracts.
+
+Compose-go v2.17.0 native serialization, model restoration and canonical/default
+transforms were inspected locally. Native marshaling omits environment-derived
+config content, so both fingerprints and snapshots explicitly retain that
+resolved content. Round-trip fixtures preserve resolved environment, config,
+secret, extension, profile and implicit-default behavior without reading source
+files. Existing YAML v4.0.0 is now a direct dependency; no version changed.
+No sibling runtime was imported, Ace dependency added or Docker mutation run.
+
+Application schema v7 preserves existing authentication, sessions, discovery
+activation and observability settings in a genuine v6 migration fixture.
+Legacy simulated-downgrade tests now remove the new action tables before
+replaying old migrations; production migration behavior was not weakened.
+Focused race checks and their remaining integration limits are recorded in
+[verification](../verification.md#persistent-action-admission-foundation).
+No public action routes, scheduler, executor, output/diff UI, deployment
+publication or snapshot reclamation are implemented by this slice.
+
+## Internal Action Reservation Foundation
+
+2026-12-01, Linux, `feat/actions`, after `67e7900`: internal primitives reserve
+normal pending jobs transactionally, verify their saved models and membership,
+record observed outcomes, and mark interrupted running jobs unknown on explicit
+recovery. Focused race tests cover shared lanes, folder changes, worker capacity,
+concurrent database handles, persistence failures and database reopening. The
+recovery primitive requires exclusive manager startup, not yet established by
+the app. This is not an integrated scheduler, executor, complete recovery flow
+or lifecycle verification; see the
+[verification record](../verification.md#internal-action-reservation-foundation).
+
+On 2026-12-01, the owner considered an OS-held per-data-directory lock as a
+precondition for restart recovery. After clarifying that shared-volume replicas
+are out of scope and not a product need, the owner deferred both an
+app-enforced duplicate-process guard and recovery startup wiring until executor
+integration. The lock proposal is superseded; no multi-replica guarantee is
+approved. The internal recovery primitive remains unwired.
+
+2026-12-01, `feat/actions`, after `445ac97`: OPS-006/019 internal pause state is
+persisted separately from job history. Migration backfills recorded failures
+and unknown outcomes; a confirmed internal resume releases a single cause,
+requiring explicit acknowledgement for uncertainty. This does not implement a
+public warning, startup recovery, scheduler or executor. See
+[verification](../verification.md#durable-action-pause-foundation).
+
 ## Standalone Owner Refinement
+
+2026-11-26, product revision `18de55b`: the owner explicitly approved the
+remaining initial prototype policy package, then identified snapshot rollback
+as future work that may be deferred. Recorded standalone requirements:
+
+- OPS-018: normal execution serializes per folder and engine/confirmed project
+  name, including shared-lane order and both identities for transitions.
+- OPS-008/009 amendments: Medium / 2 workers, Custom 1-16 without Unlimited,
+  non-destructive limit reductions, Force start retaining cancellation-first,
+  a 30-second default wait configurable 1-300, explicit uncertain-overlap consent
+  and at most one extra worker globally. Bypass is bounded to scheduling/user
+  pause/normal worker limit, not authentication, snapshots or action meaning.
+- OPS-019: durable job/options/snapshot acceptance before starts, new-start
+  suspension on authoritative storage failure, running-work continuation,
+  honest unavailable/unknown outcomes and failed-lane pause. Non-application
+  preparation failures alone do not pause successfully applied work.
+- OPS-020: provisional 1 MiB per snapshot and 64 MiB total payload, configurable
+  total budget, protected pending/unreclaimed configurations, explicit rejection
+  rather than eviction of required data, and secret-bearing protected storage.
+  These are not measured filesystem quotas or encryption-at-rest promises.
+- UPD-018: running-copy-only Update, preserved stopped/missing services, no
+  application expansion through dependencies, explicit refusal where safe
+  executor support is absent, and no preparation fallback bypassing policies.
+- RES-009/ACT-008: retained potentially deployed configurations, including
+  partial/unknown executions, and explicit Down-old/Up-new with downtime/shared
+  target confirmation. Down must succeed before Up; failure is reported without
+  automatic rollback. Full editing, editor-save hooks and snapshot rollback
+  remain deferred.
+
+This closes the bounded overarching initial policy review, not every future
+contract mode or technical support question. No SDK, executor, UI or runtime
+code changed during this record. Existing interpolation/profile evidence is
+unchanged; these queue/migration policies are direct manager decisions, not
+Compose Specification mandates or imported plugin implementation.
+`make check-contracts`, `make check-docs` and `git diff --check` passed for the
+policy record; no app tests or Docker lifecycle operations were run.
+
+2026-11-26, product revision `1a4ffe4`: the owner selected allowing application
+of ready running targets despite preparation failure for a non-application
+service, with prominent failure and incomplete-preparation reporting.
+[UPD-017](../contracts/image-updates.md#upd-017-non-application-preparation-failures-do-not-block-ready-targets)
+records the running-web/never-deployed-worker example. Preparation failure for
+an application target still blocks all container application under UPD-012.
+This is not approval to report the entire job as wholly successful or deploy
+the failed service. No runtime code or Docker state was changed.
+`make check-contracts`, `make check-docs` and `git diff --check` passed for this
+documentation-only decision; no app tests or Docker operations were run.
+
+2026-11-26, product revision `73fbf02`: the owner selected including otherwise
+eligible running services defined in the confirmed Update snapshot even when
+their profiles are inactive, without deploying other profile members.
+[UPD-015](../contracts/image-updates.md#upd-015-include-defined-running-services-from-inactive-profiles)
+records this Update-specific targeting rule; Up's profile selection is unchanged.
+The owner also requested preparing the latest applicable images for all
+potential services, then explicitly selected preparation for the next Up/create
+rather than changing native Start into pending-update application.
+[UPD-016](../contracts/image-updates.md#upd-016-prepare-eligible-images-across-all-defined-services)
+records eligible preparation for all defined services, including inactive and
+never-deployed ones, respecting configured references and existing policies.
+This is not approval to rewrite image tags/digests or deploy stopped/missing
+services. The previously read `15-profiles.md` supports the explicit-target
+distinction, not a claim of verified SDK execution. Dependency, mixed-replica,
+exact build-only preparation and wider preparation-failure boundaries remain.
+No runtime code, dependency or Docker state was changed.
+`make check-contracts`, `make check-docs` and `git diff --check` passed for this
+documentation-only decision; no app tests or Docker operations were run.
+
+2026-11-26, product revision `d568dac`: the owner selected ordinary manual
+Update runtime target selection when execution starts, followed by a
+narrowing-only check after preparation and before application. A target
+started by an earlier queued Up can be eligible; one stopped during preparation
+is left unchanged, and one started only during preparation is not added.
+[UPD-014](../contracts/image-updates.md#upd-014-select-runtime-targets-at-start-and-narrow-before-application)
+records this timing without changing OPS-017's saved configuration or deciding
+profile/dependency and mixed-replica scope.
+The local Compose Specification `15-profiles.md` was read at the previously
+verified clean revision `6b3a2a93e77c30ded1aa8264307e74d1208a6eae` for subsequent
+profile discussion: active profiles filter the model and explicit service
+targeting can activate a profile; this does not select a manager Update policy.
+No executor, dependency or runtime code was changed.
+`make check-contracts`, `make check-docs` and `git diff --check` passed for this
+documentation-only timing decision; no app tests or Docker operations were run.
+
+2026-11-26, product revision `4fae4cb`: the owner approved bringing read-only
+resolved-configuration diff viewing into the initial action slice without
+bringing forward a full editor. The approved recommendation compares the
+previous confirmation snapshot with the newly resolved snapshot, explains the
+change, offers Confirm updated configuration or Cancel, and repeats if another
+change occurs. Sensitive values are redacted server-side while hidden changes
+remain indicated and participate in confirmation comparison.
+[LIVE-010](../contracts/live-state.md#live-010-read-only-resolved-configuration-diff-on-reconfirmation)
+owns presentation and consumes OPS-017. Ace/ace-diff is the presentation
+direction subject to dependency review; no package, editor or runtime change
+is implemented or verified by this documentation-only approval.
+`make check-contracts`, `make check-docs` and `git diff --check` passed for this
+record. No app tests or Docker lifecycle checks were run.
 
 2026-11-22: the owner selected opt-in per-container metrics collection and
 history, tstorage for metrics with SQLite retained for other application state,
@@ -52,6 +281,20 @@ lightweight. The initial observability view should default to the last hour and
 use a timeline synchronized with the charts; longer ranges and custom
 timeframes are future advanced options. Display aggregation is distinct from
 the retained sampling resolution.
+On 2026-11-25 the owner selected SQLite for up to 24 hours of metrics history:
+up to one hour of detailed samples, then one-minute summaries for older
+history, subject to storage limits. The owner selected average and highest
+observed value for each available metric in the minute summaries; missing
+observations are not zeroes. The owner suggested optional TimescaleDB
+could eventually support up to a year, but did not settle its retention or
+design. The owner subsequently superseded the proposed 24-hour SQLite metrics
+tier, keeping numeric metrics at up to one hour in SQLite and preferring
+TimescaleDB for longer retention and downsampling rather than building SQLite
+downsampling. This does not select a TimescaleDB aggregation or retention
+implementation; the separate 24-hour log and state/event decisions remain.
+The existing one-hour implementation is unchanged.
+The [synthetic SQLite measurement](../verification.md#synthetic-sqlite-one-hour-measurement)
+covers one-hour sample-only workloads, not 24-hour summaries or peak usage.
 The owner also requested historical logs correlated with usage and relevant
 context in the same observability timeline for incident investigation. Log
 sources, retention, synchronization and access remain to be refined.
@@ -292,7 +535,8 @@ catalog/retention or stack-view implementation.
 The owner selected retaining one latest pre-window state baseline per container
 plus in-window transitions. This supplies context for unchanged containers,
 not repeated events or an assertion of uninterrupted state across shared gaps.
-Raw logs/metrics retain their one-hour boundary; baseline removal/cleanup and
+At that decision raw logs/metrics retained their one-hour boundary; log
+retention was subsequently amended below. Baseline removal/cleanup and
 reconciliation remain unresolved. The owner reiterated TimescaleDB and possible
 Grafana output/integration are deferred, not part of this slice.
 
@@ -399,9 +643,20 @@ rules rather than being dropped or replaced with a lifecycle action.
 On 2026-11-24 the owner required a confirmation popup/modal for future quick
 actions, and tentatively suggested confirmation might be appropriate for all
 actions. The explicit quick-action requirement is recorded in LIVE-004; the
-universal policy, sidebar action placement and operation-output experience
+universal policy, sidebar action placement and remaining operation-output details
 remain open. This does not authorize runtime action implementation or imply a
 confirmation requirement for unattended CI.
+
+On 2026-11-24 the owner selected server-owned manual jobs with immediate
+optional output viewing. Leaving or reopening the viewer must not stop or
+repeat the action. [OPS-002](../contracts/operation-coordination.md#ops-002-manual-jobs-independent-of-their-viewer)
+records the bounded decision; output retention, cancellation, restart recovery
+and viewer placement remain open.
+
+The owner also selected access to applicable stack/container actions from both
+inventory tables and details drawers, with the same action policy at each
+entry point. [LIVE-004](../contracts/live-state.md#live-004-shared-resource-details-drawer)
+records this without selecting specific controls, actions or dashboard access.
 
 The owner also reported the first post-merge main CI failure: macOS Intel
 `TestChartSeriesLargeHistory` exceeded its 30-second context. Its diagnostic
@@ -477,7 +732,21 @@ disk and application process. Defaults, file/index/WAL accounting, migration,
 cross-store expiry/recovery and eviction are not settled by the layout choice.
 No runtime or migration verification is implied by this decision record.
 
-The owner next selected
+On 2026-11-25 the owner selected separate SQLite databases and configurable
+targets for metrics and container state/events, amending the prior combined
+`metrics.db` layout. The owner permits dropping existing prototype observability
+history rather than migrating it; accounts, settings and other durable
+application state are outside that permission. The owner then selected early
+oldest-first state/event eviction when necessary, with shortened-history
+reporting, the preserved state baseline, and affected-write pause if space
+cannot be recovered. Defaults should make early eviction uncommon in normal
+use; the owner selected a provisional 64 MB (64,000,000 bytes) state/event
+target for new installations, alongside the existing 128 MB metrics and
+256 MB log targets. Representative workload validation, existing-setting
+mapping and implementation remain open. The separate files still share the
+host disk.
+
+Before that amendment, the owner selected
 "128 MB metrics / 256 MB logs — recommended" as independent initial targets
 using decimal MB (128,000,000 / 256,000,000 bytes). The offered scenario included
 the executed 50-container, one-second sample-only measurement (49.73 MB at
@@ -495,6 +764,7 @@ oldest-first sample/log proposal. Samples and logs may be removed oldest-first
 in bounded batches within their respective history databases before ordinary
 expiry; event/state retention stays unchanged and neither source evicts the
 other's records or borrows its budget. Show separate shortened-history warnings.
+The later state/event pressure decision above amends that protection.
 The offered boundary reuses DB/WAL/SHM accounting, reusable-page awareness and
 pause/retry safeguards, with no automatic file shrink. A log-budget problem
 does not pause healthy metrics, but host disk-full errors can affect both.
@@ -841,6 +1111,341 @@ queue policies left open. These sources were read, not deployment behavior teste
 
 ## Compose Specification Evidence
 
+### Image Update Check Evidence
+
+On 2026-11-24, the clean local source-plugin checkout at
+`9d6b5a6cf9bba3e04de4504d0090d3ed875009ec` was inspected for update checks,
+update preparation and rebuild-on-update settings. Source `update-check.md`
+UPD-CHECK-11/13 individually approve correspondence with Docker's selected pull
+target and explicit unknown when selection is uncertain; the checker has a
+documented image-only platform propagation gap. Other source requirements keep
+their stated approval qualifications. `StackUpdateService.php` and `Exec.php`
+were read for checker entry points; `compose_update.sh` was read for current
+preparation behavior, not executed. Source `build-on-update.md` describes a
+global default and per-stack inherit/enabled/disabled preference; source
+BOU-16/17/18 are individually approved but not verified as fulfilled. No
+pull-on-check setting was established by this bounded inspection.
+
+The clean local Compose Specification at
+`6b3a2a93e77c30ded1aa8264307e74d1208a6eae` was read in `build.md` (image/build
+interaction and `build.pull`) and `container_spec.md` (`pull_policy`). These
+describe Compose policies, not a manager checker. The locally installed
+`docker compose version` reported v2.24.1; no daemon, actual platform
+selection, build, pull or SDK behavior was tested. Product UPD-001 records only
+the owner's bounded default and accuracy decision; plugin behavior and optional
+preparation settings are not automatically adopted.
+
+The owner subsequently selected pull-on-check preparation without applying it
+to the existing container, and emphasized matching Docker's actual architecture
+variant selection. Source `update-check.md` links the reported
+[mstrhakr/compose_plugin#201](https://github.com/mstrhakr/compose_plugin/issues/201):
+its reported repeated positives motivate parity tests, but its diagnosis is not
+independently verified. Source UPD-CHECK-11/12/13 distinguish actual selection,
+established fallback and explicit uncertainty; no live parity test was executed
+in that contract review. The owner requested consulting source contracts rather
+than source-plugin code for subsequent refinement.
+
+The owner then selected a global default and per-stack inherit/on/off choices
+for pull-on-check. [UPD-003](../contracts/image-updates.md#upd-003-pull-on-check-setting-inheritance)
+records that decision separately from the source plugin's rebuild preference.
+
+After reviewing the source BOU contract's proactive-build meaning and
+limitations, the owner selected an Off default for this product under
+[UPD-004](../contracts/image-updates.md#upd-004-rebuild-on-update-default).
+The source's exact fallback and Compose-policy choices remain separate review
+questions.
+
+The owner also selected global-default and per-stack inherit/on/off choices for
+rebuild-on-update; [UPD-005](../contracts/image-updates.md#upd-005-rebuild-on-update-setting-inheritance)
+records this without adopting the source's remaining build policies.
+
+The owner selected the existing pull-on-check setting for an accurately
+identified newer build base; [UPD-006](../contracts/image-updates.md#upd-006-pull-on-check-for-a-newer-build-base)
+distinguishes base download from rebuilding or applying an app image.
+
+The owner stated that explicit Compose-file options always take precedence
+over manager preferences. [RES-007](../contracts/project-resolution.md#res-007-explicit-compose-options-take-precedence)
+records that general direction and the reviewed `build.pull: false` build
+scenario, without treating it as a decision about separate check-time downloads.
+
+The owner separately confirmed a conservative UPD-006 rule: with explicit
+`build.pull: false`, pull-on-check does not automatically download a newer
+build base. This manager policy is not a claim that the Compose option prohibits
+a separate pull.
+
+For the owner's follow-up about profiles, source `profiles.md` and
+`update-execution.md` were inspected at the same plugin revision. Source
+UPD-RUN-13 individually approves not creating never-deployed services during
+Update or Force Update; its approval does not settle every profile or stopped
+container detail. Source STK-PROFILES-05 proposes selecting Update/check scope
+from existing containers rather than saved profile defaults or history; the
+source contract distinguishes that proposal from individually approved rows.
+The owner subsequently selected the same-profile manual Update example;
+[UPD-007](../contracts/image-updates.md#upd-007-manual-update-does-not-deploy-a-new-profile-service)
+records that bounded standalone decision, not the broader source proposal.
+The owner next selected preparation without changing a separate stopped
+container during manual Update; [UPD-008](../contracts/image-updates.md#upd-008-manual-update-of-a-separately-stopped-service)
+records the bounded source UPD-RUN-27 outcome without adopting its opt-in.
+On 2026-11-25 the owner also selected eligible image preparation without
+starting containers when the entire stack is stopped; [UPD-011](../contracts/image-updates.md#upd-011-manual-update-of-an-entirely-stopped-stack)
+records that separate scenario without deciding all image eligibility or
+failure behavior.
+The owner next selected stopping a two-service manual Update before changing
+containers if one image download fails after the other succeeds, retaining the
+downloaded image and reporting the failure. [UPD-012](../contracts/image-updates.md#upd-012-stop-stack-update-after-image-preparation-failure)
+records this bounded failure scenario, not rollback or all failure handling.
+The owner next selected stopping further update work after an application
+failure with partial changes, but explicitly requires an in-progress Compose
+operation to finish first. [UPD-013](../contracts/image-updates.md#upd-013-application-failure-after-partial-update)
+records this scenario without implying automatic rollback.
+Previously, the owner distinguished the targeted action as service-level and Pull
+and Up as stack-level, tentatively suggesting the latter is always shown.
+[UPD-009](../contracts/image-updates.md#upd-009-separate-service-and-stack-action-scope)
+records the scope distinction, not a visibility rule. Source OPS-LIFE-04
+proposes image-preparing Up over selected deployment scope; source OPS-LIFE-13
+individually approves a bounded service-isolation guarantee.
+The owner then selected deployment scope for stack Pull & Up in the reviewed
+selected-profile scenario; [ACT-001](../contracts/stack-actions.md#act-001-selected-deployment-scope-for-pull-and-up)
+records that outcome without adopting source preparation details.
+For a subsequent service-action question, Compose Specification
+`workload_spec.md` (`depends_on`) was read at the same clean revision:
+short syntax requires dependencies to start; `service_healthy` explicitly
+requires health, and `service_completed_successfully` requires successful
+completion. Local Compose CLI v2.24.1 help was read for `up --no-deps`,
+`--wait` and recreation options. No Docker operation was run; this does not
+verify SDK behavior or decide service-action dependency policy.
+The owner subsequently selected native Compose dependency behavior, with a
+warning that dependencies might also change, for the service update-and-start
+action. [UPD-010](../contracts/image-updates.md#upd-010-native-dependencies-for-service-up)
+records the deliberate departure from source OPS-LIFE-13's service isolation.
+The owner next selected on-demand container log viewing with background
+collection Off and requested a separate activity section for disconnects and
+manager actions. [LIVE-005/006](../contracts/live-state.md#live-005-on-demand-container-logs-with-collection-off)
+record these directions without deciding stack aggregation or activity retention.
+The owner then selected native Compose logs behavior for a stack's live log
+view, and requested a later cross-stack live logs page with filtering and
+search. [LIVE-007/008](../contracts/live-state.md#live-007-stack-logs-follow-compose-logs)
+record the bounded decisions. Local Compose CLI v2.24.1 `logs --help` confirms
+the command's positional arguments are service names and `--follow` streams;
+no actual logs or SDK parity were verified.
+The owner next selected confirmed Down-then-folder deletion for an in-root
+project including its nested data. [PROJ-012](../contracts/project-membership.md#proj-012-confirmed-stack-and-folder-deletion)
+records the bounded standalone decision and source STK-LIFE-10/12 provenance;
+external paths, runtime coordination and other removal policies remain open.
+When asked about a separate non-destructive removal/exclusion capability, the
+owner saw no need to hide or ignore a stack. Defer that capability rather than
+adding persistent scan exclusions; existing discovery rules remain unchanged.
+The owner next explicitly excluded Delete from the same-stack waiting queue,
+proposing a force option to cancel running actions instead.
+[OPS-003](../contracts/operation-coordination.md#ops-003-ordinary-delete-does-not-queue)
+records ordinary busy refusal. The owner described a forced Delete interaction:
+confirmation, visible stopping and deletion progress, and a cancellable Delete
+request that does not interrupt action-stopping work.
+[OPS-004](../contracts/operation-coordination.md#ops-004-forced-delete-progress-and-cancellation-direction)
+records that direction. The owner subsequently chose to allow cancellation while
+Down runs, followed by a short buffer after cancellation is disabled and before
+folder deletion; approximately 200 ms was suggested, not fixed. Race handling
+was subsequently refined as an atomic server decision between accepting
+cancellation and reaching the cutoff, with late cancellation reported.
+The owner corrected the response-timeout choice to 30 seconds, then skip folder
+deletion and report an error if no browser response arrives; no response does
+not establish disconnection. The owner simultaneously deferred Delete from the
+initial basic-actions slice in favor of Up, Down, Restart and Update, with
+possible additional basic actions. The owner then agreed to include Stop and
+Start, with the basic distinctions recorded in
+[ACT-002](../contracts/stack-actions.md#act-002-initial-basic-actions-and-startstop-distinction).
+Local Compose CLI v2.24.1 `down`, `stop` and `start` help was consulted without
+running Docker operations. The owner selected ordinary Down's reviewed
+container/network removal and folder/volume/image preservation in
+[ACT-003](../contracts/stack-actions.md#act-003-ordinary-down-preserves-files-volumes-and-images),
+and requested network, image and volume management areas as important later
+goals. The owner then selected native Restart rather than recreation;
+[ACT-004](../contracts/stack-actions.md#act-004-native-restart-of-existing-containers)
+records the bounded choice and source OPS-LIFE-15 qualification. Local Compose
+CLI v2.24.1 `restart --help` was consulted without executing a lifecycle
+operation. The owner next selected native Compose reconciliation for ordinary
+Up and then selected an initially unchecked force-recreate control in its
+confirmation;
+[ACT-005](../contracts/stack-actions.md#act-005-ordinary-up-uses-compose-reconciliation)
+records ordinary Up, and
+[ACT-006](../contracts/stack-actions.md#act-006-optional-force-recreation-in-manual-up)
+records the manual option with source OPS-LIFE-16/17 provenance. Local Compose
+CLI v2.24.1 lifecycle help was consulted without executing an operation.
+The owner then selected an initially Off wait-for-running/healthy Up option and
+requested configurable global defaults for action-dialog options, including
+force recreation. [ACT-006](../contracts/stack-actions.md#act-006-optional-force-recreation-in-manual-up)
+now supersedes its earlier fixed Off per-invocation default, and
+[ACT-007](../contracts/stack-actions.md#act-007-optional-wait-for-running-or-healthy-in-manual-up)
+records the bounded wait option. The owner also suggested a separate Recreate
+action, then clarified on 2026-11-25 that this was a misspeak: retain only the
+Force recreate option in the Up confirmation.
+The owner later selected retaining the effective options confirmed for an
+accepted manual job, even when inherited defaults change before it starts.
+[OPS-013](../contracts/operation-coordination.md#ops-013-confirmed-manual-job-options)
+records that queue boundary without deciding future background or CI settings.
+The owner then selected stopping a queued manual Up for reconfirmation when
+its Compose file's image reference changes before execution.
+[OPS-014](../contracts/operation-coordination.md#ops-014-reconfirm-queued-up-after-image-reference-changes)
+records that scenario without deciding every input change or action.
+The owner then selected pausing an edited stack's queue for any stack edit
+until built-in editing exists, rather than considering only the proposed Down
+example. [OPS-015](../contracts/operation-coordination.md#ops-015-pause-an-edited-stacks-queue)
+records the affected-stack pause. The owner then selected one confirmed Resume
+for waiting jobs rather than per-action reconfirmation, superseding OPS-014,
+and preferred a brief pause reason rather than structured change review. The
+owner clarified that the trigger is specifically any change to the resolved
+Compose configuration, rather than every file write. Future settings and
+confirmation options, change detection and other recovery details remain open.
+The owner next selected pausing the affected stack when a queued action's
+Compose configuration cannot be resolved, rather than failing that job.
+[OPS-016](../contracts/operation-coordination.md#ops-016-pause-when-queued-action-inputs-cannot-resolve)
+records fixing the resolution issue and confirming Resume without claiming an
+unresolved configuration changed. On 2026-11-26 the owner superseded OPS-015/016
+for initial confirmed manual action jobs with OPS-017's saved resolved snapshots;
+the preceding sequence is retained as historical provenance.
+The owner stated that two managed folders intentionally sharing a Compose
+project name should not be blocked solely for the duplicate, and tentatively
+suggested a prominent warning, possibly limited by activation. The owner
+subsequently accepted a prominent warning on an activated stack when any other
+known managed folder, including an inactive one, shares its project name on
+the same engine.
+[RES-008](../contracts/project-resolution.md#res-008-intentional-shared-compose-project-names)
+records the bounded non-blocking choice; LIVE-004 owns the warning.
+Shared-project coordination remains open.
+On 2026-11-25 the owner selected bounded manual-job output replay while running
+and for a one-hour prototype window after completion, with truncation indicated.
+The owner described one hour as the prototype default for most things and longer
+retention through TimescaleDB as a later direction, not a blanket rule for all
+data types. The owner later reconsidered one hour as a default for most data,
+considered 24 hours or size/entry limits, and requested revisiting other
+retention decisions while noting that one hour makes sense for raw metrics.
+The owner subsequently selected up to 24 hours for completed job output under
+its existing size limits, then up to 24 hours for container logs under their
+existing storage budget. The owner also selected up to 24 hours for container
+state-change and event history while preserving the separately approved
+pre-window state baseline, then selected bounded early state/event eviction
+under pressure. The current implementation still enforces one-hour log and
+state/event retention.
+[OPS-005](../contracts/operation-coordination.md#ops-005-bounded-manual-job-output-replay)
+records this without adopting the source plugin's terminal or retention
+mechanisms. Source `ui-operations.md` was consulted for viewer independence
+and missing-output qualifications. The owner then selected both per-job and
+overall output limits, with a 1 MiB per-job limit and a 32 MiB starting total
+storage target. The owner later selected a dedicated SQLite output database
+shared by all jobs, rather than sharing an existing database or creating one
+per job. Total-budget enforcement remains open; the target is not a verified
+filesystem quota.
+The owner selected oldest completed-job output before running-job output in
+the reviewed total-pressure scenario, with truncation indicated and job status
+retained. The owner then requested FIFO handling, avoiding readily identifiable
+blank lines and repeated copies of replace-in-place progress. The owner
+subsequently clarified that global FIFO supersedes completed-output priority:
+discard oldest retained output first regardless of job state. The owner also
+selected continuing an already running action with a warning when output
+storage fails, without inferring the action's result from output loss.
+The owner next selected access to retained completed output after application
+restart without automatically reopening its viewer, and requested access to
+the latest command output from stack and container details. OPS-005 records
+the bounded restart behavior; [LIVE-009](../contracts/live-state.md#live-009-last-command-output-in-resource-details)
+records drawer access without deciding resource-to-job association.
+The owner next selected an interrupted/unknown outcome, fresh stack
+observation and no automatic rerun if app restart interrupts observation of
+a running Up and its outcome cannot be confirmed.
+[OPS-006](../contracts/operation-coordination.md#ops-006-unknown-manual-job-outcome-after-app-restart)
+records that bounded scenario, informed by source UI-OPS-11 without adopting
+its receipt mechanism.
+The owner next selected reporting a manual Restart queued behind that Up as
+not run after app restart, without automatic resumption, when it is confirmed
+not to have begun. [OPS-007](../contracts/operation-coordination.md#ops-007-confirmed-unstarted-manual-restart-after-app-restart)
+records this scenario without deciding queued CI or uncertain-start recovery.
+The owner then requested a bounded block on new same-stack actions while the
+earlier work may still run, rather than an indefinite lock, and selected an
+explicit administrator override after an overlap warning if the check times
+out. The owner selected 30 seconds before offering that override, or earlier
+release when the work is confirmed stopped. Override interaction remains open;
+elapsed time does not establish that the earlier work stopped and does not
+automatically dispatch another action.
+The owner then proposed a global queue with user-controlled pause, resume and
+removal after restart.
+For global concurrency, the owner selected Low/Medium/High worker presets of
+1/2/4 plus Custom and requested Go workers consuming the queue.
+[OPS-008](../contracts/operation-coordination.md#ops-008-global-queue-worker-concurrency-direction)
+records that direction while leaving Custom bounds, unlimited concurrency and
+queue ordering open. The owner then selected designing the shared queue for
+future background jobs, including checks and updates, without bringing those
+jobs or their scheduling policies into the initial action slice.
+The owner subsequently selected starting the global queue paused after app
+restart, retaining recoverable pending jobs for individual removal or
+explicit resumption. OPS-007 supersedes its earlier discard/not-run decision.
+The owner next selected warning on queue resumption when an earlier action's
+outcome is unknown, replacing the previously selected 30-second check and
+separate override. Resumption may overlap with work whose status is unknown;
+the uncertain action is not automatically retried. The owner also selected
+pausing new job starts during normal operation without cancelling already
+running actions.
+The owner subsequently clarified that the default recovery pause applies only
+to affected stacks, not the global queue, and requested a setting with pause
+by default and possible automatic retry or skip-and-continue choices. The
+owner then selected Skip and continue without retry, retaining and displaying
+the unknown outcome while later actions may proceed. Automatic retry and other
+safety details remain to be refined. The owner also requested a historical
+queue or equivalent view for reviewing past job status and outcome;
+[OPS-012](../contracts/operation-coordination.md#ops-012-historical-job-outcomes)
+records this without deciding its retention or storage.
+The owner later selected up to 24 hours of completed job history, with a
+separate cap of 10,000 completed records, oldest-first removal and visible
+shortening under pressure. This entry cap is separate from output bounds and
+is not a hard disk-size quota. The owner selected retaining output and enough
+identifying metadata under its independent bounds when the history cap removes
+a job record; the removed outcome is not thereby guaranteed available.
+The owner then selected oldest-eligible queue scheduling that skips busy stacks
+and requested Force stop for running jobs and Force start or Move to top for
+pending jobs, likely using a details drawer. Those controls' effects and safety
+boundaries remain under review. The owner favored Move to top and selected
+cancelling and confirming stop before Force start when possible, with a
+configurable wait and an explicit choice to proceed if stopping remains
+uncertain. [OPS-009](../contracts/operation-coordination.md#ops-009-pending-job-priority-and-force-start-direction)
+records the bounded direction. The owner then selected 30 seconds as the
+initial global default for the configurable wait; its allowed range remains
+undecided. The owner selected keeping other same-stack jobs pending while the
+force-started job takes priority rather than removing them. The owner also
+selected allowing the selected Force start job to run while the global queue
+remains paused, without resuming other queued jobs.
+The owner selected warning at 64 pending jobs and a ceiling of 1,024 pending
+jobs, and requested global settings for startup queue state and retrying
+partially finished actions. Those settings do not yet change the approved
+affected-stack-pause/no-automatic-retry defaults. The owner proposed guarding against
+background jobs accumulating while paused, then selected at most one pending
+instance per scheduled task and target, with configurable repeat handling
+defaulting to no change in queue position.
+[OPS-011](../contracts/operation-coordination.md#ops-011-duplicate-pending-background-jobs)
+records the direction; promotion ordering and running-job cases remain open.
+The owner also proposed a setting to place new actions at the top or bottom of
+the queue, then selected Top/Bottom with Bottom initially and same-stack
+ordering preserved. The owner also requested per-stack pending limit and
+overflow settings, suggesting one pending job by default and replacement or
+warning as possibilities; those details remain under review. The owner then
+selected global defaults with per-stack overrides for placement and pending
+limit, and requested reuse of meaningful preset/Custom controls in global
+settings without requiring every option or a stack-level slider. The owner
+subsequently selected one pending action per stack as the initial default and
+clarified that scheduled background jobs do not consume that manual-action
+slot. The owner then selected warning and rejection as the default when that
+manual slot is full, then clarified that the warning should show the pending
+action and offer to cancel it and queue the new one instead. CI treatment,
+alternate overflow policies and selection among multiple pending jobs remain
+open.
+The owner next selected confirmed Force stop for running jobs, with a warning
+about partial effects and truthful stopping/uncertain status.
+[OPS-010](../contracts/operation-coordination.md#ops-010-force-stop-a-running-job)
+records that bounded direction without adopting source cancellation mechanisms.
+The owner next chose a link from a container's associated stack to the stack
+details drawer rather than showing stack-wide output in the container drawer.
+LIVE-004/009 record this navigation direction; the current container
+drawer displays its project label as text, not this new navigation.
+The Delete timeout's relationship to viewer-independent jobs and force-path
+safety remains for later review.
+
 Bounded reading on 2026-11-19 at the clean local spec revision above:
 
 - `03-compose-file.md`: preferred/default Compose filenames, ordered merging and
@@ -858,6 +1463,11 @@ No CI webhook contract was found in the inspected sections; this is not a claim
 of exhaustive absence across every spec file. The selected SDK/CLI's actual
 support still needs independent validation. No new filename, merge, include or
 build policy is approved merely by reading these sections.
+
+On 2026-11-24, `15-profiles.md` was consulted at local Compose Specification
+revision `6b3a2a93e77c30ded1aa8264307e74d1208a6eae`. It describes model
+selection and explicit service targeting, not a manager profile-selection
+policy or evidence of actual SDK/CLI support.
 
 ## CI Revision Conventions
 

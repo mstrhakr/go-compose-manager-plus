@@ -165,6 +165,114 @@ func TestPeriodicCustomScopeCapturesStoppedBacklog(t *testing.T) {
 	}
 }
 
+func TestLiveLogsBatchBurstsAndFlushQuietStreams(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		records     int
+		messageSize int
+		batches     int
+		fail        bool
+	}{
+		{name: "quiet burst", records: 32, batches: 1},
+		{name: "record limit", records: 129, batches: 2},
+		{name: "byte limit", records: 6, messageSize: 65500, batches: 2},
+		{name: "write failure cancels stream", records: 32, fail: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			id := strings.Repeat("a", 64)
+			now := time.Now().UTC()
+			store, err := OpenManagedLogs(ctx, t.TempDir(), 10<<20)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
+			for _, query := range []string{
+				`CREATE TABLE batch_count (writes INTEGER NOT NULL)`,
+				`INSERT INTO batch_count VALUES (0)`,
+				`CREATE TRIGGER count_log_batches AFTER INSERT ON pending_write
+			BEGIN UPDATE batch_count SET writes = writes + 1; END`,
+			} {
+				if _, err := store.store.db.ExecContext(ctx, query); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if test.fail {
+				if _, err := store.store.db.ExecContext(ctx, `CREATE TRIGGER fail_log_batch BEFORE INSERT ON container_logs
+			BEGIN SELECT RAISE(FAIL, 'injected log write failure'); END`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			listener, socket := newDockerSocket(t)
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/v1.40/containers/" + id + "/json":
+					fmt.Fprintf(w, `{"Id":%q,"Config":{"Tty":true},"State":{"Status":"running"}}`, id)
+				case "/v1.40/containers/" + id + "/logs":
+					for i := range test.records {
+						fmt.Fprintf(w, "%s %sline-%d\n", now.Add(-time.Second).Format(time.RFC3339Nano),
+							strings.Repeat("x", test.messageSize), i)
+					}
+					w.(http.Flusher).Flush()
+					<-r.Context().Done()
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			server.Listener = listener
+			server.Start()
+			defer server.Close()
+			collector := &Collector{docker: runtime.NewClient(socket)}
+			ack := make(chan time.Time, test.records)
+			done := make(chan struct{})
+			var readErr error
+			go func() {
+				defer close(done)
+				readErr = collector.readAndPersistLogs(ctx, store, id,
+					runtime.LogOptions{Since: now.Add(-time.Minute), Follow: true}, nil,
+					func(at time.Time) { ack <- at })
+			}()
+			defer func() {
+				cancel()
+				<-done
+			}()
+			if test.fail {
+				select {
+				case <-done:
+					if readErr == nil || !strings.Contains(readErr.Error(), "injected log write failure") {
+						t.Fatalf("write failure = %v", readErr)
+					}
+				case <-time.After(10 * time.Second):
+					t.Fatal("write failure did not stop the live decoder")
+				}
+				if len(ack) != 0 {
+					t.Fatal("failed write advanced the acknowledged cursor")
+				}
+				return
+			}
+			for range test.batches {
+				select {
+				case at := <-ack:
+					if !at.Equal(now.Add(-time.Second)) {
+						t.Fatalf("acknowledged wrong Docker timestamp: %s", at)
+					}
+				case <-time.After(10 * time.Second):
+					t.Fatal("quiet live stream did not flush its pending burst")
+				}
+			}
+			page, err := store.SelectLogs(ctx, id, now.Add(-time.Minute), time.Now().UTC(), 200)
+			if err != nil || len(page.Logs) != test.records {
+				t.Fatalf("live batch = %d records, %v", len(page.Logs), err)
+			}
+			var batches int
+			if err := store.store.db.QueryRowContext(ctx, `SELECT writes FROM batch_count`).Scan(&batches); err != nil || batches != test.batches {
+				t.Fatalf("%d-record burst used %d durable batches, want %d: %v", test.records, batches, test.batches, err)
+			}
+		})
+	}
+}
+
 func TestReadAndPersistLogsAcknowledgesCommittedBatchWithoutRetry(t *testing.T) {
 	ctx := context.Background()
 	id := strings.Repeat("f", 64)

@@ -288,6 +288,37 @@ plugin storage or path policy.
 **Enforcement:** A single root can be saved through the authenticated UI;
 root-change reconciliation beyond retention remains open.
 
+### PROJ-012: Confirmed Stack And Folder Deletion
+
+**Delivery scope:** Deferred by the owner on 2026-11-24. Do not expose or
+implement Delete in the initial basic-actions slice. The previously selected
+scenario below is retained for later refinement.
+
+Offer an explicit Delete stack and folder action for the reviewed case of a
+project folder under the configured root. Before execution, warn that deleting
+the folder also deletes nested files and data, including bind-mounted data
+stored there, and require confirmation. Run stack-wide Compose Down first;
+delete the project folder only if Down succeeds. Do not implicitly remove Docker
+volumes or images as part of this action.
+
+If Down fails or is refused, report the failure and leave the project folder
+intact. Down may already have had partial runtime effects; do not claim rollback.
+Successful file deletion requires suitable filesystem access; the existing
+read-only mount guidance is not evidence that deletion is available.
+
+**Approval:** On 2026-11-24 the owner selected this confirmed Down-then-folder
+deletion for a project under the configured root containing Compose files and
+nested data.
+
+**Source provenance:** Source STK-LIFE-10/12 individually approve a similar
+Down-then-managed-folder deletion with fail-closed file removal. This standalone
+scenario does not adopt plugin ownership, busy-refusal or cleanup rules.
+
+**Enforcement:** Not implemented or verified. External folders, symlinks,
+shared paths/resources, safe filesystem ownership, queued/running work,
+partial folder-deletion failure, retained manager state and remove-without-
+deleting are separate decisions.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) before actions: listing and active state
@@ -300,6 +331,10 @@ root-change reconciliation beyond retention remains open.
   serialization of same-stack mutations. Activation-state lifecycle rules,
   including removal/recreation and queued/running actions, need further review.
   PROJ-009 excludes a deactivate action; it does not settle those other transitions.
+- Depends on [OPS-003](operation-coordination.md#ops-003-ordinary-delete-does-not-queue)
+  for ordinary Delete's exception to same-stack queue admission.
+- Depends on [ACT](stack-actions.md) for the separately defined effects of Down
+  consumed by PROJ-012; deletion does not redefine standalone Down.
 - Consumed by proposed setup/discovery and manual/automatic project workflows in
   the [product plan](../planning/README.md). Those consumers reference PROJ rather
   than defining another meaning of activation.
@@ -313,6 +348,9 @@ root-change reconciliation beyond retention remains open.
 
 These are agreed-outcome scenarios, not tests already implemented or executed.
 
+- PROJ-012: After confirmation, successful Down permits deleting the project
+  folder and its nested data. Failed or refused Down leaves the folder intact
+  and reports failure; no implicit Docker volume or image removal is requested.
 - PROJ-001: An eligible existing project beneath the selected root appears
   without per-project adoption; a later externally added project also appears
   when the user requests another discovery scan under PROJ-006.
@@ -416,6 +454,13 @@ These are agreed-outcome scenarios, not tests already implemented or executed.
   changing the setting does not itself remove existing project entries. The
   root is entered in the authenticated UI using its application-visible path;
   an administrator separately configures any container bind mount.
+- 2026-11-24: Owner selected confirmed Down-then-folder deletion in the
+  reviewed in-root case, explicitly including nested data and excluding implicit
+  Docker volume/image removal (PROJ-012). The owner later deferred Delete
+  entirely from the initial basic-actions slice.
+- 2026-11-24: Owner saw no need to hide or ignore a stack merely to remove it
+  from management. Defer non-destructive removal and persistent discovery
+  exclusions; this does not change the existing discovery rules.
 - Open: Root-change reconciliation, candidate-path suggestions, running-container evidence,
   remaining discovery eligibility, other symlinks, filesystem/path permissions
   and scan error/results presentation. Runtime refresh is a separate boundary.

@@ -106,6 +106,12 @@ Readable stopped-container backlog is included. Custom changes capture scope
 while preserving the current preset's delivery; choose a preset first if no
 log preferences exist. Custom transport/save-frequency tuning is not available.</li>
 </ul>
+<p>Live log collection groups output into bounded writes rather than syncing
+every line separately. It flushes at 128 records or approximately 256 KiB of
+message text, with a one-second timer for smaller batches. Slow storage can
+delay persistence further. Pending in-memory output is not yet durable; a
+shutdown or interrupted stream is not guaranteed to flush it. This does not
+change the Docker timestamps or promise complete replay.</p>
 <p>The <strong>Container stats</strong> card shows the selected preset's scope
 and sampling interval. With JavaScript, the interval is read-only under a
 preset; Custom unlocks those current values, not an older custom configuration.
@@ -177,6 +183,9 @@ collection settings.</p>
 the Docker snapshot. If retained container identities cannot be read, it shows
 an explicit warning and keeps available snapshot names; charts, logs or state
 history may also be unavailable. Refresh after checking collection status.
+An expired history request is reported as a timeout, not as evidence that saved
+metrics preferences are invalid. Slow storage can still delay a query while a
+SQLite transaction is active.
 Previously recorded duplicate state rows are not deleted by an upgrade; normal
 retention removes old in-window rows.</p>
 

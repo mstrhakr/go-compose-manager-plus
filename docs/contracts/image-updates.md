@@ -1,0 +1,581 @@
++++
+title = 'Image Updates'
+weight = 7
++++
+# UPD: Image Update Checks
+
+**Status:** Draft / bounded default check behavior, pull-target accuracy,
+pull-on-check scenarios and setting inheritance, rebuild-on-update default and
+inheritance, and bounded manual Update scenarios approved; other update execution
+and settings details awaiting review
+
+**Baseline:** Owner refinement on 2026-11-24, informed by the local source
+plugin and Compose Specification revisions in the
+[source register](../planning/sources.md#image-update-check-evidence).
+
+## Purpose And Scope
+
+Separate checking image-update evidence from preparing images and applying
+updates to containers. This draft initially records the owner's default-check
+direction, not a complete update checker, build policy or automatic-update
+contract.
+
+## Ownership
+
+UPD owns the meaning and evidence of image-update checking. Compose input and
+runtime identity belong to RES; operation coordination belongs to OPS; LIVE
+consumes results without inferring a container update from a download or a
+check. Configuration inheritance, check scheduling, persistence and update
+execution require further review.
+
+## Requirements
+
+### UPD-001: Check-Only Default And Accurate Pull Target
+
+By default, checking for updates inspects evidence without pulling or building
+images, changing containers or editing project files. Registry metadata access
+may be needed. Checking is distinct from applying an update.
+
+For a published image, the intended comparison must correspond to the image
+target the applicable Docker/Compose pull would select, rather than a guessed
+platform or unrelated image. Selection must account for the actual Engine,
+image store and effective pull request, including omitted versus explicit
+platforms and architecture variants such as amd64 v2/v3. Follow an established
+Docker-selected fallback rather than a guessed or universal variant rule.
+If that target cannot be established accurately,
+the check must report an explicit inconclusive result rather than claim a
+verified current or available result. This is a requirement, not evidence that
+the current product or source plugin can determine every target.
+
+**Approval:** On 2026-11-24 the owner selected check-only as the default and
+requested accurate correspondence with Docker pull logic. The owner also raised
+optional pull-on-check, rebuild-on-update and base-image preparation settings,
+potentially with global defaults and stack overrides; their detailed effects and
+precedence remain to be decided except for the bounded pull-on-check scenario
+in UPD-002. The owner reiterated that architecture variants must match actual
+Docker selection, specifically to avoid the source plugin's reported issue.
+
+**Source provenance:** Source UPD-CHECK-11/12/13 individually approve pull-target
+correspondence and explicit unknown on uncertain selection. Other source
+UPD-CHECK rows remain separately qualified; source approvals are not wholesale
+adoption. The Compose Specification defines build and pull-policy behavior, not
+a manager's update checker.
+
+**Enforcement:** Not implemented or verified. The exact pull invocation and
+policy context, supported platforms, build-only detection and check scope remain
+open; no universal accuracy or SDK/CLI compatibility is claimed.
+
+### UPD-002: Pull-On-Check Prepares Without Applying
+
+When pull-on-check is enabled for a check and an existing container uses image A
+while that check accurately identifies newer published image B, download B
+without recreating or starting that container. Report B as ready to apply only
+after a successful pull establishes that B was obtained. A failed, uncertain or
+different pull must not be reported as B ready to apply; preparing an image is
+not the same as applying it to the container.
+
+**Approval:** On 2026-11-24 the owner selected this preparation-only outcome
+for the stated existing-container scenario. Pull-policy precedence, check
+scheduling, base-image preparation, and other target and failure cases remain
+to be refined. UPD-003 separately records setting inheritance.
+
+**Source provenance:** Direct standalone owner decision. Source UPD-CHECK
+distinguishes container, local and remote image evidence; this decision does
+not adopt its whole contract or claim the plugin has a pull-on-check setting.
+
+**Enforcement:** Not implemented or verified.
+
+### UPD-003: Pull-On-Check Setting Inheritance
+
+Pull-on-check has a global default, initially Off, and a per-stack choice of
+Use global default, On or Off. An explicit stack choice remains explicit when
+the global default changes; a stack using the default follows the current
+global setting. This preference applies to the bounded UPD-002 behavior.
+
+**Approval:** On 2026-11-24 the owner selected global-default plus per-stack
+inherit/on/off for pull-on-check. This does not decide the corresponding
+settings for rebuilds or base images, when a queued check captures settings,
+or how preferences are stored and edited.
+
+**Source provenance:** Direct standalone owner decision. Source BOU describes a
+similar inheritance model for a different rebuild-on-update preference, not
+an existing pull-on-check requirement.
+
+**Enforcement:** Not implemented or verified.
+
+### UPD-004: Rebuild-On-Update Default
+
+The initial default for proactive rebuild-on-update is Off. With that default,
+the manager does not request an extra proactive build solely because an
+eligible service has a build recipe. The user can enable proactive rebuilding
+when needed.
+
+Off is not an absolute prohibition on building. Explicit Compose build policies,
+fallback behavior, build scope and base-image freshness are separate decisions.
+UPD-005 separately records setting inheritance.
+
+**Approval:** On 2026-11-24 the owner selected Off as the initial default for
+proactive rebuilding during Update.
+
+**Source provenance:** Source BOU-01 records an Off global default and BOU-07
+distinguishes proactive build requests from other build behavior. Source
+decisions and fallback mechanisms are not wholesale standalone approval.
+
+**Enforcement:** Not implemented or verified.
+
+### UPD-005: Rebuild-On-Update Setting Inheritance
+
+Rebuild-on-update has a global default and a per-stack choice of Use global
+default, On or Off. An explicit stack choice remains explicit when the global
+default changes; a stack using the default follows the current global setting.
+Changing this preference does not itself run an update or build.
+
+**Approval:** On 2026-11-24 the owner selected global-default plus per-stack
+inherit/on/off for rebuild-on-update. When a queued update captures settings
+and how preferences are stored and edited remain open.
+
+**Source provenance:** Source BOU-02 describes the same three-state choice,
+approved for the source plugin. This standalone decision does not adopt its
+complete save, fallback or execution policies.
+
+**Enforcement:** Not implemented or verified.
+
+### UPD-006: Pull-On-Check For A Newer Build Base
+
+When pull-on-check is On, an app was built from base image A, and the check
+accurately identifies a newer base B without an explicit Compose policy
+conflict, use the same setting to download B. Downloading B alone does not
+rebuild the app or update its container; report that the base is downloaded
+and a rebuild is required, not that an application update is ready to apply.
+
+When `build.pull: false` is explicit, do not automatically download the newer
+base during the check even if pull-on-check is On. The check may report the
+newer base and explain why it was not downloaded. This is a conservative manager
+policy; Compose's option governs pulling during a build and does not itself
+prohibit a separate pull. Deliberate manual pulls remain a separate decision.
+
+**Approval:** On 2026-11-24 the owner selected the shared pull-on-check setting
+for this scenario, rather than a separate base-download setting. The owner
+subsequently confirmed the conservative no-automatic-pull rule for explicit
+`build.pull: false`.
+
+**Source provenance:** Source UPD-CHECK-05 distinguishes base freshness from
+application-image readiness. This standalone decision does not approve the
+whole proposed source requirement or its build-base detection approach.
+
+**Enforcement:** Not implemented or verified. Base identification, other
+Compose policy conflicts, failures and unsupported build contexts remain to
+be refined.
+
+### UPD-007: Manual Update Does Not Deploy A New Profile Service
+
+When a stack has an existing running web service and a worker in the same
+selected profile has never been deployed, a manual Update may update the
+existing web service but must not create or start the worker. Deploying the
+additional service is a separate Up action; profile selection alone does not
+authorize Update to create it.
+
+**Approval:** On 2026-11-24 the owner selected this outcome after reviewing the
+same-profile example. Existing stopped services, previously deployed services
+whose containers were removed, Force Update, other profile choices and exact
+execution-time eligibility remain separate decisions.
+
+**Source provenance:** Source UPD-RUN-13 individually approves excluding
+never-deployed services from Update and Force Update. Source STK-PROFILES-05
+proposes existing-container scope rather than saved-profile targeting; that
+broader source proposal is not adopted wholesale by this scenario.
+
+**Enforcement:** Not implemented or verified.
+
+### UPD-008: Manual Update Of A Separately Stopped Service
+
+When a stack has a running web service and a separate existing importer
+container that was deliberately stopped, ordinary manual Update may prepare
+the importer's newer image but must leave that stopped container unchanged.
+Successful image preparation is not an applied container update.
+
+**Approval:** On 2026-11-24 the owner selected preparation without changing or
+starting the stopped container for this scenario. An explicit opt-in to start
+stopped containers, mixed-state replicas, image
+preparation failures and exact eligibility remain separate decisions.
+UPD-011 separately records the entirely stopped stack scenario.
+
+**Source provenance:** Source UPD-RUN-27 individually approves preparation
+without changing a separately stopped service by default, with separate
+include-stopped consent. This standalone decision does not adopt that opt-in
+or the rest of the source's Update policy.
+
+**Enforcement:** Not implemented or verified.
+
+### UPD-009: Separate Service And Stack Action Scope
+
+A targeted update-and-start action is a service-level action, not an action
+against an arbitrary individual container. A Pull & Up action is
+stack-level and must not be presented as though it only targets that service.
+The owner's suggestion to always show the stack action is tentative.
+
+**Approval:** On 2026-11-24 the owner distinguished a targeted service action
+from the stack-level Pull and Up action. Exact availability, naming, replica
+effects, other confirmation details and first-slice inclusion remain to be
+decided. UPD-010 separately records dependency behavior.
+
+**Source provenance:** Source OPS-LIFE-04 proposes image-preparing Up with
+deployment scope, potentially including undeployed services. Source OPS-LIFE-13
+individually approves a bounded service-isolation guarantee; that complete
+source requirement is not adopted by this scope distinction alone.
+
+**Enforcement:** Neither action is implemented or verified.
+
+### UPD-010: Native Dependencies For Service Up
+
+The service-level update-and-start action follows native Compose Up dependency
+behavior rather than suppressing dependencies solely to isolate the selected
+service. Before confirmation, clearly warn that dependencies may also be
+changed. This does not imply that every dependency is healthy: Compose's
+configured dependency conditions determine the applicable wait behavior.
+
+**Approval:** On 2026-11-24 the owner selected native dependency behavior for
+the reviewed service action. The particular confirmation layout, replica scope,
+errors, and exact outcomes for stopped or unhealthy dependencies remain open.
+
+**Source provenance:** Compose Specification `workload_spec.md` distinguishes
+started, healthy and successfully completed dependency conditions. Source
+OPS-LIFE-13 approves service isolation for the plugin; this standalone decision
+deliberately selects native dependency behavior instead for this action.
+
+**Enforcement:** Not implemented or verified. The CLI's available `--no-deps`
+option is not evidence that the chosen SDK or any current implementation
+fulfills this requirement.
+
+### UPD-011: Manual Update Of An Entirely Stopped Stack
+
+When all existing containers in a stack are stopped, manual Update attempts
+to prepare eligible images where applicable, respecting applicable Compose
+policies and update preferences. It leaves the stopped containers unchanged
+and does not create or start services. Report successful preparation as
+prepared, not applied; do not report failed preparation as successful.
+Starting or reconciling services remains a separate Up action.
+
+**Approval:** On 2026-11-25 the owner selected preparation without starting
+containers for an entirely stopped stack. Exact image eligibility, profiles,
+build and pull policy precedence, and failure handling remain to be refined.
+
+**Source provenance:** Direct standalone owner decision, extending the
+stopped-container direction in UPD-008 without adopting the full source
+UPD-RUN-27 policy.
+
+**Enforcement:** Not implemented or verified.
+
+### UPD-012: Stop Stack Update After Image Preparation Failure
+
+When a manual Update of a running stack prepares images for two services,
+and one image downloads successfully while the other fails, stop before
+changing either service's containers. Report the preparation failure and
+which image was already prepared; keep the successfully downloaded image.
+Prepare before applying in this scenario so the failed preparation cannot
+result in a partial container update. A later failure during container
+application is not covered by this guarantee and does not imply rollback.
+
+**Approval:** On 2026-11-25 the owner selected stopping before container changes
+for this two-service image-download failure. Other preparation failures,
+concurrency, cancellation and other application-phase failure handling remain
+open; UPD-013 records a separate application failure scenario.
+
+**Source provenance:** Direct standalone owner decision; no broader source
+update-execution policy is adopted.
+
+**Enforcement:** Not implemented or verified.
+
+### UPD-013: Application Failure After Partial Update
+
+When a manual stack Update has changed one service and another service fails
+during application, do not terminate an in-progress Compose operation solely
+because of that failure. Let it finish; it may make further changes while
+doing so. After the operation finishes, stop further manager-initiated update
+work, report the job as failed with partial changes, and refresh observable
+stack state. Observed state is not proof of every effect or of rollback. Do not
+automatically roll back the completed changes.
+
+**Approval:** On 2026-11-25 the owner selected stopping further work and
+reporting partial failure, with the explicit qualification that an in-process
+Compose operation must be allowed to finish. Explicit user-requested Force
+stop remains governed separately by OPS-010. Other application failures,
+timeouts and recovery mechanics remain open.
+
+**Source provenance:** Direct standalone owner decision; no broader source
+update-execution policy is adopted.
+
+**Enforcement:** Not implemented or verified.
+
+### UPD-014: Select Runtime Targets At Start And Narrow Before Application
+
+For ordinary manual Update, determine eligible existing running targets when
+the job begins execution, using its OPS-017 saved resolved configuration rather
+than freezing runtime eligibility at submission. A preceding queued Up can
+therefore make a target eligible before Update starts, subject to the existing
+scope and stopped/never-deployed protections.
+
+After image preparation and before application, check runtime eligibility again
+and only narrow the application targets. Leave a target that was stopped during
+preparation unchanged and report that its update was not applied. Do not expand
+application to targets that started only during preparation. Preparing eligible
+images for stopped services remains allowed under UPD-008/011; preparation is
+not an applied container update.
+
+This does not re-resolve current Compose files or replace the confirmed
+snapshot. Exact profile/dependency scope, mixed running/stopped replicas,
+container replacement/identity checks and races during application remain to
+settle or verify. Observing a running state is not a lock against external
+Docker clients.
+
+**Approval:** On 2026-11-26 the owner selected execution-start target selection
+followed by narrowing-only revalidation before application. The reviewed
+example allows a queued Up to start web before Update begins, but leaves web
+stopped if someone stops it during image preparation. No expansion to targets
+started during preparation was approved.
+
+**Source provenance:** Direct standalone owner selection of the bounded runtime
+timing proposal; source-plugin execution-time scope is not adopted wholesale.
+
+**Enforcement:** Not implemented or verified. No executor or runtime target
+revalidation exists.
+
+### UPD-015: Include Defined Running Services From Inactive Profiles
+
+Ordinary manual stack Update includes an otherwise eligible existing running
+service that remains defined in the confirmed configuration, even when its
+profile is inactive in that snapshot. Use UPD-014's execution-start selection
+and narrowing-only revalidation. Retain the inactive service definitions needed
+for this selection in the saved snapshot.
+
+This is an explicit Update-specific targeting rule, not permission to deploy
+other members of the service's profile. Never-deployed and stopped services
+remain protected by UPD-007/008/011. Up continues to follow its confirmed
+profile selection. Services absent from the confirmed configuration are not
+implicitly adopted by this rule. Dependency and mixed-replica handling remain
+separate from this profile boundary.
+
+**Approval:** On 2026-11-26 the owner selected including a running worker that
+remains defined in Update's confirmed snapshot despite its inactive profile,
+without creating or starting other inactive-profile services.
+
+**Source provenance:** Direct standalone owner selection. Compose Specification
+`15-profiles.md` permits explicit service targeting to activate its profile;
+it does not require this manager Update policy or prove executor support.
+Source STK-PROFILES-05's broader proposal is not adopted wholesale.
+
+**Enforcement:** Not implemented or verified. Snapshot fidelity and executor
+targeting must preserve the no-additional-deployment boundary.
+
+### UPD-016: Prepare Eligible Images Across All Defined Services
+
+Ordinary manual stack Update prepares eligible images referenced by all
+services defined in its saved confirmed configuration, including services in
+inactive profiles, stopped services and never-deployed services. Preparation
+respects explicit Compose policies under RES-007 and confirmed update
+preferences, including applicable build/rebuild policy. This broadens
+preparation scope, not container application scope.
+
+Prepare the applicable image for the configured reference on the target Docker
+engine, not merely save update-available metadata. Do not rewrite image
+references, replace pinned tags/digests with `latest`, or claim an image is
+ready when preparation failed or was ineligible. UPD-012's reviewed preparation
+failure barrier remains applicable; UPD-017 distinguishes failures for services
+outside application scope.
+
+Leave stopped containers unchanged and do not deploy missing services. A later
+Up/create can use prepared images according to its own confirmed configuration
+and Compose policies. Native Start remains restart of existing containers, not
+application of the prepared image. This is not automatic pending-update
+application on Start, image pinning for future jobs, or a guarantee that images
+survive external pruning. Build-only services and other exact preparation
+eligibility still require policy/support verification; do not claim all
+services became ready merely because the action succeeded for others.
+
+**Approval:** On 2026-11-26 the owner requested preparing the latest applicable
+images for all potential services so their next start can be up to date. After
+the Up-versus-native-Start distinction was explained, the owner selected
+preparing now for the next Up/create while leaving native Start unchanged,
+respecting configured image references and existing build/pull policies.
+
+**Source provenance:** Direct standalone owner direction and clarification,
+extending preparation beyond the stopped-service scenarios without wholesale
+source-plugin Update adoption.
+
+**Enforcement:** Not implemented or verified. No image preparation executor or
+readiness tracking exists.
+
+### UPD-017: Non-Application Preparation Failures Do Not Block Ready Targets
+
+After UPD-014's runtime revalidation, ordinary manual Update may apply its
+remaining eligible targets only if every application target's required image
+preparation succeeded. If preparation failed for any of those targets, preserve
+UPD-012's barrier: do not change any application target's containers and report
+the preparation failure. Successfully prepared images remain available.
+
+A preparation failure for a service outside application scope, such as an
+inactive never-deployed worker, does not by itself block applying the ready
+running targets. Prominently report the failed preparation and distinguish
+the applied target updates from incomplete preparation. Do not report the
+entire job as wholly successful or all services as ready. The failed service
+remains undeployed or unchanged; this does not authorize a retry that expands
+application scope.
+
+This settles the running-web/never-deployed-worker example, without changing
+UPD-013's partial application-failure behavior or promising automatic rollback.
+Exact terminal-state representation and other preparation failures remain to
+design or verify.
+
+**Approval:** On 2026-11-26 the owner selected applying web after its preparation
+succeeds despite a non-application worker's download failure, with prominent
+failure and incomplete-preparation reporting. Preparation failure of an
+application target continues to block all container application.
+
+**Source provenance:** Direct standalone owner selection, extending the broader
+UPD-016 preparation scope without superseding UPD-012's two-application-target
+failure barrier.
+
+**Enforcement:** Not implemented or verified.
+
+### UPD-018: Guarded Running-Copy And Dependency Application
+
+Ordinary manual Update applies only eligible running container copies under
+UPD-014, including eligible inactive-profile services under UPD-015. For a
+service with two running copies and one deliberately stopped copy, update the
+running copies while preserving the stopped copy. Do not expand application
+through dependencies into stopped, missing or otherwise excluded services.
+
+If the selected executor cannot safely preserve that application boundary,
+explicitly decline the affected application rather than starting protected
+containers or claiming success. Report what was prepared, applied or not
+applied. This does not weaken UPD-012/017's preparation barrier or UPD-013's
+partial-failure reporting.
+
+Preparation follows confirmed build/pull preferences and explicit Compose
+policies; do not silently fall back in a way that bypasses them. Unsupported
+preparation/targeting is reported, not treated as ready. Native service Up
+dependency behavior under UPD-010 remains a distinct action scope, not a reason
+to turn ordinary Update into Up. Automatic updating is deferred.
+
+**Approval:** On 2026-11-26 the owner approved guarded running-copy-only Update,
+no dependency scope expansion and explicit refusal where safe execution is
+unsupported, as part of the remaining prototype policy package.
+
+**Source provenance:** Direct standalone approval; no claim that a particular
+Compose SDK already supports selective-copy application.
+
+**Enforcement:** Not implemented or verified.
+
+## Dependencies
+
+- Depends on [RES](project-resolution.md) for accepted identity and Compose
+  inputs, including RES-007's explicit Compose-option precedence over manager
+  preferences; target selection and environment details still need review.
+- Consumed by [LIVE](live-state.md) for eventual presentation of update evidence.
+  Checking and downloaded-image readiness must not be presented as an applied
+  container update.
+- Shares a boundary with [OPS](operation-coordination.md) when optional
+  preparation or application mutates images or containers. Check concurrency
+  and evidence invalidation remain open. OPS-017 owns saved confirmed resolved
+  configuration for initial manual Update jobs; UPD continues to own runtime
+  eligibility and preparation/application effects, not a frozen Docker state.
+- Shares a boundary with [ACT-001](stack-actions.md#act-001-selected-deployment-scope-for-pull-and-up)
+  for stack Pull & Up deployment scope versus manual Update and service actions.
+
+## Acceptance Cases
+
+- With default settings, a check may query registry metadata but does not pull,
+  build, change containers or edit Compose project files.
+- If the pull target cannot be determined accurately, the affected comparison
+  is inconclusive rather than falsely current or update-available.
+- Controlled parity tests must compare checker-selected config identity with
+  actual Docker pull selection for supported Engine/store and omitted/explicit
+  platform contexts, including applicable amd64 variants and Docker-selected
+  fallback. Source inspection alone does not establish parity.
+- Detecting or downloading a different image is not, by itself, evidence that
+  an existing container was updated.
+- When UPD-002 applies, successful preparation of B leaves the container on A
+  and reports B ready to apply. Failed or unverified preparation does not.
+- With the global pull-on-check default Off, an explicitly On stack is enabled
+  and an inheriting stack is disabled. After the global default changes to On,
+  the inheriting stack becomes enabled and an explicit Off stack remains Off.
+- With the default rebuild-on-update setting and no separately applicable
+  build requirement, an Update does not request an extra build merely because
+  the service has a build recipe.
+- A stack inheriting rebuild-on-update follows changes to the global default;
+  an explicitly On or Off stack retains its own choice. Saving the preference
+  does not itself build or update the stack.
+- Under UPD-006, downloading newer base B does not build the app or change its
+  existing container and is reported as requiring a rebuild, not as a ready
+  application update.
+- With pull-on-check On and explicit `build.pull: false`, a check reports an
+  accurately detected newer base but does not automatically download it and
+  explains the policy.
+- In the UPD-007 same-profile example, manual Update does not create or start
+  the never-deployed worker while updating the existing web service.
+- In the UPD-008 mixed-service example, image preparation leaves the stopped
+  importer container unchanged and is not reported as applied to it.
+- A targeted update-and-start choice identifies its service scope and is not
+  presented as the same action as stack-level Pull & Up.
+- A service-level update-and-start request follows Compose dependency handling
+  and warns before confirmation that dependencies may also change.
+- A queued Up starts an eligible web target before ordinary Update begins;
+  Update can select that running target using its saved configuration.
+- If web is stopped during Update's image preparation, application leaves it
+  unchanged and reports that it was not updated.
+- A target that starts only during preparation is not added to that job's
+  application targets.
+- A running worker defined in the confirmed snapshot remains eligible for
+  Update despite an inactive profile; other never-deployed profile members are
+  not created or started.
+- Eligible image preparation includes defined inactive-profile and
+  never-deployed services without changing their deployment state.
+- Preparation retains configured image references and explicit policies. A
+  later Up/create may use prepared images; native Start of an existing stopped
+  container still uses that container's image.
+- Web's preparation succeeds and an inactive never-deployed worker's fails:
+  web may update, the worker remains undeployed, and the job visibly reports
+  the worker failure and incomplete preparation rather than wholly succeeding.
+- If an application target's required preparation fails, no application
+  target's containers change even when another target's image is ready.
+- With two running copies and one stopped copy, Update changes only eligible
+  running copies; if the executor cannot preserve the stopped copy, report
+  the declined application rather than silently starting it.
+- Update does not start an excluded dependency or bypass confirmed preparation
+  policies through an implicit fallback.
+
+## Decisions
+
+- 2026-11-24: Owner selected check-only by default and accurate Docker pull
+  target correspondence, including architecture variants. Pull-on-check may
+  prepare a detected newer image without applying it under UPD-002; UPD-003
+  selects global-default and per-stack inheritance for that preference.
+- 2026-11-24: Owner selected Off by default for proactive rebuild-on-update;
+  UPD-005 selects a global default and per-stack inheritance. Explicit Compose
+  policies, fallback and remaining base-image behavior remain open.
+- 2026-11-24: Owner selected the same pull-on-check setting to download an
+  accurately detected newer build base in the bounded UPD-006 scenario.
+  Explicit `build.pull: false` prevents that automatic base download; this is
+  a manager policy rather than an assertion that Compose prohibits other pulls.
+- 2026-11-24: Owner selected manual Update of the existing running service
+  without deploying a never-deployed service in the same selected profile.
+- 2026-11-24: Owner selected preparation without changing a separately stopped
+  importer during ordinary manual Update of a stack with a running web service.
+- 2026-11-24: Owner distinguished the targeted service action from stack-level
+  Pull and Up; always showing the stack action was a tentative suggestion.
+- 2026-11-24: Owner selected native Compose dependency behavior, with a warning
+  about possible dependency changes, for the service update-and-start action.
+- 2026-11-26: Owner selected UPD-014's execution-start runtime selection and
+  narrowing-only check before application for ordinary manual Update; saved
+  configuration remains fixed under OPS-017.
+- 2026-11-26: Owner selected UPD-015's inclusion of defined running
+  inactive-profile services and UPD-016's broader image preparation, without
+  deploying other services or changing native Start semantics.
+- 2026-11-26: Owner selected UPD-017's distinction between non-application
+  preparation failures and the barrier for failed application-target preparation.
+
+## Verification
+
+No update checker, preparation setting or update executor is implemented or
+verified in this product. Source documentation and bounded source paths were
+inspected, not executed or independently verified.

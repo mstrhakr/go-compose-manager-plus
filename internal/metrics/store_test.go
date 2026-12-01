@@ -89,14 +89,15 @@ func TestChartSeriesKeepsContainerReadingsAndBucketGaps(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	start := time.Date(2026, 11, 22, 21, 0, 0, 0, time.UTC)
+	start := time.Date(2026, 11, 22, 21, 0, 0, 123456789, time.UTC)
 	first, second := strings.Repeat("a", 64), strings.Repeat("b", 64)
 	cpu1, cpu2, rx := 12.0, 18.0, 64.0
 	mem1, mem2 := uint64(1024), uint64(2048)
 	samples := []Sample{
 		{ContainerID: first, Observation: runtime.Observations{Time: start.Add(100 * time.Millisecond), CPUPercent: &cpu1, MemoryUsageBytes: &mem1}},
 		{ContainerID: first, Observation: runtime.Observations{Time: start.Add(900 * time.Millisecond), CPUPercent: &cpu2, MemoryUsageBytes: &mem2, NetworkRxBytesPerSec: &rx}},
-		{ContainerID: first, Observation: runtime.Observations{Time: start.Add(2 * time.Second)}},
+		{ContainerID: first, Observation: runtime.Observations{Time: start.Add(2 * time.Second), CPUPercent: &cpu1}},
+		{ContainerID: first, Observation: runtime.Observations{Time: start.Add(2900 * time.Millisecond)}},
 		{ContainerID: second, Observation: runtime.Observations{Time: start.Add(1500 * time.Millisecond), NetworkTxBytesPerSec: &rx}},
 	}
 	if err := store.Insert(ctx, samples); err != nil {
@@ -116,7 +117,7 @@ func TestChartSeriesKeepsContainerReadingsAndBucketGaps(t *testing.T) {
 		t.Fatalf("first container's selected reading = %#v", got[0].Points)
 	}
 	if got[0].Points[1].CPUPercent != nil || got[0].Points[1].MemoryUsageBytes != nil ||
-		got[0].Points[2].Time != samples[2].Observation.Time {
+		got[0].Points[2].CPUPercent != nil || got[0].Points[2].Time != samples[3].Observation.Time {
 		t.Fatalf("first container gap or later reading = %#v", got[0].Points)
 	}
 	if got[1].Points[0].CPUPercent != nil || got[1].Points[1].NetworkTxBytesPerSec == nil ||
@@ -161,6 +162,42 @@ func TestSelectChartSeriesRejectsUnboundedRanges(t *testing.T) {
 				t.Fatal("expected invalid chart range error")
 			}
 		})
+	}
+}
+
+func TestChartSeriesPartialAndWideBucketsNearTimestampLimit(t *testing.T) {
+	ctx := t.Context()
+	store, err := Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	start := time.Unix(0, math.MaxInt64-int64(3*time.Second)).UTC()
+	id := strings.Repeat("a", 64)
+	samples := []Sample{
+		{ContainerID: id, Observation: runtime.Observations{Time: start.Add(1900 * time.Millisecond)}},
+		{ContainerID: id, Observation: runtime.Observations{Time: start.Add(2900 * time.Millisecond)}},
+	}
+	if err := store.Insert(ctx, samples); err != nil {
+		t.Fatal(err)
+	}
+	for _, bucket := range []time.Duration{2 * time.Second, time.Duration(math.MaxInt64)} {
+		series, err := store.SelectChartSeries(ctx, id, start, start.Add(3*time.Second), bucket)
+		if err != nil || len(series) != 1 {
+			t.Fatalf("bucket %s series = %#v, %v", bucket, series, err)
+		}
+		want := samples
+		if bucket > 3*time.Second {
+			want = samples[1:]
+		}
+		if len(series[0].Points) != len(want) {
+			t.Fatalf("bucket %s points = %#v", bucket, series[0].Points)
+		}
+		for i, sample := range want {
+			if series[0].Points[i].Time != sample.Observation.Time {
+				t.Fatalf("bucket %s selected wrong reading: %#v", bucket, series[0].Points)
+			}
+		}
 	}
 }
 

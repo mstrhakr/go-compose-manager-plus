@@ -57,6 +57,93 @@ bounded same-stack queueing and serialized execution for manual/CI mutations.
 Source STATE-LOCK's mixed busy errors and waits are evidence, not adopted
 timeouts or queue mechanisms. Detailed ordering, cancellation, full-capacity,
 restart and participant/revalidation rules remain open.
+OPS-021 subsequently adds the owner-approved one-hour confirmation lifetime,
+protected retry-record retention and rejection when protected canceled history
+fills its cap. This standalone decision does not import plugin receipt semantics.
+
+On 2026-11-26 OPS-018/019/020 and amendments to OPS-008/009 settle the initial
+execution domains, failure/durability, snapshot protection, worker defaults and
+bounded Force start. Future-job and external-client policies remain distinct.
+Standalone [OPS-017](../contracts/operation-coordination.md#ops-017-confirmed-resolved-configuration-snapshots)
+now owns confirmation-time resolved snapshot comparison and saved configuration
+execution for initial manual jobs. It supersedes OPS-015/016's later-source
+pause/re-resolution for that scope, without adopting plugin snapshot mechanisms
+or deciding background/CI policy. Runtime eligibility and identity-transition
+decisions remain distinct from frozen configuration.
+The internal admission foundation now persists matching confirmed snapshots
+and effective options, with transactional capacity/replacement and pending
+shared-lane ordering tests. This is bounded implementation evidence, not
+source-plugin adoption or verified scheduler/executor/UI behavior. Internal
+normal-job reservations, durable failure pauses and explicit interruption marking
+now have separate focused evidence; see the
+[verification record](../verification.md#durable-action-pause-foundation).
+Standalone [LIVE-010](../contracts/live-state.md#live-010-read-only-resolved-configuration-diff-on-reconfirmation)
+owns the read-only resolved snapshot diff for OPS-017 reconfirmation, with
+server-side sensitive-value redaction. This is not source-plugin editor
+adoption or approval to implement full editing.
+Standalone [OPS-002](../contracts/operation-coordination.md#ops-002-manual-jobs-independent-of-their-viewer)
+also approves manual jobs independent of their viewer with immediate optional
+live output, without adopting source terminal or retention mechanisms.
+
+Standalone [UPD-001](../contracts/image-updates.md#upd-001-check-only-default-and-accurate-pull-target)
+records check-only defaults and accurate Docker pull-target correspondence.
+Source UPD-CHECK-11/12/13 support this bounded decision; source-platform limits,
+other proposed checker rows and rebuild-on-update policy are not wholesale
+standalone approvals. [UPD-002](../contracts/image-updates.md#upd-002-pull-on-check-prepares-without-applying)
+approves a bounded prepare-without-apply scenario.
+[UPD-003](../contracts/image-updates.md#upd-003-pull-on-check-setting-inheritance)
+selects inheritance for pull-on-check only; builds, other settings and update
+execution remain open. [UPD-004](../contracts/image-updates.md#upd-004-rebuild-on-update-default)
+selects an Off default for proactive rebuilding, not the source plugin's
+complete build or fallback policy. [UPD-005](../contracts/image-updates.md#upd-005-rebuild-on-update-setting-inheritance)
+selects global-default and per-stack inheritance for rebuilding.
+[UPD-006](../contracts/image-updates.md#upd-006-pull-on-check-for-a-newer-build-base)
+uses pull-on-check for a bounded base download without claiming the app is built.
+[RES-007](../contracts/project-resolution.md#res-007-explicit-compose-options-take-precedence)
+records the owner's broader Compose-option precedence over manager preferences,
+including the source BOU-18 `build.pull: false` scenario.
+[UPD-007](../contracts/image-updates.md#upd-007-manual-update-does-not-deploy-a-new-profile-service)
+adopts the bounded manual same-profile case from source UPD-RUN-13 without
+settling Force Update or the rest of source profile targeting.
+[UPD-008](../contracts/image-updates.md#upd-008-manual-update-of-a-separately-stopped-service)
+adopts the source UPD-RUN-27 preparation-only default for a separately stopped
+service, without adopting its include-stopped option.
+[UPD-014](../contracts/image-updates.md#upd-014-select-runtime-targets-at-start-and-narrow-before-application)
+adds execution-start runtime selection and narrowing-only pre-application
+revalidation for ordinary manual Update, without broad source-plugin profile,
+dependency or mixed-replica adoption.
+[UPD-015](../contracts/image-updates.md#upd-015-include-defined-running-services-from-inactive-profiles)
+adds defined running inactive-profile services to Update's application scope,
+without adopting STK-PROFILES-05 wholesale or changing Up profile selection.
+[UPD-016](../contracts/image-updates.md#upd-016-prepare-eligible-images-across-all-defined-services)
+extends eligible preparation to all defined services, including inactive and
+never-deployed ones, for later Up/create use without changing native Start.
+[UPD-017](../contracts/image-updates.md#upd-017-non-application-preparation-failures-do-not-block-ready-targets)
+allows ready application despite non-application preparation failures, with
+explicit incomplete-preparation reporting; UPD-012's application-target
+preparation barrier remains.
+[UPD-018](../contracts/image-updates.md#upd-018-guarded-running-copy-and-dependency-application)
+guards running-copy-only application and no dependency expansion; unsupported
+safe execution must be reported, not replaced with Up.
+[RES-009](../contracts/project-resolution.md#res-009-retain-configurations-for-potentially-unreclaimed-deployments)
+and [ACT-008](../contracts/stack-actions.md#act-008-explicit-apply-configuration)
+retain potentially unreclaimed configurations and authorize explicit
+Down-old/Up-new. No source-plugin migration/rollback mechanism is adopted;
+snapshot rollback and editor/save hooks are deferred.
+[UPD-009](../contracts/image-updates.md#upd-009-separate-service-and-stack-action-scope)
+distinguishes targeted service actions from stack-level Pull & Up; source
+OPS-LIFE-04/13 do not automatically settle the standalone action effects.
+[UPD-010](../contracts/image-updates.md#upd-010-native-dependencies-for-service-up)
+chooses native Compose dependency behavior for the service action, a deliberate
+departure from source OPS-LIFE-13's scoped isolation.
+[ACT-001](../contracts/stack-actions.md#act-001-selected-deployment-scope-for-pull-and-up)
+selects deployment scope for the reviewed stack Pull & Up scenario without
+adopting all source preparation behavior.
+[PROJ-012](../contracts/project-membership.md#proj-012-confirmed-stack-and-folder-deletion)
+selects confirmed Down-then-folder deletion for the bounded in-root case,
+including nested data and excluding implicit volume/image removal. Source
+STK-LIFE-10/12 inform it without adopting the plugin's whole Delete workflow.
+The owner later deferred Delete from the initial basic-actions slice.
 
 Later owner clarification in PROJ-008/009 limits the extra activation gate to
 discovery-added stacks. Explicit manual additions and cloning a repository as a

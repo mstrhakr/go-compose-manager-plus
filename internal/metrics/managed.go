@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 )
 
@@ -17,7 +18,8 @@ var (
 
 const evictionBatchSize = 128
 
-// ManagedStore owns its SQLite connection and serializes maintenance and writes.
+// ManagedStore serializes maintenance and writes. History queries use the same
+// single SQLite connection, but can run between write/maintenance transactions.
 // Callers must schedule Maintain even when there are no observations.
 type ManagedStore struct {
 	lock      chan struct{}
@@ -25,7 +27,7 @@ type ManagedStore struct {
 	limit     int64
 	paused    error
 	uncertain error
-	closed    bool
+	closed    atomic.Bool
 }
 
 type storageSnapshot struct {
@@ -160,7 +162,7 @@ func (m *ManagedStore) Maintain(ctx context.Context, now time.Time) error {
 }
 
 func (m *ManagedStore) maintain(ctx context.Context, now time.Time) error {
-	if m.closed {
+	if m.closed.Load() {
 		return errors.New("history store is closed")
 	}
 	if _, err := timestamp(now); err != nil {
@@ -168,9 +170,6 @@ func (m *ManagedStore) maintain(ctx context.Context, now time.Time) error {
 	}
 	if m.uncertain != nil {
 		return m.pause(fmt.Errorf("%w: %w", ErrReconcileWrite, m.uncertain))
-	}
-	if err := m.store.Checkpoint(ctx); err != nil {
-		return m.pause(err)
 	}
 	if _, err := m.store.ExpireHistoryBefore(ctx, now.Add(-time.Hour)); err != nil {
 		return m.pause(err)
@@ -249,7 +248,7 @@ func (m *ManagedStore) Status(ctx context.Context) (ManagedStatus, error) {
 		return ManagedStatus{}, err
 	}
 	defer m.release()
-	if m.closed {
+	if m.closed.Load() {
 		return ManagedStatus{}, errors.New("history store is closed")
 	}
 	files, err := m.store.FileUsage()
@@ -284,7 +283,7 @@ func (m *ManagedStore) AcknowledgeReconciledWrite(ctx context.Context) error {
 		return err
 	}
 	defer m.release()
-	if m.closed {
+	if m.closed.Load() {
 		return errors.New("metrics store is closed")
 	}
 	if m.uncertain == nil {
@@ -305,7 +304,7 @@ func (m *ManagedStore) ReconcilePendingWrite(ctx context.Context) (*PendingWrite
 		return nil, err
 	}
 	defer m.release()
-	if m.closed {
+	if m.closed.Load() {
 		return nil, errors.New("metrics store is closed")
 	}
 	pending, err := m.pendingWrite(ctx)
@@ -429,11 +428,7 @@ func (m *ManagedStore) InsertLogs(ctx context.Context, now time.Time, logs []Log
 }
 
 func (m *ManagedStore) SelectLogs(ctx context.Context, id string, start, end time.Time, limit int) (LogPage, error) {
-	if err := m.acquire(ctx); err != nil {
-		return LogPage{}, err
-	}
-	defer m.release()
-	if m.closed {
+	if m.closed.Load() {
 		return LogPage{}, errors.New("history store is closed")
 	}
 	return m.store.SelectLogs(ctx, id, start, end, limit)
@@ -450,99 +445,63 @@ func withinHistory(now, at time.Time) error {
 }
 
 func (m *ManagedStore) Select(ctx context.Context, id string, start, end time.Time, limit int) ([]Sample, error) {
-	if err := m.acquire(ctx); err != nil {
-		return nil, err
-	}
-	defer m.release()
-	if m.closed {
+	if m.closed.Load() {
 		return nil, errors.New("metrics store is closed")
 	}
 	return m.store.Select(ctx, id, start, end, limit)
 }
 
 func (m *ManagedStore) SelectChartSeries(ctx context.Context, id string, start, end time.Time, bucket time.Duration) ([]ContainerChartSeries, error) {
-	if err := m.acquire(ctx); err != nil {
-		return nil, err
-	}
-	defer m.release()
-	if m.closed {
+	if m.closed.Load() {
 		return nil, errors.New("metrics store is closed")
 	}
 	return m.store.SelectChartSeries(ctx, id, start, end, bucket)
 }
 
 func (m *ManagedStore) SelectEvents(ctx context.Context, id string, start, end time.Time, limit int) ([]Event, error) {
-	if err := m.acquire(ctx); err != nil {
-		return nil, err
-	}
-	defer m.release()
-	if m.closed {
+	if m.closed.Load() {
 		return nil, errors.New("metrics store is closed")
 	}
 	return m.store.SelectEvents(ctx, id, start, end, limit)
 }
 
 func (m *ManagedStore) SelectTimelineEvents(ctx context.Context, id string, start, end time.Time, limit int) ([]Event, error) {
-	if err := m.acquire(ctx); err != nil {
-		return nil, err
-	}
-	defer m.release()
-	if m.closed {
+	if m.closed.Load() {
 		return nil, errors.New("metrics store is closed")
 	}
 	return m.store.SelectTimelineEvents(ctx, id, start, end, limit)
 }
 
 func (m *ManagedStore) SelectObservedContainers(ctx context.Context, start, end time.Time) ([]string, error) {
-	if err := m.acquire(ctx); err != nil {
-		return nil, err
-	}
-	defer m.release()
-	if m.closed {
+	if m.closed.Load() {
 		return nil, errors.New("metrics store is closed")
 	}
 	return m.store.SelectObservedContainers(ctx, start, end)
 }
 
 func (m *ManagedStore) SelectObservedContainersForSources(ctx context.Context, start, end time.Time, samples, states, events, logs bool) ([]string, error) {
-	if err := m.acquire(ctx); err != nil {
-		return nil, err
-	}
-	defer m.release()
-	if m.closed {
+	if m.closed.Load() {
 		return nil, errors.New("history store is closed")
 	}
 	return m.store.SelectObservedContainersForSources(ctx, start, end, samples, states, events, logs)
 }
 
 func (m *ManagedStore) SelectStates(ctx context.Context, id string, start, end time.Time, limit int) ([]State, error) {
-	if err := m.acquire(ctx); err != nil {
-		return nil, err
-	}
-	defer m.release()
-	if m.closed {
+	if m.closed.Load() {
 		return nil, errors.New("metrics store is closed")
 	}
 	return m.store.SelectStates(ctx, id, start, end, limit)
 }
 
 func (m *ManagedStore) SelectLatestState(ctx context.Context, id string) (*State, error) {
-	if err := m.acquire(ctx); err != nil {
-		return nil, err
-	}
-	defer m.release()
-	if m.closed {
+	if m.closed.Load() {
 		return nil, errors.New("history store is closed")
 	}
 	return m.store.SelectLatestState(ctx, id)
 }
 
 func (m *ManagedStore) SelectStateHistory(ctx context.Context, id string, start, end time.Time, limit int) (StateHistory, error) {
-	if err := m.acquire(ctx); err != nil {
-		return StateHistory{}, err
-	}
-	defer m.release()
-	if m.closed {
+	if m.closed.Load() {
 		return StateHistory{}, errors.New("metrics store is closed")
 	}
 	return m.store.SelectStateHistory(ctx, id, start, end, limit)
@@ -606,7 +565,7 @@ func (m *ManagedStore) OpenStateGap(ctx context.Context, id string) (time.Time, 
 		return time.Time{}, false, err
 	}
 	defer m.release()
-	if m.closed {
+	if m.closed.Load() {
 		return time.Time{}, false, errors.New("metrics store is closed")
 	}
 	return m.store.OpenStateGap(ctx, id)
@@ -622,7 +581,7 @@ func (m *ManagedStore) OpenGlobalStateGap(ctx context.Context) (time.Time, bool,
 		return time.Time{}, false, err
 	}
 	defer m.release()
-	if m.closed {
+	if m.closed.Load() {
 		return time.Time{}, false, errors.New("metrics store is closed")
 	}
 	return m.store.OpenGlobalStateGap(ctx)
@@ -631,9 +590,9 @@ func (m *ManagedStore) OpenGlobalStateGap(ctx context.Context) (time.Time, bool,
 func (m *ManagedStore) Close() error {
 	<-m.lock
 	defer m.release()
-	if m.closed {
+	if m.closed.Load() {
 		return errors.New("metrics store is closed")
 	}
-	m.closed = true
+	m.closed.Store(true)
 	return m.store.Close()
 }

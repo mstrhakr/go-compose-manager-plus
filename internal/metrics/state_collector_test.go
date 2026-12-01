@@ -626,6 +626,10 @@ func TestStateWatchersRefreshActivatedScopeWithoutReconnect(t *testing.T) {
 				}
 				close(done)
 			}()
+			defer func() {
+				cancel()
+				<-done
+			}()
 			select {
 			case <-connected:
 			case <-time.After(5 * time.Second):
@@ -647,10 +651,7 @@ func TestStateWatchersRefreshActivatedScopeWithoutReconnect(t *testing.T) {
 					<-done
 					t.Fatal(err)
 				}
-				if len(states) != 0 {
-					if !collector.Status().StateCollecting {
-						t.Fatalf("successful scope reconciliation was not reported active: %#v", collector.Status())
-					}
+				if len(states) != 0 && collector.Status().StateCollecting {
 					cancel()
 					<-done
 					return

@@ -10,6 +10,7 @@ import (
 	"github.com/compose-spec/compose-go/v2/cli"
 	"github.com/compose-spec/compose-go/v2/loader"
 	"github.com/compose-spec/compose-go/v2/template"
+	"github.com/compose-spec/compose-go/v2/types"
 )
 
 type ScanResult struct {
@@ -25,21 +26,30 @@ func ValidateProject(ctx context.Context, root, path string) error {
 
 // ResolveProjectName resolves the native Compose name for a registered path.
 func ResolveProjectName(ctx context.Context, root, path string) (string, error) {
+	project, err := ResolveProject(ctx, root, path)
+	if err != nil {
+		return "", err
+	}
+	return project.Name, nil
+}
+
+// ResolveProject returns the same guarded Compose model used by discovery.
+func ResolveProject(ctx context.Context, root, path string) (*types.Project, error) {
 	if root == "" || filepath.Dir(path) != root || filepath.Clean(path) != path {
-		return "", errors.New("project is outside the saved discovery root")
+		return nil, errors.New("project is outside the saved discovery root")
 	}
 	info, err := os.Lstat(path)
 	if err != nil || !info.IsDir() {
-		return "", errors.New("project directory is unavailable or is a symlink; scan again")
+		return nil, errors.New("project directory is unavailable or is a symlink; scan again")
 	}
 	recognized, err := recognizedProject(path)
 	if err != nil {
-		return "", errors.New("project directory cannot be inspected")
+		return nil, errors.New("project directory cannot be inspected")
 	}
 	if !recognized {
-		return "", errors.New("project Compose file is unavailable; scan again")
+		return nil, errors.New("project Compose file is unavailable; scan again")
 	}
-	return resolveName(ctx, path)
+	return resolveProject(ctx, path)
 }
 
 var errUnsupportedComposeFile = errors.New("COMPOSE_FILE selection is not yet supported during discovery")
@@ -98,25 +108,25 @@ func recognizedProject(path string) (bool, error) {
 }
 
 func resolve(ctx context.Context, path string) error {
-	_, err := resolveName(ctx, path)
+	_, err := resolveProject(ctx, path)
 	return err
 }
 
-func resolveName(ctx context.Context, path string) (string, error) {
+func resolveProject(ctx context.Context, path string) (*types.Project, error) {
 	var missingVariables bool
 	environment := make(map[string]string)
 	envPath := filepath.Join(path, ".env")
 	info, err := os.Stat(envPath)
 	if err == nil {
 		if !info.Mode().IsRegular() {
-			return "", errors.New("project .env is not a regular file")
+			return nil, errors.New("project .env is not a regular file")
 		}
 		environment, missingVariables, err = readLocalEnv(envPath)
 		if err != nil {
-			return "", errors.New("unable to read project interpolation environment")
+			return nil, errors.New("unable to read project interpolation environment")
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return "", errors.New("project .env cannot be accessed")
+		return nil, errors.New("project .env cannot be accessed")
 	}
 	options, err := cli.NewProjectOptions(nil,
 		cli.WithWorkingDirectory(path),
@@ -144,19 +154,19 @@ func resolveName(ctx context.Context, path string) (string, error) {
 	)
 	if err != nil {
 		if errors.Is(err, errUnsupportedComposeFile) {
-			return "", err
+			return nil, err
 		}
-		return "", errors.New("unable to read project interpolation environment")
+		return nil, errors.New("unable to read project interpolation environment")
 	}
 	if len(options.ConfigPaths) == 0 || filepath.Dir(options.ConfigPaths[0]) != path {
-		return "", errors.New("project Compose file is unavailable")
+		return nil, errors.New("project Compose file is unavailable")
 	}
 	project, err := options.LoadProject(ctx)
 	if err != nil {
-		return "", errors.New("unable to resolve Compose inputs; check the project files, permissions and interpolation")
+		return nil, errors.New("unable to resolve Compose inputs; check the project files, permissions and interpolation")
 	}
 	if missingVariables {
-		return "", errors.New("project interpolation refers to unset variables; manager environment is not inherited")
+		return nil, errors.New("project interpolation refers to unset variables; manager environment is not inherited")
 	}
-	return project.Name, nil
+	return project, nil
 }

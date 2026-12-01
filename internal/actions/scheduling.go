@@ -1,0 +1,230 @@
+package actions
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/compose-spec/compose-go/v2/types"
+)
+
+// ClaimNext reports jobs blocked by membership and reserves the first eligible
+// normal job. It is not an executor or authorization to start one.
+func (s *Store) ClaimNext(ctx context.Context) (Job, *types.Project, []BlockedJob, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Job{}, nil, nil, fmt.Errorf("begin action reservation: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, `UPDATE action_settings SET id = id WHERE id = 1`)
+	if err != nil {
+		return Job{}, nil, nil, fmt.Errorf("serialize action reservation: %w", err)
+	}
+	if err := requireUpdated(result, "action settings are unavailable"); err != nil {
+		return Job{}, nil, nil, err
+	}
+	settings, err := readSettings(ctx, tx)
+	if err != nil {
+		return Job{}, nil, nil, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT j.id FROM action_jobs j
+		WHERE j.state = 'pending' AND NOT EXISTS (
+			SELECT 1 FROM discovered_projects p JOIN discovery_settings d ON d.id = 1 AND d.root = p.root
+			WHERE p.path = j.path AND p.root = j.root AND p.active = 1
+		) ORDER BY j.queue_position, j.id`)
+	if err != nil {
+		return Job{}, nil, nil, fmt.Errorf("read actions blocked by project membership: %w", err)
+	}
+	var blocked []BlockedJob
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			_ = rows.Close()
+			return Job{}, nil, nil, fmt.Errorf("read action blocked by project membership: %w", err)
+		}
+		blocked = append(blocked, BlockedJob{ID: id, Reason: ErrProjectUnavailable})
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return Job{}, nil, nil, fmt.Errorf("read actions blocked by project membership: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return Job{}, nil, nil, fmt.Errorf("close blocked action query: %w", err)
+	}
+	var running int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM action_jobs WHERE state = 'running'`).Scan(&running); err != nil {
+		return Job{}, nil, nil, fmt.Errorf("count running actions: %w", err)
+	}
+	if running >= settings.Workers {
+		return Job{}, nil, blocked, ErrNoEligibleJob
+	}
+	job, err := scanJob(tx.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM action_jobs j
+		WHERE j.state = 'pending'
+		AND EXISTS (
+			SELECT 1 FROM discovered_projects p JOIN discovery_settings d ON d.id = 1 AND d.root = p.root
+			WHERE p.path = j.path AND p.root = j.root AND p.active = 1
+		)
+		AND NOT EXISTS (
+			SELECT 1 FROM action_jobs p
+			WHERE p.state = 'pending' AND (p.queue_position < j.queue_position OR
+				(p.queue_position = j.queue_position AND p.id < j.id))
+			AND (p.path = j.path OR (p.engine_id = j.engine_id AND p.project_name = j.project_name))
+		)
+		AND NOT EXISTS (
+			SELECT 1 FROM action_jobs r
+			WHERE r.state = 'running' AND
+				(r.path = j.path OR (r.engine_id = j.engine_id AND r.project_name = j.project_name))
+		)
+		AND NOT EXISTS (
+			SELECT 1 FROM action_pauses p
+			WHERE (p.reason = 'unknown' AND p.path = j.path)
+				OR (p.engine_id = j.engine_id AND p.project_name = j.project_name)
+		)
+		ORDER BY j.queue_position, j.id LIMIT 1`))
+	if errors.Is(err, ErrJobNotFound) {
+		return Job{}, nil, blocked, ErrNoEligibleJob
+	}
+	if err != nil {
+		return Job{}, nil, blocked, err
+	}
+	project, err := configuration(ctx, tx, job.ID)
+	if err != nil {
+		return Job{}, nil, blocked, err
+	}
+	result, err = tx.ExecContext(ctx, `UPDATE action_jobs SET state = 'running' WHERE id = ? AND state = 'pending'`, job.ID)
+	if err != nil {
+		return Job{}, nil, blocked, fmt.Errorf("reserve action job: %w", err)
+	}
+	if err := requireUpdated(result, "pending action is no longer available"); err != nil {
+		return Job{}, nil, blocked, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Job{}, nil, blocked, fmt.Errorf("commit action reservation: %w", err)
+	}
+	job.State = Running
+	return job, project, blocked, nil
+}
+
+// Finish records only an observed result. Unknown does not assert termination.
+func (s *Store) Finish(ctx context.Context, id string, outcome State) error {
+	if outcome != Succeeded && outcome != Failed && outcome != Unknown {
+		return errors.New("invalid action outcome")
+	}
+	var completed any
+	if outcome != Unknown {
+		completed = time.Now().UTC().UnixNano()
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin action outcome: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, `UPDATE action_jobs SET state = ?, completed_at_ns = ?
+		WHERE id = ? AND state = 'running'`, outcome, completed, id)
+	if err != nil {
+		return fmt.Errorf("record action outcome: %w", err)
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("verify action outcome: %w", err)
+	}
+	if count != 1 {
+		return ErrJobNotRunning
+	}
+	if outcome != Succeeded {
+		_, err := tx.ExecContext(ctx, `INSERT INTO action_pauses(job_id, path, engine_id, project_name, reason)
+			SELECT id, path, engine_id, project_name, state FROM action_jobs WHERE id = ?`, id)
+		if err != nil {
+			return fmt.Errorf("pause action domain: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit action outcome: %w", err)
+	}
+	return nil
+}
+
+// RecoverInterrupted requires exclusive manager startup, after all prior
+// manager instances have stopped; it cannot establish that Docker work stopped.
+func (s *Store) RecoverInterrupted(ctx context.Context) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin interrupted action recovery: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(ctx, `INSERT INTO action_pauses(job_id, path, engine_id, project_name, reason)
+		SELECT id, path, engine_id, project_name, 'unknown' FROM action_jobs WHERE state = 'running'`)
+	if err != nil {
+		return 0, fmt.Errorf("pause interrupted action domains: %w", err)
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE action_jobs SET state = 'unknown', completed_at_ns = NULL WHERE state = 'running'`)
+	if err != nil {
+		return 0, fmt.Errorf("recover interrupted action jobs: %w", err)
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("verify interrupted action recovery: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit interrupted action recovery: %w", err)
+	}
+	return count, nil
+}
+
+func (s *Store) Pauses(ctx context.Context) ([]Pause, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT job_id, path, engine_id, project_name, reason
+		FROM action_pauses ORDER BY job_id`)
+	if err != nil {
+		return nil, fmt.Errorf("read action pauses: %w", err)
+	}
+	defer rows.Close()
+	pauses := []Pause{}
+	for rows.Next() {
+		var pause Pause
+		if err := rows.Scan(&pause.JobID, &pause.Path, &pause.EngineID, &pause.ProjectName, &pause.Reason); err != nil {
+			return nil, fmt.Errorf("read action pause: %w", err)
+		}
+		pauses = append(pauses, pause)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read action pauses: %w", err)
+	}
+	return pauses, nil
+}
+
+// ResumePause releases only the specified pause; other pauses remain in force.
+// Callers must authenticate and present the uncertainty warning before consent.
+func (s *Store) ResumePause(ctx context.Context, id string, acknowledgeUnknown bool) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin action resume: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, `UPDATE action_settings SET id = id WHERE id = 1`)
+	if err != nil {
+		return fmt.Errorf("serialize action resume: %w", err)
+	}
+	if err := requireUpdated(result, "action settings are unavailable"); err != nil {
+		return err
+	}
+	var reason State
+	err = tx.QueryRowContext(ctx, `SELECT reason FROM action_pauses WHERE job_id = ?`, id).Scan(&reason)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrPauseNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("read action pause for resume: %w", err)
+	}
+	if reason == Unknown && !acknowledgeUnknown {
+		return ErrUncertaintyNotAcknowledged
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM action_pauses WHERE job_id = ?`, id); err != nil {
+		return fmt.Errorf("resume action domain: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit action resume: %w", err)
+	}
+	return nil
+}

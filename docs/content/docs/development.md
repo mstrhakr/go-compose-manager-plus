@@ -57,6 +57,68 @@ when their independent source is enabled; retained history is hidden while Off.<
 <p>Go tests use the standard testing and httptest packages. Add table-driven
 configuration tests and handler tests near the implementation. For an individual
 package, run <code>go test -race ./internal/web</code>.</p>
+<p>The initial action foundation uses <code>discovery.ResolveActionProject</code>
+on top of discovery's guarded <code>ResolveProject</code>. It preserves the existing local
+interpolation environment, native default-file selection and explicit errors;
+unsupported <code>COMPOSE_FILE</code> selection is still rejected.
+<code>ConfigurationFingerprint</code> compares resolved configuration, including
+profile-disabled services, without retaining or logging serialized secrets.
+Comments, unused interpolation variables and unrelated application data writes
+do not change the fingerprint. OPS-017 now selects confirmation-time snapshot
+comparison and execution of saved confirmed configuration, superseding the
+earlier queued configuration-change pause for initial manual jobs.</p>
+<p>The internal <code>actions.Store</code> now prepares confirmations, repeats
+resolved-configuration comparison and admits matching pending jobs atomically
+into the protected application database (schema version 9). Effective options
+are retained; a changed model returns a refreshed confirmation without admission.
+Accepted job IDs make confirmation retries attach to existing work. Admission
+rechecks administrator identity/setup, current-root membership and capacity
+under SQLite writer ownership, including explicit pending replacement.
+Caller identity and engine identity must come from trusted server boundaries,
+not browser form fields; public action routes do not exist yet.
+<code>actions.OpenStore</code> owns a separate FULL-synchronous connection to
+the existing application WAL database; close the store when its owner stops.
+The driver applies the durability setting to replacement connections too.
+Ordinary application/session connections retain their previous settings; this
+does not change metrics/logs database ownership.</p>
+<p>Unaccepted confirmations expire after one hour; a configuration-change
+reconfirmation keeps the original deadline. Accepted jobs do not expire on that
+timer: retries attach while their job history remains. Schema 9 stores each
+accepted confirmation's actual deadline so canceled-history cleanup cannot
+discard a still-live retry record. The existing 24-hour/10,000-record canceled
+history policy reclaims only unprotected records. When protected canceled history
+fills the cap, admission fails explicitly without losing a requested replacement.
+Prepare a fresh confirmation after expiry; no public confirmation UI exists yet.</p>
+<p><code>discovery.MarshalConfiguration</code> produces secret-bearing snapshot
+bytes for protected storage; <code>UnmarshalConfiguration</code> restores the
+resolved model without source-file reads. Native canonicalization/defaults,
+inactive service/job selection and resolved config contents are preserved.
+Live action capture resolves inactive service environment/label files without
+enabling those services or changing ordinary inventory discovery. Restoration
+does not reread environment or label files.
+Never render or log raw snapshots. Payload caps are 1 MiB each and initially
+64 MiB total, not filesystem quotas. Snapshots are conservatively retained;
+deployment pins and safe reclamation are still pending. Focused validation is
+<code>CGO_ENABLED=1 go test -race -count=1 ./internal/auth ./internal/actions ./internal/discovery ./internal/composeresolution</code>.
+The scheduler, executor, output/history UI and redacted reconfirmation diff
+remain unimplemented. Snapshot restoration tests do not prove a future lifecycle
+executor avoids rereading environment or source references.</p>
+<p>Internal action reservation uses SQLite writer ownership to select normal
+jobs within the worker limit, preserving pending folder and confirmed
+engine/project order. It returns an explicit list of pending jobs blocked by
+inactive or changed membership while allowing unrelated eligible jobs to
+proceed. It checks saved snapshot integrity before recording a running state.
+A separate internal recovery operation
+marks interrupted running jobs unknown; it must only be invoked after exclusive
+manager startup is established, which the app does not yet enforce. Failed
+runtime lanes and unknown folder/runtime domains are recorded as durable pauses
+independently of job history. Internal resume removes only the selected pause;
+an unknown outcome requires explicit acknowledgement, without changing its
+recorded outcome. Callers must authenticate and present the uncertainty warning;
+there is no public resume control. These primitives are not wired to public
+actions or an executor: global pause, authoritative-storage failure latching,
+safe restart integration, runtime/engine validation and actual lifecycle effects
+remain unfinished.</p>
 <p>For shorter interactive output, use <code>make check QUIET=1</code>.
 Each check announces its start and completion; output is captured and printed
 in full if that check fails. The default remains unchanged. This reduces
@@ -92,6 +154,22 @@ containers without contacting Docker, run:</p>
 reports directory sizes at the end of ingestion and after closing. Its generated
 values and accelerated writes do not model production workloads or peak disk
 usage and must not be used as storage guarantees.</p>
+<p>For a disk-backed history-responsiveness regression without contacting Docker,
+run the following on the filesystem being evaluated:</p>
+<pre><code>CMP_METRICS_DISK_LOAD_TEST=1 go test -count=1 -timeout=5m -v \
+  -exec 'env TMPDIR=/existing/writable/disk-directory' \
+  -run '^TestDiskHistoryResponsivenessDuringCollection$' ./internal/metrics</code></pre>
+<p>The temporary fixture contains 44 containers with 158,400 one-second stats
+observations and recorded state. Managed stats and 44 independent per-container
+log writers continue through twelve requests for identities, aggregate and selected-container charts,
+state/events and selected logs. The test checks a two-second p95 responsiveness
+budget (nearest-rank p95) and a shared five-second deadline per request.
+It also verifies that every log writer and the stats writer committed new data.
+It reports actual times;
+these are regression budgets, not a production latency guarantee. Use real disk,
+not tmpfs, for slow-storage acceptance. This does not populate a full log/event
+hour, run authenticated HTTP pages, reproduce arbitrary host load or test Docker
+driver/network coverage.</p>
 <p>The runtime package also exposes a bounded, on-demand Docker stats snapshot
 and conversion of two consecutive observations to CPU and I/O rates. It does
 not start a collector. The caller must pass the previous observation only for
