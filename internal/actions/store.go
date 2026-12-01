@@ -400,9 +400,16 @@ func scanJob(row rowScanner) (Job, error) {
 		}
 		return Job{}, fmt.Errorf("read action job: %w", err)
 	}
-	if err := json.Unmarshal(options, &job.Options); err != nil {
+	var saved struct {
+		ForceRecreate *bool
+		Wait          *bool
+		Rebuild       *bool
+	}
+	if err := json.Unmarshal(options, &saved); err != nil ||
+		saved.ForceRecreate == nil || saved.Wait == nil || saved.Rebuild == nil {
 		return Job{}, errors.New("saved action options are invalid")
 	}
+	job.Options = Options{ForceRecreate: *saved.ForceRecreate, Wait: *saved.Wait, Rebuild: *saved.Rebuild}
 	job.CreatedAt = time.Unix(0, created).UTC()
 	if completed.Valid {
 		value := time.Unix(0, completed.Int64).UTC()

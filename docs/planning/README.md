@@ -441,9 +441,11 @@ not automatic rollback. Snapshot rollback and full editing are deferred.
 These are approved requirements, not implemented outcomes or measured safety
 limits. Persistent jobs/admission now have focused regression evidence before
 public mutations. The reservation primitive serializes the approved single-job
-folder/runtime domains and records unknown interruptions, but it does not yet
-enforce exclusive startup, resume paused domains or latch authoritative storage
-failures. Next are those scheduler/recovery controls and integration, bounded
+folder/runtime domains and records unknown interruptions. Failure/uncertainty
+pauses now persist independently of historical jobs, with an internal
+acknowledgement-gated resume primitive; the app does not yet enforce exclusive
+startup, provide a public warned resume or latch authoritative storage failures.
+Next are the remaining scheduler/recovery controls and integration, bounded
 output/history with snapshot/deployment protection, actual Up/Down integration
 and disposable outcome checks, manual Update, then action/diff/settings UI and
 explicit Apply configuration as dependencies permit. The owner deferred an

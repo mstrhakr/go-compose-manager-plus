@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -73,11 +74,13 @@ func (s *Store) ClaimNext(ctx context.Context) (Job, *types.Project, []BlockedJo
 		)
 		AND NOT EXISTS (
 			SELECT 1 FROM action_jobs r
-			WHERE (r.state = 'running' AND
-				(r.path = j.path OR (r.engine_id = j.engine_id AND r.project_name = j.project_name)))
-			OR (r.state = 'unknown' AND
-				(r.path = j.path OR (r.engine_id = j.engine_id AND r.project_name = j.project_name)))
-			OR (r.state = 'failed' AND r.engine_id = j.engine_id AND r.project_name = j.project_name)
+			WHERE r.state = 'running' AND
+				(r.path = j.path OR (r.engine_id = j.engine_id AND r.project_name = j.project_name))
+		)
+		AND NOT EXISTS (
+			SELECT 1 FROM action_pauses p
+			WHERE (p.reason = 'unknown' AND p.path = j.path)
+				OR (p.engine_id = j.engine_id AND p.project_name = j.project_name)
 		)
 		ORDER BY j.queue_position, j.id LIMIT 1`))
 	if errors.Is(err, ErrJobNotFound) {
@@ -113,7 +116,12 @@ func (s *Store) Finish(ctx context.Context, id string, outcome State) error {
 	if outcome != Unknown {
 		completed = time.Now().UTC().UnixNano()
 	}
-	result, err := s.db.ExecContext(ctx, `UPDATE action_jobs SET state = ?, completed_at_ns = ?
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin action outcome: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, `UPDATE action_jobs SET state = ?, completed_at_ns = ?
 		WHERE id = ? AND state = 'running'`, outcome, completed, id)
 	if err != nil {
 		return fmt.Errorf("record action outcome: %w", err)
@@ -125,13 +133,33 @@ func (s *Store) Finish(ctx context.Context, id string, outcome State) error {
 	if count != 1 {
 		return ErrJobNotRunning
 	}
+	if outcome != Succeeded {
+		_, err := tx.ExecContext(ctx, `INSERT INTO action_pauses(job_id, path, engine_id, project_name, reason)
+			SELECT id, path, engine_id, project_name, state FROM action_jobs WHERE id = ?`, id)
+		if err != nil {
+			return fmt.Errorf("pause action domain: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit action outcome: %w", err)
+	}
 	return nil
 }
 
 // RecoverInterrupted requires exclusive manager startup, after all prior
 // manager instances have stopped; it cannot establish that Docker work stopped.
 func (s *Store) RecoverInterrupted(ctx context.Context) (int64, error) {
-	result, err := s.db.ExecContext(ctx, `UPDATE action_jobs SET state = 'unknown', completed_at_ns = NULL WHERE state = 'running'`)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin interrupted action recovery: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(ctx, `INSERT INTO action_pauses(job_id, path, engine_id, project_name, reason)
+		SELECT id, path, engine_id, project_name, 'unknown' FROM action_jobs WHERE state = 'running'`)
+	if err != nil {
+		return 0, fmt.Errorf("pause interrupted action domains: %w", err)
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE action_jobs SET state = 'unknown', completed_at_ns = NULL WHERE state = 'running'`)
 	if err != nil {
 		return 0, fmt.Errorf("recover interrupted action jobs: %w", err)
 	}
@@ -139,5 +167,64 @@ func (s *Store) RecoverInterrupted(ctx context.Context) (int64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("verify interrupted action recovery: %w", err)
 	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit interrupted action recovery: %w", err)
+	}
 	return count, nil
+}
+
+func (s *Store) Pauses(ctx context.Context) ([]Pause, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT job_id, path, engine_id, project_name, reason
+		FROM action_pauses ORDER BY job_id`)
+	if err != nil {
+		return nil, fmt.Errorf("read action pauses: %w", err)
+	}
+	defer rows.Close()
+	pauses := []Pause{}
+	for rows.Next() {
+		var pause Pause
+		if err := rows.Scan(&pause.JobID, &pause.Path, &pause.EngineID, &pause.ProjectName, &pause.Reason); err != nil {
+			return nil, fmt.Errorf("read action pause: %w", err)
+		}
+		pauses = append(pauses, pause)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read action pauses: %w", err)
+	}
+	return pauses, nil
+}
+
+// ResumePause releases only the specified pause; other pauses remain in force.
+// Callers must authenticate and present the uncertainty warning before consent.
+func (s *Store) ResumePause(ctx context.Context, id string, acknowledgeUnknown bool) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin action resume: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, `UPDATE action_settings SET id = id WHERE id = 1`)
+	if err != nil {
+		return fmt.Errorf("serialize action resume: %w", err)
+	}
+	if err := requireUpdated(result, "action settings are unavailable"); err != nil {
+		return err
+	}
+	var reason State
+	err = tx.QueryRowContext(ctx, `SELECT reason FROM action_pauses WHERE job_id = ?`, id).Scan(&reason)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrPauseNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("read action pause for resume: %w", err)
+	}
+	if reason == Unknown && !acknowledgeUnknown {
+		return ErrUncertaintyNotAcknowledged
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM action_pauses WHERE job_id = ?`, id); err != nil {
+		return fmt.Errorf("resume action domain: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit action resume: %w", err)
+	}
+	return nil
 }

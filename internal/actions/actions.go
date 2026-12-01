@@ -42,17 +42,19 @@ const (
 )
 
 var (
-	ErrActorUnavailable       = errors.New("action requires a current administrator identity with setup complete")
-	ErrProjectUnavailable     = errors.New("action requires an activated project in the current discovery root")
-	ErrConfigurationChanged   = errors.New("resolved configuration changed; review and confirm again")
-	ErrPendingLimit           = errors.New("pending action limit reached; choose a pending action to replace")
-	ErrQueueFull              = errors.New("global pending action queue is full")
-	ErrReplacementUnavailable = errors.New("replacement action is no longer pending for this folder")
-	ErrSnapshotTooLarge       = errors.New("resolved configuration snapshot exceeds the per-snapshot limit")
-	ErrSnapshotBudget         = errors.New("saved configuration snapshot budget is exhausted")
-	ErrJobNotFound            = errors.New("action job was not found")
-	ErrNoEligibleJob          = errors.New("no action job is eligible to start")
-	ErrJobNotRunning          = errors.New("action job is not running")
+	ErrActorUnavailable           = errors.New("action requires a current administrator identity with setup complete")
+	ErrProjectUnavailable         = errors.New("action requires an activated project in the current discovery root")
+	ErrConfigurationChanged       = errors.New("resolved configuration changed; review and confirm again")
+	ErrPendingLimit               = errors.New("pending action limit reached; choose a pending action to replace")
+	ErrQueueFull                  = errors.New("global pending action queue is full")
+	ErrReplacementUnavailable     = errors.New("replacement action is no longer pending for this folder")
+	ErrSnapshotTooLarge           = errors.New("resolved configuration snapshot exceeds the per-snapshot limit")
+	ErrSnapshotBudget             = errors.New("saved configuration snapshot budget is exhausted")
+	ErrJobNotFound                = errors.New("action job was not found")
+	ErrNoEligibleJob              = errors.New("no action job is eligible to start")
+	ErrJobNotRunning              = errors.New("action job is not running")
+	ErrPauseNotFound              = errors.New("action pause was not found")
+	ErrUncertaintyNotAcknowledged = errors.New("resuming an uncertain action requires explicit acknowledgement")
 )
 
 type Options struct {
@@ -144,6 +146,14 @@ type Job struct {
 type BlockedJob struct {
 	ID     string
 	Reason error
+}
+
+type Pause struct {
+	JobID       string
+	Path        string
+	EngineID    string
+	ProjectName string
+	Reason      State
 }
 
 type Admission struct {

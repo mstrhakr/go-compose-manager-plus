@@ -1845,3 +1845,51 @@ pending job IDs and selects an unrelated eligible job; same-domain predecessors
 are still respected. Corrupt snapshots remain explicit errors. Focused
 `CGO_ENABLED=1 go test -race -count=1 -run 'Test(Claim|ConcurrentClaims|ReservationPersistence|RecoveryKeeps|FailureBlocks)' ./internal/actions`
 passed. No scheduler or public action route consumes these reports yet.
+
+## Durable Action Pause Foundation
+
+**2026-12-01, Linux, `feat/actions`, baseline `445ac97`:** the reservation
+review found that failed and unknown outcomes were being used directly as
+pause records. That made normal resume impossible and could silently release
+a failed lane if job history were removed. Schema v8 backfills existing
+failed/unknown jobs into separate durable pauses. Recording a failure or
+interruption and its pause is atomic; removing job history does not remove a
+pause. Internal resume releases one specific pause and requires explicit
+acknowledgement for unknown outcomes without changing the historical outcome.
+
+`CGO_ENABLED=1 go test -race -count=1 -run 'Test(Claim|ConcurrentClaims|ReservationPersistence|RecoveryKeeps|FailureBlocks|PauseStorageFailure|OpenDatabaseMigratesV[367]|OpenDatabasePreservesLegacyCapture)' ./internal/actions ./internal/auth`
+passed before the additional concurrent-resume case. The expanded run timed out
+after ten minutes in SQLite fsync with a heavily loaded shared host.
+An isolated changed-path race run covering interruption acknowledgement,
+history removal, atomic pause-write failures, concurrent resume across two
+handles and genuine v7 migration then passed for actions and auth.
+`make docs check-docs check-contracts QUIET=1` passed.
+
+`make check QUIET=1` passed vet but timed out in the actions, auth, metrics and
+web packages while the host was heavily loaded; it stopped before JS, browser,
+asset and contract stages. The output includes SQLite activity and fsync waits;
+these timeouts are not passing results. The full check started before the
+additional concurrent-resume test was added.
+
+After resuming, the focused action/auth race selector above was rerun and passed,
+including concurrent resume and rejecting missing or null saved options.
+The latter review fix prevents incomplete saved options from silently becoming
+false defaults when a job is read or claimed.
+`GOFLAGS=-p=1 make check QUIET=1` passed vet and all Go packages other than
+metrics, including actions (141.155s), auth (12.868s) and web (177.462s).
+Metrics failed `TestCollectorRunOptInPersistsEventsAndStopsOnDisable`,
+`TestCollectorStreamsAndPersistsContainerLogs`, and
+`TestLiveReconnectResumesFromAcknowledgedDockerTimestamp`; the package was
+then killed after running too long (725.084s). Only the collector activation
+failure has previously been reproduced on the clean baseline. The full check
+again stopped before JS, browser, asset and contract stages.
+Separately, `make test-js QUIET=1` passed on retry after an initial HTTP test
+server startup timeout; `make check-assets docs check-docs check-contracts
+QUIET=1` and `git diff --check` passed. Browser tests were not run for this
+backend slice.
+
+Resumption is not exposed to users; a future authenticated caller must present
+the required uncertainty warning and consume blocked-job reports. Automatic
+restart recovery, global pause and authoritative-storage failure latching remain
+unwired. Pauses remain protected until explicitly resumed; their storage is not
+currently capped. No Docker actions or native Windows/macOS tests were run.

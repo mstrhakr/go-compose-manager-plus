@@ -14,7 +14,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 7
+const schemaVersion = 8
 
 var (
 	ErrBootstrapComplete = errors.New("initial administrator is already provisioned")
@@ -186,9 +186,40 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version) VALUES (7)`); err != nil {
 			return fmt.Errorf("record database schema version: %w", err)
 		}
+		currentVersion = 7
+	}
+	if currentVersion == 7 {
+		if err := migrateV8(ctx, tx); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version) VALUES (8)`); err != nil {
+			return fmt.Errorf("record database schema version: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit application database migration: %w", err)
+	}
+	return nil
+}
+
+func migrateV8(ctx context.Context, tx *sql.Tx) error {
+	for _, statement := range []string{
+		`CREATE TABLE action_pauses (
+			job_id TEXT PRIMARY KEY NOT NULL,
+			path TEXT NOT NULL,
+			engine_id TEXT NOT NULL,
+			project_name TEXT NOT NULL,
+			reason TEXT NOT NULL CHECK (reason IN ('failed', 'unknown'))
+		)`,
+		`INSERT INTO action_pauses(job_id, path, engine_id, project_name, reason)
+			SELECT id, path, engine_id, project_name, state FROM action_jobs
+			WHERE state IN ('failed', 'unknown')`,
+		`CREATE INDEX action_pauses_folder ON action_pauses(path, reason)`,
+		`CREATE INDEX action_pauses_runtime ON action_pauses(engine_id, project_name)`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("apply database migration v8: %w", err)
+		}
 	}
 	return nil
 }

@@ -69,7 +69,7 @@ comparison and execution of saved confirmed configuration, superseding the
 earlier queued configuration-change pause for initial manual jobs.</p>
 <p>The internal <code>actions.Store</code> now prepares confirmations, repeats
 resolved-configuration comparison and admits matching pending jobs atomically
-into the protected application database (schema version 7). Effective options
+into the protected application database (schema version 8). Effective options
 are retained; a changed model returns a refreshed confirmation without admission.
 Accepted job IDs make confirmation retries attach to existing work. Admission
 rechecks administrator identity/setup, current-root membership and capacity
@@ -95,10 +95,14 @@ proceed. It checks saved snapshot integrity before recording a running state.
 A separate internal recovery operation
 marks interrupted running jobs unknown; it must only be invoked after exclusive
 manager startup is established, which the app does not yet enforce. Failed
-runtime lanes and unknown folder/runtime domains remain blocked without a
-resume control. These primitives are not wired to public actions or an executor:
-global pause, authoritative-storage failure latching, safe restart integration,
-runtime/engine validation and actual lifecycle effects remain unfinished.</p>
+runtime lanes and unknown folder/runtime domains are recorded as durable pauses
+independently of job history. Internal resume removes only the selected pause;
+an unknown outcome requires explicit acknowledgement, without changing its
+recorded outcome. Callers must authenticate and present the uncertainty warning;
+there is no public resume control. These primitives are not wired to public
+actions or an executor: global pause, authoritative-storage failure latching,
+safe restart integration, runtime/engine validation and actual lifecycle effects
+remain unfinished.</p>
 <p>For shorter interactive output, use <code>make check QUIET=1</code>.
 Each check announces its start and completion; output is captured and printed
 in full if that check fails. The default remains unchanged. This reduces

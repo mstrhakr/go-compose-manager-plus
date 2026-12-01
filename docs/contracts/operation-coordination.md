@@ -339,7 +339,9 @@ reboot recovery. This standalone decision does not adopt its receipt mechanism.
 persisted running jobs unknown and conservatively blocks their folder and
 runtime domains. It requires exclusive manager startup, which is not yet
 enforced. It is not wired into startup, does not request a fresh state snapshot
-or provide warned resumption, and does not prove that Docker work stopped.
+or provide a warned public resumption, and does not prove that Docker work
+stopped. An internal resume primitive requires explicit uncertainty
+acknowledgement and preserves the unknown outcome.
 On 2026-12-01 the owner deferred both an app-enforced duplicate-process guard
 and startup recovery until executor integration; keep this primitive unwired
 until that slice establishes its startup safety boundary.
@@ -816,7 +818,10 @@ storage-failure tests reject acceptance and preserve the pending replacement
 target. Internal reservation verifies active membership and snapshot integrity
 before marking a job running, and refuses starts when the reservation write
 fails. Recorded failed runtime lanes and unknown folder/runtime domains are
-conservatively blocked, without a resume control. The primitive does not
+conservatively blocked by durable pauses independent of job-history retention.
+Internal resumption releases only the specified pause and requires explicit
+acknowledgement for unknown outcomes; public authentication and warning
+presentation are not wired. The primitive does not
 implement an application-wide storage-failure latch, execution, or integrated
 restart recovery. Exactly-once execution across the database and Docker is not
 promised.

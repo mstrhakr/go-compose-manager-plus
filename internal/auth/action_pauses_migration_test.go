@@ -1,0 +1,68 @@
+package auth
+
+import (
+	"context"
+	"database/sql"
+	"path/filepath"
+	"testing"
+)
+
+func TestOpenDatabaseMigratesV7ActionPauses(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := sql.Open("sqlite", filepath.Join(dir, "app.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	for i, migration := range []func(context.Context, *sql.Tx) error{migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7} {
+		if err := migration(ctx, tx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations VALUES (?)`, i+1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, statement := range []string{
+		`UPDATE app_state SET value = '1' WHERE key = 'bootstrap_complete'`,
+		`INSERT INTO users VALUES ('user', 'admin', 'fixture-hash', 0, 1, 123)`,
+		`INSERT INTO action_snapshots VALUES ('snapshot', 'fingerprint', X'01')`,
+		`INSERT INTO action_jobs VALUES ('failed', 'user', '/root/a', '/root', 'engine', 'project', 'up', X'7b7d', 'snapshot', 'failed', 1, 10, 20)`,
+		`INSERT INTO action_jobs VALUES ('unknown', 'user', '/root/b', '/root', 'engine', 'other', 'down', X'7b7d', 'snapshot', 'unknown', 2, 11, NULL)`,
+		`INSERT INTO action_jobs VALUES ('pending', 'user', '/root/c', '/root', 'engine', 'third', 'up', X'7b7d', 'snapshot', 'pending', 3, 12, NULL)`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	database, err := OpenDatabase(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.SQL.Close()
+	var count int
+	if err := database.SQL.QueryRowContext(ctx, `SELECT COUNT(*) FROM action_pauses
+		WHERE (job_id = 'failed' AND path = '/root/a' AND reason = 'failed')
+		OR (job_id = 'unknown' AND path = '/root/b' AND reason = 'unknown')`).Scan(&count); err != nil || count != 2 {
+		t.Fatalf("migrated pauses = %d, error = %v", count, err)
+	}
+	if err := database.SQL.QueryRowContext(ctx, `SELECT COUNT(*) FROM action_jobs`).Scan(&count); err != nil || count != 3 {
+		t.Fatalf("retained jobs = %d, error = %v", count, err)
+	}
+	if err := database.SQL.QueryRowContext(ctx, `SELECT COUNT(*) FROM action_pauses`).Scan(&count); err != nil || count != 2 {
+		t.Fatalf("unexpected pauses = %d, error = %v", count, err)
+	}
+}

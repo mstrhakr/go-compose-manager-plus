@@ -110,6 +110,13 @@ app-enforced duplicate-process guard and recovery startup wiring until executor
 integration. The lock proposal is superseded; no multi-replica guarantee is
 approved. The internal recovery primitive remains unwired.
 
+2026-12-01, `feat/actions`, after `445ac97`: OPS-006/019 internal pause state is
+persisted separately from job history. Migration backfills recorded failures
+and unknown outcomes; a confirmed internal resume releases a single cause,
+requiring explicit acknowledgement for uncertainty. This does not implement a
+public warning, startup recovery, scheduler or executor. See
+[verification](../verification.md#durable-action-pause-foundation).
+
 ## Standalone Owner Refinement
 
 2026-11-26, product revision `18de55b`: the owner explicitly approved the
