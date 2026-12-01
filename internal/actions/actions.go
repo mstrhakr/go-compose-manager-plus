@@ -141,6 +141,11 @@ type Job struct {
 	CompletedAt *time.Time
 }
 
+type BlockedJob struct {
+	ID     string
+	Reason error
+}
+
 type Admission struct {
 	Job          Job
 	PendingCount int

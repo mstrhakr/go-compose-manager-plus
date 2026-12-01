@@ -1834,6 +1834,14 @@ shared-volume replicas are out of current scope. Warned resume/skip controls,
 user queue pause, runtime/engine
 validation, an application-wide storage-failure latch, output, deployment
 retention, multi-identity transitions and lifecycle effects remain unimplemented.
-An ineligible or corrupt first candidate returns an error rather than skipping
-it. No external Docker client is coordinated. These checks do not establish
-complete OPS compliance.
+Corrupt saved configuration returns an error rather than being skipped. No
+external Docker client is coordinated. These checks do not establish complete
+OPS compliance.
+
+**2026-12-01 review follow-up, baseline `dae6b71`:** the earlier reservation
+primitive stopped at the first job with inactive or changed project membership,
+preventing unrelated eligible work. Reservation now reports all such blocked
+pending job IDs and selects an unrelated eligible job; same-domain predecessors
+are still respected. Corrupt snapshots remain explicit errors. Focused
+`CGO_ENABLED=1 go test -race -count=1 -run 'Test(Claim|ConcurrentClaims|ReservationPersistence|RecoveryKeeps|FailureBlocks)' ./internal/actions`
+passed. No scheduler or public action route consumes these reports yet.

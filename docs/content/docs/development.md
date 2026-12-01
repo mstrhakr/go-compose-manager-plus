@@ -89,8 +89,10 @@ remain unimplemented. Snapshot restoration tests do not prove a future lifecycle
 executor avoids rereading environment or source references.</p>
 <p>Internal action reservation uses SQLite writer ownership to select normal
 jobs within the worker limit, preserving pending folder and confirmed
-engine/project order. It checks active membership and saved snapshot integrity
-before recording a running state. A separate internal recovery operation
+engine/project order. It returns an explicit list of pending jobs blocked by
+inactive or changed membership while allowing unrelated eligible jobs to
+proceed. It checks saved snapshot integrity before recording a running state.
+A separate internal recovery operation
 marks interrupted running jobs unknown; it must only be invoked after exclusive
 manager startup is established, which the app does not yet enforce. Failed
 runtime lanes and unknown folder/runtime domains remain blocked without a

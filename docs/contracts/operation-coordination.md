@@ -468,7 +468,8 @@ mechanisms and concurrency limits are not adopted by this direction.
 
 **Enforcement:** An internal reservation primitive applies the current worker
 limit and skips busy domains while preserving folder and runtime-lane pending
-order. It is not a running worker pool or an integrated scheduler. Pause,
+order. It reports jobs blocked by changed membership without stopping unrelated
+eligible jobs. It is not a running worker pool or an integrated scheduler. Pause,
 Force start, priority changes and execution-time validation remain unfinished.
 
 ### OPS-009: Pending Job Priority And Force Start Direction

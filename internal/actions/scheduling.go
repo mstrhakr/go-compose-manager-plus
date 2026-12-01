@@ -9,34 +9,62 @@ import (
 	"github.com/compose-spec/compose-go/v2/types"
 )
 
-// ClaimNext reserves one normal job and returns its verified saved model.
-// This internal primitive is not an executor or an authorization to start one.
-func (s *Store) ClaimNext(ctx context.Context) (Job, *types.Project, error) {
+// ClaimNext reports jobs blocked by membership and reserves the first eligible
+// normal job. It is not an executor or authorization to start one.
+func (s *Store) ClaimNext(ctx context.Context) (Job, *types.Project, []BlockedJob, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return Job{}, nil, fmt.Errorf("begin action reservation: %w", err)
+		return Job{}, nil, nil, fmt.Errorf("begin action reservation: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	result, err := tx.ExecContext(ctx, `UPDATE action_settings SET id = id WHERE id = 1`)
 	if err != nil {
-		return Job{}, nil, fmt.Errorf("serialize action reservation: %w", err)
+		return Job{}, nil, nil, fmt.Errorf("serialize action reservation: %w", err)
 	}
 	if err := requireUpdated(result, "action settings are unavailable"); err != nil {
-		return Job{}, nil, err
+		return Job{}, nil, nil, err
 	}
 	settings, err := readSettings(ctx, tx)
 	if err != nil {
-		return Job{}, nil, err
+		return Job{}, nil, nil, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT j.id FROM action_jobs j
+		WHERE j.state = 'pending' AND NOT EXISTS (
+			SELECT 1 FROM discovered_projects p JOIN discovery_settings d ON d.id = 1 AND d.root = p.root
+			WHERE p.path = j.path AND p.root = j.root AND p.active = 1
+		) ORDER BY j.queue_position, j.id`)
+	if err != nil {
+		return Job{}, nil, nil, fmt.Errorf("read actions blocked by project membership: %w", err)
+	}
+	var blocked []BlockedJob
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			_ = rows.Close()
+			return Job{}, nil, nil, fmt.Errorf("read action blocked by project membership: %w", err)
+		}
+		blocked = append(blocked, BlockedJob{ID: id, Reason: ErrProjectUnavailable})
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return Job{}, nil, nil, fmt.Errorf("read actions blocked by project membership: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return Job{}, nil, nil, fmt.Errorf("close blocked action query: %w", err)
 	}
 	var running int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM action_jobs WHERE state = 'running'`).Scan(&running); err != nil {
-		return Job{}, nil, fmt.Errorf("count running actions: %w", err)
+		return Job{}, nil, nil, fmt.Errorf("count running actions: %w", err)
 	}
 	if running >= settings.Workers {
-		return Job{}, nil, ErrNoEligibleJob
+		return Job{}, nil, blocked, ErrNoEligibleJob
 	}
 	job, err := scanJob(tx.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM action_jobs j
 		WHERE j.state = 'pending'
+		AND EXISTS (
+			SELECT 1 FROM discovered_projects p JOIN discovery_settings d ON d.id = 1 AND d.root = p.root
+			WHERE p.path = j.path AND p.root = j.root AND p.active = 1
+		)
 		AND NOT EXISTS (
 			SELECT 1 FROM action_jobs p
 			WHERE p.state = 'pending' AND (p.queue_position < j.queue_position OR
@@ -53,34 +81,27 @@ func (s *Store) ClaimNext(ctx context.Context) (Job, *types.Project, error) {
 		)
 		ORDER BY j.queue_position, j.id LIMIT 1`))
 	if errors.Is(err, ErrJobNotFound) {
-		return Job{}, nil, ErrNoEligibleJob
+		return Job{}, nil, blocked, ErrNoEligibleJob
 	}
 	if err != nil {
-		return Job{}, nil, err
-	}
-	root, err := projectRoot(ctx, tx, job.Path)
-	if err != nil {
-		return Job{}, nil, err
-	}
-	if root != job.Root {
-		return Job{}, nil, ErrProjectUnavailable
+		return Job{}, nil, blocked, err
 	}
 	project, err := configuration(ctx, tx, job.ID)
 	if err != nil {
-		return Job{}, nil, err
+		return Job{}, nil, blocked, err
 	}
 	result, err = tx.ExecContext(ctx, `UPDATE action_jobs SET state = 'running' WHERE id = ? AND state = 'pending'`, job.ID)
 	if err != nil {
-		return Job{}, nil, fmt.Errorf("reserve action job: %w", err)
+		return Job{}, nil, blocked, fmt.Errorf("reserve action job: %w", err)
 	}
 	if err := requireUpdated(result, "pending action is no longer available"); err != nil {
-		return Job{}, nil, err
+		return Job{}, nil, blocked, err
 	}
 	if err := tx.Commit(); err != nil {
-		return Job{}, nil, fmt.Errorf("commit action reservation: %w", err)
+		return Job{}, nil, blocked, fmt.Errorf("commit action reservation: %w", err)
 	}
 	job.State = Running
-	return job, project, nil
+	return job, project, blocked, nil
 }
 
 // Finish records only an observed result. Unknown does not assert termination.
