@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -32,6 +33,28 @@ type savedConfiguration struct {
 	Configuration resolvedConfiguration
 	ComposeFiles  []string
 	Environment   types.Mapping
+}
+
+// ResolveActionProject captures inactive service inputs without enabling them
+// or changing ordinary discovery's native profile selection.
+func ResolveActionProject(ctx context.Context, root, path string) (*types.Project, error) {
+	project, err := ResolveProject(ctx, root, path)
+	if err != nil || len(project.DisabledServices) == 0 {
+		return project, err
+	}
+	inactive := *project
+	inactive.Services = project.DisabledServices
+	inactive.DisabledServices = nil
+	resolved, err := inactive.WithServicesEnvironmentResolved(false)
+	if err != nil {
+		return nil, errors.New("unable to resolve inactive Compose service environment files")
+	}
+	resolved, err = resolved.WithServicesLabelsResolved(false)
+	if err != nil {
+		return nil, errors.New("unable to resolve inactive Compose service label files")
+	}
+	project.DisabledServices = resolved.Services
+	return project, nil
 }
 
 func configurationModel(project *types.Project) (resolvedConfiguration, error) {
@@ -129,7 +152,7 @@ func UnmarshalConfiguration(data []byte) (*types.Project, error) {
 	if err != nil {
 		return nil, errors.New("configuration snapshot model has invalid defaults")
 	}
-	options := &loader.Options{SkipConsistencyCheck: true, SkipResolveEnvironment: true}
+	options := &loader.Options{SkipConsistencyCheck: true, SkipResolveEnvironment: true, SkipResolveLabels: true}
 	options.SetProjectName(name, true)
 	project, err := loader.ModelToProject(document, options, types.ConfigDetails{
 		WorkingDir: model.WorkingDir, Environment: saved.Environment,

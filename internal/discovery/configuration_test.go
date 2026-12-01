@@ -132,6 +132,7 @@ services:
     image: example:${TAG}
     command: [sh, -c, "echo $$RUNTIME"]
     env_file: service.env
+    label_file: service.labels
     healthcheck:
       test: [CMD, "true"]
       interval: 2s
@@ -145,6 +146,8 @@ services:
   worker:
     image: worker:one
     profiles: [extra]
+    env_file: worker.env
+    label_file: worker.labels
 configs:
   banner:
     environment: CONFIG_DATA
@@ -152,15 +155,18 @@ secrets:
   credential:
     environment: SECRET_DATA
 `,
-		".env":        "TAG=one\nTOKEN=fixture-token\nCONFIG_DATA=fixture-config\nSECRET_DATA=fixture-secret\n",
-		"service.env": "SERVICE_DATA=fixture-environment\n",
+		".env":           "TAG=one\nTOKEN=fixture-token\nCONFIG_DATA=fixture-config\nSECRET_DATA=fixture-secret\n",
+		"service.env":    "SERVICE_DATA=fixture-environment\n",
+		"service.labels": "example.role=web\n",
+		"worker.env":     "WORKER_DATA=inactive-environment\n",
+		"worker.labels":  "example.role=worker\n",
 	}
 	for name, contents := range files {
 		if err := os.WriteFile(filepath.Join(path, name), []byte(contents), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	project, err := ResolveProject(context.Background(), root, path)
+	project, err := ResolveActionProject(context.Background(), root, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,6 +200,11 @@ secrets:
 		restored.Configs["banner"].Content != "fixture-config" ||
 		restored.Secrets["credential"].Content != "fixture-secret" {
 		t.Fatal("snapshot lost resolved environment/config/secret content")
+	}
+	worker := restored.DisabledServices["worker"]
+	if worker.Environment["WORKER_DATA"] == nil || *worker.Environment["WORKER_DATA"] != "inactive-environment" ||
+		restored.Services["web"].Labels["example.role"] != "web" || worker.Labels["example.role"] != "worker" {
+		t.Fatal("snapshot lost inactive environment or resolved service labels")
 	}
 	if _, err := UnmarshalConfiguration(append(data, []byte(`{}`)...)); err == nil {
 		t.Fatal("accepted trailing snapshot data")

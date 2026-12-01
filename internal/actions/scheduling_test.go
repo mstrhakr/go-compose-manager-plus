@@ -48,7 +48,7 @@ func TestConcurrentClaimsAcrossHandlesRespectSharedRuntime(t *testing.T) {
 	}
 	defer second.SQL.Close()
 	results := make(chan error, 2)
-	for _, store := range []*Store{f.store, NewStore(second.SQL)} {
+	for _, store := range []*Store{f.store, openTestStore(t, second.SQL)} {
 		go func(store *Store) {
 			_, _, _, err := store.ClaimNext(f.ctx)
 			results <- err
@@ -189,6 +189,9 @@ func TestRecoveryKeepsUnknownDomainsBlockedAndPendingSnapshot(t *testing.T) {
 	if err := os.Remove(filepath.Join(other, "compose.yaml")); err != nil {
 		t.Fatal(err)
 	}
+	if err := f.store.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if err := f.db.SQL.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +200,7 @@ func TestRecoveryKeepsUnknownDomainsBlockedAndPendingSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.SQL.Close()
-	store := NewStore(db.SQL)
+	store := openTestStore(t, db.SQL)
 	count, err := store.RecoverInterrupted(f.ctx)
 	if err != nil || count != 1 {
 		t.Fatalf("recovered = %d, %v", count, err)
@@ -328,7 +331,7 @@ func TestConcurrentResumeReleasesOnlyTheSelectedPause(t *testing.T) {
 	}
 	defer second.SQL.Close()
 	results := make(chan error, 2)
-	for _, store := range []*Store{f.store, NewStore(second.SQL)} {
+	for _, store := range []*Store{f.store, openTestStore(t, second.SQL)} {
 		go func(store *Store) { results <- store.ResumePause(f.ctx, first.ID, true) }(store)
 	}
 	var resumed, notFound int

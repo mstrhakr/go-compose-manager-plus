@@ -57,8 +57,8 @@ when their independent source is enabled; retained history is hidden while Off.<
 <p>Go tests use the standard testing and httptest packages. Add table-driven
 configuration tests and handler tests near the implementation. For an individual
 package, run <code>go test -race ./internal/web</code>.</p>
-<p>The initial action foundation exposes discovery's guarded Compose model
-through <code>discovery.ResolveProject</code>. It preserves the existing local
+<p>The initial action foundation uses <code>discovery.ResolveActionProject</code>
+on top of discovery's guarded <code>ResolveProject</code>. It preserves the existing local
 interpolation environment, native default-file selection and explicit errors;
 unsupported <code>COMPOSE_FILE</code> selection is still rejected.
 <code>ConfigurationFingerprint</code> compares resolved configuration, including
@@ -75,11 +75,19 @@ Accepted job IDs make confirmation retries attach to existing work. Admission
 rechecks administrator identity/setup, current-root membership and capacity
 under SQLite writer ownership, including explicit pending replacement.
 Caller identity and engine identity must come from trusted server boundaries,
-not browser form fields; public action routes do not exist yet.</p>
+not browser form fields; public action routes do not exist yet.
+<code>actions.OpenStore</code> owns a separate FULL-synchronous connection to
+the existing application WAL database; close the store when its owner stops.
+The driver applies the durability setting to replacement connections too.
+Ordinary application/session connections retain their previous settings; this
+does not change metrics/logs database ownership.</p>
 <p><code>discovery.MarshalConfiguration</code> produces secret-bearing snapshot
 bytes for protected storage; <code>UnmarshalConfiguration</code> restores the
 resolved model without source-file reads. Native canonicalization/defaults,
 inactive service/job selection and resolved config contents are preserved.
+Live action capture resolves inactive service environment/label files without
+enabling those services or changing ordinary inventory discovery. Restoration
+does not reread environment or label files.
 Never render or log raw snapshots. Payload caps are 1 MiB each and initially
 64 MiB total, not filesystem quotas. Snapshots are conservatively retained;
 deployment pins and safe reclamation are still pending. Focused validation is

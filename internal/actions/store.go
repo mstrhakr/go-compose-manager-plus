@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/url"
 	"path/filepath"
 	"time"
 
@@ -22,7 +23,52 @@ type Store struct {
 	db *sql.DB
 }
 
-func NewStore(db *sql.DB) *Store { return &Store{db: db} }
+// OpenStore owns a FULL-synchronous connection to the existing application WAL.
+// Ordinary application/session connections retain their existing settings.
+func OpenStore(ctx context.Context, application *sql.DB) (*Store, error) {
+	var path string
+	if err := application.QueryRowContext(ctx, `SELECT file FROM pragma_database_list WHERE name = 'main'`).Scan(&path); err != nil {
+		return nil, fmt.Errorf("locate authoritative action database: %w", err)
+	}
+	if !filepath.IsAbs(path) {
+		return nil, errors.New("authoritative actions require a file-backed application database")
+	}
+	options := url.Values{
+		"mode":    {"rw"},
+		"_pragma": {"foreign_keys(ON)", "busy_timeout(5000)", "synchronous(FULL)"},
+	}
+	uriPath := filepath.ToSlash(path)
+	if uriPath[0] != '/' {
+		uriPath = "/" + uriPath
+	}
+	dsn := (&url.URL{Scheme: "file", Path: uriPath, RawQuery: options.Encode()}).String()
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, fmt.Errorf("open authoritative action database: %w", err)
+	}
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+	fail := func(err error) (*Store, error) {
+		return nil, errors.Join(err, db.Close())
+	}
+	var mode string
+	if err := db.QueryRowContext(ctx, `PRAGMA journal_mode`).Scan(&mode); err != nil {
+		return fail(fmt.Errorf("read authoritative action journal mode: %w", err))
+	}
+	if mode != "wal" {
+		return fail(errors.New("authoritative actions require the application's WAL journal mode"))
+	}
+	var synchronous int
+	if err := db.QueryRowContext(ctx, `PRAGMA synchronous`).Scan(&synchronous); err != nil {
+		return fail(fmt.Errorf("read authoritative action durability: %w", err))
+	}
+	if synchronous != 2 {
+		return fail(errors.New("authoritative actions require FULL synchronous durability"))
+	}
+	return &Store{db: db}, nil
+}
+
+func (s *Store) Close() error { return s.db.Close() }
 
 type rowReader interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
@@ -158,7 +204,7 @@ func optionValue(value *bool, fallback bool) bool {
 }
 
 func resolveConfirmation(ctx context.Context, c *Confirmation) error {
-	project, err := discovery.ResolveProject(ctx, c.root, c.path)
+	project, err := discovery.ResolveActionProject(ctx, c.root, c.path)
 	if err != nil {
 		return err
 	}

@@ -36,6 +36,32 @@ inspected locally; no SDK version changed. The fingerprint includes disabled
 services without enabling them in the original model. No sibling repository
 was modified and no Docker lifecycle operation was executed.
 
+## Action Foundation Review Corrections
+
+2026-12-01, product baseline `19388b2`, PR #28: review found that native
+compose-go v2.17.0 resolves service environment/label files only for enabled
+services, and that restoring serialized `label_file` declarations could reread
+sources. The bounded correction adds action-only inactive-service input
+resolution without changing enabled profiles or ordinary discovery, and skips
+environment/label file resolution when restoring protected snapshots.
+
+The local Compose Specification at
+`6b3a2a93e77c30ded1aa8264307e74d1208a6eae` was clean. The `env_file` and
+`label_file` sections of `spec.md` and the activation rules in `15-profiles.md`
+were consulted: ordered files contribute container values, explicit environment
+and labels take precedence, and retaining an inactive service does not enable
+it. Compose-go's pinned environment/label resolvers and loader skip options were
+inspected directly. This corrects OPS-017 snapshot fidelity for UPD-015's retained
+service targets; it does not enable execution or claim new jobs/platform support.
+No sibling repository or dependency was changed.
+
+The same review found that action acceptance/reservations inherited the
+application connection's NORMAL synchronous mode. The action store now opens
+and owns a FULL-synchronous connection to the existing application WAL, without
+making normal authenticated page/session writes synchronous at FULL or changing
+the exclusive metrics/log database ownership model. Power-loss behavior remains
+dependent on actual host flush guarantees.
+
 ## Confirmed Action Configuration Snapshot Decision
 
 The later internal implementation is recorded under

@@ -2005,6 +2005,36 @@ Final executed follow-up checks:
 - `make docs check-docs check-assets check-contracts QUIET=1` passed with the
   final documents, all site variants, local links and embedded assets.
 
+## Action Foundation Review Corrections
+
+**2026-12-01, Linux, baseline `19388b2`, OPS-017/019, PR #28:** three confirmed
+review findings were corrected without enabling public actions or Docker effects.
+
+- Action capture resolves inactive services' environment and label files using
+  the pinned Compose SDK while retaining their inactive selection. Ordinary
+  inventory discovery still follows the prior native active-profile behavior.
+- Protected snapshot restoration disables both environment and label file
+  resolution. Saved values remain usable after the files are deleted.
+- The action store owns a FULL-synchronous connection to the application's
+  existing WAL database. Driver configuration applies after connection
+  replacement; ordinary page/session connections retain NORMAL mode. This avoids
+  introducing extra synchronous session commits while enforcing authoritative
+  action acceptance, reservation, outcome and pause durability.
+
+Focused race tests passed for inactive-file reconfirmation, source-independent
+active/inactive snapshots, reconnecting FULL action connections and the existing
+confirmation/persistence loop (actions 8.382s, discovery 1.218s). The complete
+affected-package suite also passed with the race detector (actions 111.554s,
+discovery 8.859s). Actual writer-closure/reopen regressions passed separately
+(2.218s). `make docs check-docs check-contracts QUIET=1` passed. A complete
+application rerun and native hosted verification of this review slice remain
+pending; the unresolved admission-retention policy still blocks delivery.
+These checks inspect SQLite configuration and normal durable transaction behavior,
+not actual power-cut survival or physical storage honesty. A separate review
+finding remains unresolved: canceled-job history cleanup can remove admission
+idempotency records, allowing an old confirmation to be admitted again. No
+confirmation lifetime or receipt-reclamation policy is silently selected here.
+
 The hosted Go timeout exposed a test assuming that committed state and
 `StateCollecting` publish atomically. The watcher test now waits for both and
 cancels/joins its watcher before closing the test HTTP server, including on

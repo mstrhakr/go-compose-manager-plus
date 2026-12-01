@@ -815,7 +815,12 @@ as part of the remaining prototype policy package.
 
 **Enforcement:** Admission commits job, options and snapshot atomically; focused
 storage-failure tests reject acceptance and preserve the pending replacement
-target. Internal reservation verifies active membership and snapshot integrity
+target. The action store owns a FULL-synchronous connection to the existing
+application WAL database, including driver-created replacement connections.
+Ordinary application/session connections keep their existing settings; separate
+metrics/log database ownership is unchanged. This relies on the filesystem's
+flush guarantees, not simulated proof of power-loss safety.
+Internal reservation verifies active membership and snapshot integrity
 before marking a job running, and refuses starts when the reservation write
 fails. Recorded failed runtime lanes and unknown folder/runtime domains are
 conservatively blocked by durable pauses independent of job-history retention.

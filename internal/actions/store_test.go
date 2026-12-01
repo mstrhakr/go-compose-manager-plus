@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mstrhakr/go-compose-manager-plus/internal/auth"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
 )
 
 type fixture struct {
@@ -47,9 +49,38 @@ func newFixture(t *testing.T) *fixture {
 	if _, err := f.db.SQL.ExecContext(f.ctx, `INSERT INTO discovery_settings VALUES (1, ?, 1)`, f.root); err != nil {
 		t.Fatal(err)
 	}
-	f.store = NewStore(f.db.SQL)
+	f.store = openTestStore(t, f.db.SQL)
 	f.path = f.addProject(t, "one", "example")
 	return f
+}
+
+func openTestStore(t *testing.T, application *sql.DB) *Store {
+	t.Helper()
+	store, err := OpenStore(t.Context(), application)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := store.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return store
+}
+
+func TestActionStoreUsesFullDurabilityAcrossConnections(t *testing.T) {
+	f := newFixture(t)
+	f.store.db.SetMaxIdleConns(0)
+	for range 2 {
+		var synchronous int
+		if err := f.store.db.QueryRowContext(f.ctx, `PRAGMA synchronous`).Scan(&synchronous); err != nil || synchronous != 2 {
+			t.Fatalf("authoritative connection durability = %d, want FULL: %v", synchronous, err)
+		}
+	}
+	var applicationSynchronous int
+	if err := f.db.SQL.QueryRowContext(f.ctx, `PRAGMA synchronous`).Scan(&applicationSynchronous); err != nil || applicationSynchronous != 1 {
+		t.Fatalf("ordinary application connection settings changed: %d, %v", applicationSynchronous, err)
+	}
 }
 
 func (f *fixture) addProject(t *testing.T, folder, name string) string {
@@ -86,6 +117,50 @@ func (f *fixture) confirm(t *testing.T, c *Confirmation, replaceID string) Admis
 		t.Fatal(err)
 	}
 	return admission
+}
+
+func TestConfirmationCapturesInactiveServiceInputs(t *testing.T) {
+	f := newFixture(t)
+	compose := "name: example\nservices:\n  web:\n    image: example:one\n  worker:\n    image: worker:one\n    profiles: [extra]\n    env_file: worker.env\n    label_file: worker.labels\n"
+	for name, content := range map[string]string{
+		"compose.yaml": compose, "worker.env": "MODE=one\n", "worker.labels": "example.role=worker\n",
+	} {
+		if err := os.WriteFile(filepath.Join(f.path, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := f.prepare(t, f.path, Update)
+	if err := os.WriteFile(filepath.Join(f.path, "worker.env"), []byte("MODE=two\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.store.Confirm(f.ctx, c, "")
+	var changed *ConfigurationChangedError
+	if !errors.As(err, &changed) {
+		t.Fatalf("inactive environment edit did not require reconfirmation: %v", err)
+	}
+	admission := f.confirm(t, changed.Confirmation, "")
+	for _, name := range []string{"worker.env", "worker.labels"} {
+		if err := os.Remove(filepath.Join(f.path, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	project, err := f.store.Configuration(f.ctx, admission.Job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker := project.DisabledServices["worker"]
+	if len(project.Services) != 1 || len(project.DisabledServices) != 1 ||
+		worker.Environment["MODE"] == nil || *worker.Environment["MODE"] != "two" ||
+		worker.Labels["example.role"] != "worker" {
+		t.Fatal("snapshot lost inactive inputs or changed profile selection")
+	}
+	if name, err := discovery.ResolveProjectName(f.ctx, f.root, f.path); err != nil || name != "example" {
+		t.Fatalf("ordinary discovery unexpectedly requires inactive inputs: %q, %v", name, err)
+	}
+	if _, err := f.store.Prepare(f.ctx, Request{UserID: f.user.ID, AuthVersion: f.user.AuthVersion,
+		Path: f.path, EngineID: "fixture-engine", Action: Update}); err == nil {
+		t.Fatal("new action capture accepted missing inactive inputs")
+	}
 }
 
 func TestConfirmationLoopFreezesOptionsAndPersistsSnapshot(t *testing.T) {
@@ -144,6 +219,9 @@ func TestConfirmationLoopFreezesOptionsAndPersistsSnapshot(t *testing.T) {
 	if repeated.Job.ID != admission.Job.ID || repeated.PendingCount != 1 {
 		t.Fatal("repeated confirmation redispatched an accepted action")
 	}
+	if err := f.store.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if err := f.db.SQL.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +229,7 @@ func TestConfirmationLoopFreezesOptionsAndPersistsSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.store = NewStore(f.db.SQL)
+	f.store = openTestStore(t, f.db.SQL)
 	job, err := f.store.Job(f.ctx, admission.Job.ID)
 	if err != nil || job.Options != admission.Job.Options || job.State != Pending {
 		t.Fatalf("reopened job lost confirmed state: %v", err)
@@ -263,7 +341,7 @@ func TestConcurrentAdmissionsAndRetriesAcrossDatabaseHandles(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer second.SQL.Close()
-	stores := []*Store{f.store, NewStore(second.SQL)}
+	stores := []*Store{f.store, openTestStore(t, second.SQL)}
 	confirmations := []*Confirmation{f.prepare(t, f.path, Up), f.prepare(t, f.path, Down)}
 	type result struct {
 		admission Admission
@@ -383,7 +461,7 @@ func TestGlobalWarningAndCeilingExcludeRunningAndSerializeFinalSlot(t *testing.T
 		t.Fatal(err)
 	}
 	defer second.SQL.Close()
-	stores := []*Store{f.store, NewStore(second.SQL)}
+	stores := []*Store{f.store, openTestStore(t, second.SQL)}
 	results := make(chan error, 2)
 	for i := range stores {
 		go func(i int) {
