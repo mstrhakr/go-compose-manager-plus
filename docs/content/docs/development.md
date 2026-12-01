@@ -138,6 +138,22 @@ containers without contacting Docker, run:</p>
 reports directory sizes at the end of ingestion and after closing. Its generated
 values and accelerated writes do not model production workloads or peak disk
 usage and must not be used as storage guarantees.</p>
+<p>For a disk-backed history-responsiveness regression without contacting Docker,
+run the following on the filesystem being evaluated:</p>
+<pre><code>CMP_METRICS_DISK_LOAD_TEST=1 go test -count=1 -timeout=5m -v \
+  -exec 'env TMPDIR=/existing/writable/disk-directory' \
+  -run '^TestDiskHistoryResponsivenessDuringCollection$' ./internal/metrics</code></pre>
+<p>The temporary fixture contains 44 containers with 158,400 one-second stats
+observations and recorded state. Managed stats and 44 independent per-container
+log writers continue through twelve requests for identities, aggregate and selected-container charts,
+state/events and selected logs. The test checks a two-second p95 responsiveness
+budget (nearest-rank p95) and a shared five-second deadline per request.
+It also verifies that every log writer and the stats writer committed new data.
+It reports actual times;
+these are regression budgets, not a production latency guarantee. Use real disk,
+not tmpfs, for slow-storage acceptance. This does not populate a full log/event
+hour, run authenticated HTTP pages, reproduce arbitrary host load or test Docker
+driver/network coverage.</p>
 <p>The runtime package also exposes a bounded, on-demand Docker stats snapshot
 and conversion of two consecutive observations to CPU and I/O rates. It does
 not start a collector. The caller must pass the previous observation only for

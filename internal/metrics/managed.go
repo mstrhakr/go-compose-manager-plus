@@ -171,9 +171,6 @@ func (m *ManagedStore) maintain(ctx context.Context, now time.Time) error {
 	if m.uncertain != nil {
 		return m.pause(fmt.Errorf("%w: %w", ErrReconcileWrite, m.uncertain))
 	}
-	if err := m.store.Checkpoint(ctx); err != nil {
-		return m.pause(err)
-	}
 	if _, err := m.store.ExpireHistoryBefore(ctx, now.Add(-time.Hour)); err != nil {
 		return m.pause(err)
 	}

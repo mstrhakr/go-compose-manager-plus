@@ -1925,3 +1925,92 @@ subtests completing their history reads inside the one-second read deadline.
 The production Docker deployment and its representative workload have not
 been reproduced; complete-container aggregate gaps, including missing network
 counters, remain unchanged. No lifecycle mutation was enabled or executed.
+
+## Slow-Disk History And Log Write Amplification
+
+**2026-12-01, Linux, `feat/actions`, baseline `e699f14`, LIVE-003:** deployed
+Docker logs on the owner's shared host confirmed identity-query deadlines and
+2.2-3.3-second successful history loads. These were read-only observations; no
+production configuration, data or running container was changed.
+
+The first correction was insufficient: a temporary, disk-backed fixture with
+44 containers and 158,400 observations timed out its second identity/chart
+request after 5.011s during durable collection. This is not a tmpfs-only
+acceptance task. PR #28 remains draft pending the follow-up and delivery gates.
+
+The follow-up uses indexed seeks for the latest full observation per chart
+bucket instead of sorting or decoding every retained sample in Go. Missing fields on the latest
+observation remain missing; neither older values nor partial aggregate totals
+are substituted. Maintenance no longer checkpoints immediately before expiry;
+the post-expiry checkpoint, accounting, bounded eviction and interruption gates
+remain. Live log streams now flush on 128 records, approximately 256 KiB of
+message payload, or a one-second timer. One record can cross the byte threshold;
+each message remains capped at 64 KiB. An unbuffered decoder channel provides
+backpressure, and cancellation/error joins the decoder. Committed-write
+acknowledgements, FULL synchronous mode and SQLite-exclusive ownership remain.
+Uncommitted memory is not durable; this adds no shutdown-flush/replay guarantee.
+
+Executed on disk-backed temporary databases:
+
+- The complete metrics race suite passed (71.033s).
+- Focused burst, quiet-stream timer, 129-record, byte-bound and failed-write
+  cancellation tests passed with the race detector. A 32-line burst uses one
+  durable batch instead of 32; a failed write does not advance the cursor.
+- Existing reconnect and committed-cleanup-failure regressions passed.
+- Chart regressions preserve latest readings, missing buckets/fields, unaligned
+  bucket origins, selected-container isolation and large retained histories.
+- The initial optimized metrics-only workload on the mounted `fuse.shfs`
+  filesystem passed while the race suite ran: 17 requests, median 1.281s,
+  p95 1.378s, maximum 1.482s.
+- The expanded mounted-disk workload including log writes and selected-container
+  chart/state/event/log reads passed: 12 requests, median 1.307s, p95 1.628s,
+  maximum 1.710s. This version used three write batches per writer; a subsequent
+  version keeps both collectors writing throughout the read measurement.
+- With 44 independent per-container writers active throughout, the grouped-query
+  prototype failed its first request after 19.972s while the browser suite was
+  running and host load was approximately 94. This counterexample is not erased
+  by the lighter-load results. After browser activity ended, adjacent mounted-disk
+  control/final runs used the same sustained workload: grouped query median
+  1.304s, maximum 1.915s; indexed bucket seeks median 678ms, maximum 715ms.
+  An earlier indexed-seek run had median 726ms and maximum 1.146s.
+  The measured improvement is not proof of responsiveness under the earlier
+  extreme host pressure. No host processes or production services were stopped.
+
+The final workload retains stats writes and 44 independent 32-record log-burst
+writers throughout twelve read requests, rather than merely starting three
+write batches. It checks a two-second nearest-rank p95, five-second shared
+request contexts, and that every log writer and the stats writer committed
+new data. The event query has no seeded events; this is not event-volume
+capacity evidence.
+
+`make check QUIET=1` passed vet, all Go race packages, build, Node unit and HTTP
+tests before the final indexed-seek refinement. Browser tests reported 92 passed,
+6 skipped and 10 timeouts, including fixture navigation and simple controls,
+during the heavy-load period; the command did not pass or reach its final asset
+and contract stages. `make docs check-docs check-contracts QUIET=1` passed all
+documentation variants, local links and contract structure. The final query
+passed chart race regressions and partial/oversized-bucket timestamp-limit
+coverage. A final full check is recorded separately when completed.
+
+Final executed follow-up checks:
+
+- The final mounted-disk workload passed including committed data from all 44
+  log writers and newly collected stats: 12 requests, median 708ms, nearest-rank
+  p95/maximum 806ms (18.862s including setup and cleanup).
+- The final `make check QUIET=1` again passed vet, all Go race packages, build,
+  Node unit and HTTP tests. Browser results improved to 100 passed, 6 skipped,
+  with two Firefox timeouts (Observability navigation and theme reload).
+  Both failed cases then passed together with one Firefox worker, without
+  changing test timeouts (21.1s). Neither complete `make check` run was green.
+- `make docs check-docs check-assets check-contracts QUIET=1` passed with the
+  final documents, all site variants, local links and embedded assets.
+
+The hosted Go timeout exposed a test assuming that committed state and
+`StateCollecting` publish atomically. The watcher test now waits for both and
+cancels/joins its watcher before closing the test HTTP server, including on
+assertion failure. Production status-publication semantics are unchanged.
+
+These fixtures are not a full log/event-hour, authenticated-page benchmark or
+proof of arbitrary overload tolerance. Native hosted platforms, the new dev
+image and actual Docker network-counter availability still need separate
+verification. Strict network aggregate gaps are not silently changed to zero.

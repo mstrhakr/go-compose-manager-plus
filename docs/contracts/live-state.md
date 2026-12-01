@@ -1262,6 +1262,17 @@ baseline/state/gap snapshot. This does not promise reads during an active
 SQLite transaction or alter complete-bucket aggregate semantics. See the
 [verification record](../verification.md#history-read-contention-correction).
 
+The owner requested a multifaceted slow-disk correction after representative
+disk testing showed that read interleaving alone still timed out. The follow-up
+reduces chart payloads in SQLite to the latest observation per container/bucket,
+removes the redundant checkpoint before expiry while retaining the checkpoint
+needed for accounting, and batches followed log output by bounded count/bytes
+with a one-second timer. Durability, exclusive ownership, cursor acknowledgement
+after commit, pressure safeguards and complete-bucket aggregate gaps remain
+unchanged. The timer is an implementation detail of the approved bounded live
+stream, not a new Custom cadence setting or approval of unresolved stop/flush
+guarantees. See the [slow-disk follow-up evidence](../verification.md#slow-disk-history-and-log-write-amplification).
+
 The aggregate Overview presentation slice was exercised on Linux on
 2026-11-23. `make check QUIET=1` and `make docs && make check-docs` passed.
 Regressions verify complete-bucket sums, gaps for incomplete aggregate buckets,
