@@ -446,7 +446,9 @@ enforce exclusive startup, resume paused domains or latch authoritative storage
 failures. Next are those scheduler/recovery controls and integration, bounded
 output/history with snapshot/deployment protection, actual Up/Down integration
 and disposable outcome checks, manual Update, then action/diff/settings UI and
-explicit Apply configuration as dependencies permit.
+explicit Apply configuration as dependencies permit. The owner deferred an
+app-enforced duplicate-process guard and restart recovery until executor
+integration; shared-volume replicas are not in current scope.
 
 On 2026-11-22 the owner selected opt-in per-container metrics and historical
 views as the next direction, including real dashboard charts, a summary-focused

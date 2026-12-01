@@ -103,6 +103,13 @@ the app. This is not an integrated scheduler, executor, complete recovery flow
 or lifecycle verification; see the
 [verification record](../verification.md#internal-action-reservation-foundation).
 
+On 2026-12-01, the owner considered an OS-held per-data-directory lock as a
+precondition for restart recovery. After clarifying that shared-volume replicas
+are out of scope and not a product need, the owner deferred both an
+app-enforced duplicate-process guard and recovery startup wiring until executor
+integration. The lock proposal is superseded; no multi-replica guarantee is
+approved. The internal recovery primitive remains unwired.
+
 ## Standalone Owner Refinement
 
 2026-11-26, product revision `18de55b`: the owner explicitly approved the

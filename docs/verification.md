@@ -1828,7 +1828,10 @@ Node, HTTP and asset checks; browser tests were not run for this backend slice.
 
 The primitives are not connected to an executor, worker loop, startup or UI.
 Exclusive startup is a caller precondition for interruption recovery and is not
-enforced. Warned resume/skip controls, user queue pause, runtime/engine
+enforced. On 2026-12-01 the owner deferred both an app-enforced duplicate-
+process guard and restart-recovery startup wiring until executor integration;
+shared-volume replicas are out of current scope. Warned resume/skip controls,
+user queue pause, runtime/engine
 validation, an application-wide storage-failure latch, output, deployment
 retention, multi-identity transitions and lifecycle effects remain unimplemented.
 An ineligible or corrupt first candidate returns an error rather than skipping

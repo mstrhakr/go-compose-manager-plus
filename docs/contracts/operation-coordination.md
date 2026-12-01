@@ -340,6 +340,9 @@ persisted running jobs unknown and conservatively blocks their folder and
 runtime domains. It requires exclusive manager startup, which is not yet
 enforced. It is not wired into startup, does not request a fresh state snapshot
 or provide warned resumption, and does not prove that Docker work stopped.
+On 2026-12-01 the owner deferred both an app-enforced duplicate-process guard
+and startup recovery until executor integration; keep this primitive unwired
+until that slice establishes its startup safety boundary.
 
 ### OPS-007: Confirmed Unstarted Manual Restart After App Restart
 
@@ -1139,6 +1142,11 @@ interruption/restart cases.
   default/bounds/resizing and OPS-009 bounded Force start. Earlier open items
   above are historical where these bounded decisions settle them; external
   clients, future jobs and technical verification remain qualified.
+- 2026-12-01: The owner initially selected a cross-platform process lock before
+  restart recovery, then clarified that shared-volume replicas are out of scope
+  and deferred both the duplicate-process guard and recovery startup wiring
+  until executor integration. The lock would only guard two processes using
+  one data directory; it is not a replica/load-balancing feature.
 
 ## Verification
 
