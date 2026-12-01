@@ -69,7 +69,7 @@ comparison and execution of saved confirmed configuration, superseding the
 earlier queued configuration-change pause for initial manual jobs.</p>
 <p>The internal <code>actions.Store</code> now prepares confirmations, repeats
 resolved-configuration comparison and admits matching pending jobs atomically
-into the protected application database (schema version 8). Effective options
+into the protected application database (schema version 9). Effective options
 are retained; a changed model returns a refreshed confirmation without admission.
 Accepted job IDs make confirmation retries attach to existing work. Admission
 rechecks administrator identity/setup, current-root membership and capacity
@@ -81,6 +81,14 @@ the existing application WAL database; close the store when its owner stops.
 The driver applies the durability setting to replacement connections too.
 Ordinary application/session connections retain their previous settings; this
 does not change metrics/logs database ownership.</p>
+<p>Unaccepted confirmations expire after one hour; a configuration-change
+reconfirmation keeps the original deadline. Accepted jobs do not expire on that
+timer: retries attach while their job history remains. Schema 9 stores each
+accepted confirmation's actual deadline so canceled-history cleanup cannot
+discard a still-live retry record. The existing 24-hour/10,000-record canceled
+history policy reclaims only unprotected records. When protected canceled history
+fills the cap, admission fails explicitly without losing a requested replacement.
+Prepare a fresh confirmation after expiry; no public confirmation UI exists yet.</p>
 <p><code>discovery.MarshalConfiguration</code> produces secret-bearing snapshot
 bytes for protected storage; <code>UnmarshalConfiguration</code> restores the
 resolved model without source-file reads. Native canonicalization/defaults,

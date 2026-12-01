@@ -193,6 +193,7 @@ func (s *Store) Prepare(ctx context.Context, request Request) (*Confirmation, er
 	if err := resolveConfirmation(ctx, confirmation); err != nil {
 		return nil, err
 	}
+	confirmation.expiresAt = time.Now().UTC().Add(confirmationLifetime)
 	return confirmation, nil
 }
 
@@ -241,6 +242,9 @@ func (s *Store) Confirm(ctx context.Context, c *Confirmation, replaceID string) 
 	if admission, found, err := admitted(ctx, s.db, c); found || err != nil {
 		return admission, err
 	}
+	if err := c.checkExpiry(time.Now().UTC()); err != nil {
+		return Admission{}, err
+	}
 	root, err := projectRoot(ctx, s.db, c.path)
 	if err != nil {
 		return Admission{}, err
@@ -278,6 +282,9 @@ func (s *Store) admit(ctx context.Context, c *Confirmation, replaceID string) (A
 	if admission, found, err := admitted(ctx, tx, c); found || err != nil {
 		return admission, err
 	}
+	if err := c.checkExpiry(time.Now().UTC()); err != nil {
+		return Admission{}, err
+	}
 	root, err := projectRoot(ctx, tx, c.path)
 	if err != nil {
 		return Admission{}, err
@@ -297,6 +304,14 @@ func (s *Store) admit(ctx context.Context, c *Confirmation, replaceID string) (A
 		return Admission{}, fmt.Errorf("read project action policy: %w", err)
 	}
 	now := time.Now().UTC()
+	var protected int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM action_jobs
+		WHERE state = 'canceled' AND confirmation_expires_at_ns > ?`, now.UnixNano()).Scan(&protected); err != nil {
+		return Admission{}, fmt.Errorf("count protected action retry records: %w", err)
+	}
+	if protected >= maxCanceledHistory {
+		return Admission{}, ErrAdmissionHistoryFull
+	}
 	if replaceID != "" {
 		result, err := tx.ExecContext(ctx, `UPDATE action_jobs SET state = 'canceled', completed_at_ns = ?
 			WHERE id = ? AND path = ? AND state = 'pending'`, now.UnixNano(), replaceID, c.path)
@@ -374,15 +389,22 @@ func (s *Store) admit(ctx context.Context, c *Confirmation, replaceID string) (A
 		ProjectName: c.projectName, Action: c.action, Options: c.options, SnapshotID: snapshotID,
 		State: Pending, Position: position, CreatedAt: now}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO action_jobs
-		(id, user_id, path, root, engine_id, project_name, action, options, snapshot_id, state, queue_position, created_at_ns)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+		(id, user_id, path, root, engine_id, project_name, action, options, snapshot_id, state, queue_position, created_at_ns, confirmation_expires_at_ns)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
 		job.ID, job.UserID, job.Path, job.Root, job.EngineID, job.ProjectName, job.Action, options, job.SnapshotID,
-		job.Position, now.UnixNano()); err != nil {
+		job.Position, now.UnixNano(), c.expiresAt.UnixNano()); err != nil {
 		return Admission{}, fmt.Errorf("save pending action: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM action_jobs WHERE state = 'canceled' AND
-		(completed_at_ns < ? OR id IN (SELECT id FROM action_jobs WHERE state = 'canceled'
-			ORDER BY completed_at_ns DESC, id DESC LIMIT -1 OFFSET 10000))`, now.Add(-24*time.Hour).UnixNano()); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM action_jobs WHERE state = 'canceled'
+		AND confirmation_expires_at_ns <= ? AND completed_at_ns < ?`,
+		now.UnixNano(), now.Add(-24*time.Hour).UnixNano()); err != nil {
+		return Admission{}, fmt.Errorf("expire canceled action history: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM action_jobs WHERE id IN (
+		SELECT id FROM action_jobs WHERE state = 'canceled' AND confirmation_expires_at_ns <= ?
+		ORDER BY completed_at_ns, id
+		LIMIT MAX(0, (SELECT COUNT(*) FROM action_jobs WHERE state = 'canceled') - ?))`,
+		now.UnixNano(), maxCanceledHistory); err != nil {
 		return Admission{}, fmt.Errorf("bound canceled action history: %w", err)
 	}
 	if err := tx.Commit(); err != nil {

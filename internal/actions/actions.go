@@ -10,9 +10,11 @@ import (
 )
 
 const (
-	MaxPending       = 1024
-	PendingWarning   = 64
-	MaxSnapshotBytes = 1 << 20
+	MaxPending           = 1024
+	PendingWarning       = 64
+	MaxSnapshotBytes     = 1 << 20
+	confirmationLifetime = time.Hour
+	maxCanceledHistory   = 10000
 )
 
 type Action string
@@ -55,6 +57,8 @@ var (
 	ErrJobNotRunning              = errors.New("action job is not running")
 	ErrPauseNotFound              = errors.New("action pause was not found")
 	ErrUncertaintyNotAcknowledged = errors.New("resuming an uncertain action requires explicit acknowledgement")
+	ErrConfirmationExpired        = errors.New("action confirmation expired; prepare and review a new confirmation")
+	ErrAdmissionHistoryFull       = errors.New("protected canceled action history is full; wait for confirmation expiry")
 )
 
 type Options struct {
@@ -106,6 +110,14 @@ type Confirmation struct {
 	fingerprint string
 	payload     []byte
 	projectName string
+	expiresAt   time.Time
+}
+
+func (c *Confirmation) checkExpiry(now time.Time) error {
+	if !now.Before(c.expiresAt) {
+		return ErrConfirmationExpired
+	}
+	return nil
 }
 
 func (c *Confirmation) String() string {

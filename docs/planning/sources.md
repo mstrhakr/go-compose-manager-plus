@@ -62,6 +62,14 @@ making normal authenticated page/session writes synchronous at FULL or changing
 the exclusive metrics/log database ownership model. Power-loss behavior remains
 dependent on actual host flush guarantees.
 
+On 2026-12-01 the owner selected OPS-021's one-hour confirmation lifetime,
+protected retry records and cap rejection, explicitly authorizing that policy's
+implementation after reviewing the idempotency/history defect. This is separate
+from the three implementation corrections above. No permanent unbounded receipt
+ledger or silent eviction of live IDs was approved. Schema 9 records actual
+confirmation deadlines; prior-schema jobs default to an expired deadline because
+unaccepted in-memory confirmations do not survive a manager restart.
+
 ## Confirmed Action Configuration Snapshot Decision
 
 The later internal implementation is recorded under

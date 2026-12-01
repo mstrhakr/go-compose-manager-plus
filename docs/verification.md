@@ -2035,6 +2035,47 @@ finding remains unresolved: canceled-job history cleanup can remove admission
 idempotency records, allowing an old confirmation to be admitted again. No
 confirmation lifetime or receipt-reclamation policy is silently selected here.
 
+## One-Hour Action Confirmation And Retry Protection
+
+**2026-12-01, Linux, baseline `8176435`, OPS-021, PR #28:** the owner explicitly
+selected one-hour confirmations with protected retry records and cap rejection.
+This subsequently settles the remaining review policy above.
+
+Prepare records a one-hour deadline. Changed-configuration reconfirmation keeps
+that deadline; Confirm checks expiry before re-resolution and again after
+obtaining SQLite writer ownership. An accepted confirmation still attaches to
+retained history after expiry. Canceled-history cleanup preserves live retry
+records using the actual persisted deadline, not job creation/completion age.
+If protected canceled history fills 10,000 records, admission fails before
+replacing pending work. Other canceled history retains the existing 24-hour/
+10,000-record policy, evicting only unprotected records, even when protected
+records are older.
+
+Schema 9 adds the confirmation deadline to action metadata. Prior v7/v8 jobs
+retain their data and pauses, with an explicit expired deadline for legacy
+in-memory confirmations that cannot survive a manager restart. Snapshot payload
+format and conservative retention are unchanged. Public routes, executor and
+Docker lifecycle effects remain disabled.
+
+Regressions cover one-hour preparation, unchanged reconfirmation deadlines,
+retained accepted-job attachment, rejection after canceled-history pruning,
+serialized expiry checks, the actual 10,000 protected-record boundary, no
+replacement loss, reclaiming an expired newer record ahead of protected old
+records, and genuine v7/v8 migration fixtures. Executed results follow when
+available; approval alone is not verification.
+
+Executed: focused expiry/cap/history/reconfirmation race regressions passed
+(actions 50.470s), as did both prior-schema migration fixtures (auth 1.625s).
+The final `make check QUIET=1` passed vet, all Go race packages (including the
+optimized 10,000-record fixture), build, Node unit and HTTP tests. Browser results
+were 101 passed, 6 skipped, with one WebKit test timeout in the large
+Observability navigation scenario. That case then passed alone without changing
+timeouts (27.6s including setup). The complete local command was not green and
+did not reach its final asset/contract stages. Separate `make docs check-docs
+check-contracts QUIET=1` passed all site variants and links; the preceding
+unchanged-asset checks passed. Latest hosted validation remains required before
+merge and dev-image publication.
+
 The hosted Go timeout exposed a test assuming that committed state and
 `StateCollecting` publish atomically. The watcher test now waits for both and
 cancels/joins its watcher before closing the test HTTP server, including on

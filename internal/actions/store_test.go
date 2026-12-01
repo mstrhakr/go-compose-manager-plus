@@ -166,6 +166,7 @@ func TestConfirmationCapturesInactiveServiceInputs(t *testing.T) {
 func TestConfirmationLoopFreezesOptionsAndPersistsSnapshot(t *testing.T) {
 	f := newFixture(t)
 	c := f.prepare(t, f.path, Up)
+	deadline := c.expiresAt
 	settings, err := f.store.Settings(f.ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -184,6 +185,9 @@ func TestConfirmationLoopFreezesOptionsAndPersistsSnapshot(t *testing.T) {
 			t.Fatalf("changed confirmation error = %v", err)
 		}
 		c = changed.Confirmation
+		if !c.expiresAt.Equal(deadline) {
+			t.Fatal("configuration reconfirmation extended the confirmation lifetime")
+		}
 		pending, err := f.store.Pending(f.ctx)
 		if err != nil || len(pending) != 0 {
 			t.Fatalf("configuration difference admitted a job: count=%d error=%v", len(pending), err)
@@ -529,6 +533,86 @@ func TestSnapshotPayloadBoundaryAndActualBudgetAccounting(t *testing.T) {
 	job, err := f.store.Job(f.ctx, first.Job.ID)
 	if err != nil || job.State != Pending {
 		t.Fatal("budget failure evicted a pending job")
+	}
+}
+
+func TestExpiredConfirmationCannotRecreatePrunedCanceledJob(t *testing.T) {
+	f := newFixture(t)
+	before := time.Now().UTC()
+	c := f.prepare(t, f.path, Up)
+	if c.expiresAt.Before(before.Add(time.Hour)) || c.expiresAt.After(time.Now().UTC().Add(time.Hour)) {
+		t.Fatal("prepared confirmation does not have a one-hour lifetime")
+	}
+	first := f.confirm(t, c, "")
+	second := f.confirm(t, f.prepare(t, f.path, Down), first.Job.ID)
+	c.expiresAt = time.Now().UTC().Add(-time.Nanosecond)
+	repeated := f.confirm(t, c, "")
+	if repeated.Job.ID != first.Job.ID || repeated.Job.State != Canceled {
+		t.Fatal("expired accepted confirmation did not attach to its retained canceled job")
+	}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `UPDATE action_jobs
+		SET completed_at_ns = ?, confirmation_expires_at_ns = ? WHERE id = ?`,
+		time.Now().Add(-25*time.Hour).UnixNano(), c.expiresAt.UnixNano(), first.Job.ID); err != nil {
+		t.Fatal(err)
+	}
+	third := f.confirm(t, f.prepare(t, f.path, Up), second.Job.ID)
+	if _, err := f.store.Job(f.ctx, first.Job.ID); !errors.Is(err, ErrJobNotFound) {
+		t.Fatalf("expired canceled history was not pruned: %v", err)
+	}
+	if err := os.Remove(filepath.Join(f.path, "compose.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.Confirm(f.ctx, c, third.Job.ID); !errors.Is(err, ErrConfirmationExpired) {
+		t.Fatalf("pruned confirmation retry = %v, want explicit expiry", err)
+	}
+	if _, err := f.store.admit(f.ctx, c, third.Job.ID); !errors.Is(err, ErrConfirmationExpired) {
+		t.Fatalf("serialized admission accepted expired confirmation: %v", err)
+	}
+	pending, err := f.store.Pending(f.ctx)
+	if err != nil || len(pending) != 1 || pending[0].ID != third.Job.ID {
+		t.Fatalf("expired confirmation changed pending work: %#v, %v", pending, err)
+	}
+}
+
+func TestProtectedCanceledHistoryRejectsAdmissionUntilSpaceCanBeReclaimed(t *testing.T) {
+	f := newFixture(t)
+	c := f.prepare(t, f.path, Up)
+	first := f.confirm(t, c, "")
+	current := f.confirm(t, f.prepare(t, f.path, Down), first.Job.ID)
+	old := time.Now().Add(-25 * time.Hour).UnixNano()
+	if _, err := f.db.SQL.ExecContext(f.ctx, `UPDATE action_jobs
+		SET created_at_ns = ?, completed_at_ns = ? WHERE id = ?`, old, old, first.Job.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `WITH RECURSIVE sequence(number) AS (
+		VALUES (1) UNION ALL SELECT number + 1 FROM sequence WHERE number + 1 < ?
+	) INSERT INTO action_jobs (`+jobColumns+`, confirmation_expires_at_ns)
+		SELECT printf('protected-%05d', number), user_id, path, root, engine_id, project_name,
+			action, options, snapshot_id, state, queue_position, created_at_ns, completed_at_ns,
+			confirmation_expires_at_ns FROM action_jobs CROSS JOIN sequence WHERE id = ?`,
+		maxCanceledHistory, first.Job.ID); err != nil {
+		t.Fatal(err)
+	}
+	next := f.prepare(t, f.path, Up)
+	if _, err := f.store.Confirm(f.ctx, next, current.Job.ID); !errors.Is(err, ErrAdmissionHistoryFull) {
+		t.Fatalf("protected history cap did not reject admission: %v", err)
+	}
+	job, err := f.store.Job(f.ctx, current.Job.ID)
+	if err != nil || job.State != Pending {
+		t.Fatal("history-cap rejection lost the requested replacement")
+	}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `UPDATE action_jobs SET confirmation_expires_at_ns = 0, completed_at_ns = ?
+		WHERE id = 'protected-00001'`, time.Now().UnixNano()); err != nil {
+		t.Fatal(err)
+	}
+	f.confirm(t, next, current.Job.ID)
+	repeated := f.confirm(t, c, "")
+	if repeated.Job.ID != first.Job.ID || repeated.Job.State != Canceled {
+		t.Fatal("history cleanup discarded a live retry record based on job age")
+	}
+	var count int
+	if err := f.db.SQL.QueryRowContext(f.ctx, `SELECT COUNT(*) FROM action_jobs WHERE state = 'canceled'`).Scan(&count); err != nil || count != maxCanceledHistory {
+		t.Fatalf("protected canceled history count = %d, error = %v", count, err)
 	}
 }
 

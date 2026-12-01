@@ -866,6 +866,38 @@ All snapshots are conservatively retained even when canceled metadata expires;
 safe snapshot reclamation and deployment protection remain unimplemented.
 No raw snapshot HTTP surface or lifecycle executor exists.
 
+### OPS-021: Bounded Confirmation Lifetime And Retry Protection
+
+Unaccepted initial manual-action confirmations expire one hour after preparation.
+Reconfirmation for changed configuration does not extend that lifetime. After
+expiry, preparing a fresh confirmation is required; expiry never admits work.
+Retries of an accepted confirmation still attach to its retained job, including
+a canceled job, rather than admitting it again.
+
+Protect an accepted ID from canceled-history reclamation until its confirmation
+has expired. Persist the actual confirmation deadline rather than deriving it
+from job age. Continue the existing 24-hour/10,000-record canceled-history policy
+only where retry protection allows reclamation. When protected canceled history
+fills the 10,000-record cap, explicitly reject new admission rather than evict
+live retry records or lose a requested pending replacement. Ordinary history
+cleanup cannot resurrect canceled work.
+
+**Approval:** On 2026-12-01 the owner selected "One-hour confirmations with
+protected retry records and cap rejection (recommended)" when asked which policy
+to implement for PR #28's cleanup/idempotency defect.
+
+**Source provenance:** Direct standalone owner decision, not a Compose or
+source-plugin expiration rule.
+
+**Enforcement:** Internal Prepare/Confirm enforces the deadline, including after
+writer ownership. Schema 9 preserves actual accepted deadlines; cleanup skips
+protected IDs, and admission rejects the full protected-history boundary without
+replacing pending work. Focused race regressions cover expiry, retained retries,
+reclamation and the actual 10,000-record cap, with prior-schema migrations.
+See the [verification record](../verification.md#one-hour-action-confirmation-and-retry-protection)
+for executed checks and browser/native qualifications. No public action
+confirmation surface or executor is authorized by this decision.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session

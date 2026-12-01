@@ -57,6 +57,10 @@ bounded same-stack queueing and serialized execution for manual/CI mutations.
 Source STATE-LOCK's mixed busy errors and waits are evidence, not adopted
 timeouts or queue mechanisms. Detailed ordering, cancellation, full-capacity,
 restart and participant/revalidation rules remain open.
+OPS-021 subsequently adds the owner-approved one-hour confirmation lifetime,
+protected retry-record retention and rejection when protected canceled history
+fills its cap. This standalone decision does not import plugin receipt semantics.
+
 On 2026-11-26 OPS-018/019/020 and amendments to OPS-008/009 settle the initial
 execution domains, failure/durability, snapshot protection, worker defaults and
 bounded Force start. Future-job and external-client policies remain distinct.
