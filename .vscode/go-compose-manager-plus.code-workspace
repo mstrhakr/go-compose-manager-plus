@@ -19,6 +19,9 @@
 		{
 			"name": "docker.networks",
 			"path": "../../docker.networks"
+		},
+		{
+			"path": "../../../projects"
 		}
 	],
 	"settings": {
