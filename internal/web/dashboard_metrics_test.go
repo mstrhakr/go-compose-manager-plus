@@ -54,7 +54,10 @@ func TestObservabilityKeepsLiveIdentitiesWhenHistoryIsUnavailable(t *testing.T) 
 	}); err != nil {
 		t.Fatal(err)
 	}
-	server := &authServer{metricsSettings: settings, collector: unavailableHistoryCollector{}}
+	server := &authServer{
+		metricsSettings: settings, collector: unavailableHistoryCollector{},
+		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
 	start, end := dashboardTimeRange()
 	id := strings.Repeat("a", 64)
 	containers, selected, _, err := server.observabilityContainers(ctx, start, end,
@@ -72,7 +75,13 @@ func TestObservabilityKeepsLiveIdentitiesWhenHistoryIsUnavailable(t *testing.T) 
 	if settingsErr == nil || len(fallback) != 1 || fallbackID != id {
 		t.Fatalf("settings timeout removed live container navigation: %#v, %q, %v", fallback, fallbackID, settingsErr)
 	}
-	server.logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	expired, expire := context.WithDeadline(ctx, time.Now().Add(-time.Second))
+	defer expire()
+	charts, status := server.dashboardChartsForRange(expired, start, end, false, id)
+	if status != "Unavailable" || len(charts) != 3 ||
+		!strings.Contains(charts[0].EmptyDetail, "history request timed out") {
+		t.Fatalf("expired history request was misreported as broken settings: %#v, %q", charts, status)
+	}
 	server.pages = template.Must(template.ParseFS(content, "templates/*.html", "templates/partials/*.html"))
 	response := httptest.NewRecorder()
 	server.render(response, pageData{

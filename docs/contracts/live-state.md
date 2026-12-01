@@ -1253,6 +1253,15 @@ collection, physical disk-full recovery, platform-specific behavior, measured
 resource costs, and historical logs remain unverified or unimplemented. See
 the [source register](../planning/sources.md).
 
+The 2026-12-01 reliability follow-up allows history queries between the managed
+writer's SQLite transactions rather than waiting for its entire maintenance
+and write-finalization sequence. Writes, pending markers, exclusive database
+ownership, durability settings and pressure safeguards are unchanged.
+Multi-query state history uses a read transaction to preserve a consistent
+baseline/state/gap snapshot. This does not promise reads during an active
+SQLite transaction or alter complete-bucket aggregate semantics. See the
+[verification record](../verification.md#history-read-contention-correction).
+
 The aggregate Overview presentation slice was exercised on Linux on
 2026-11-23. `make check QUIET=1` and `make docs && make check-docs` passed.
 Regressions verify complete-bucket sums, gaps for incomplete aggregate buckets,

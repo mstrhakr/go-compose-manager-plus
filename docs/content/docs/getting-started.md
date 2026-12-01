@@ -177,6 +177,9 @@ collection settings.</p>
 the Docker snapshot. If retained container identities cannot be read, it shows
 an explicit warning and keeps available snapshot names; charts, logs or state
 history may also be unavailable. Refresh after checking collection status.
+An expired history request is reported as a timeout, not as evidence that saved
+metrics preferences are invalid. Slow storage can still delay a query while a
+SQLite transaction is active.
 Previously recorded duplicate state rows are not deleted by an upgrade; normal
 retention removes old in-window rows.</p>
 

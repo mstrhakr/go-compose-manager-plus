@@ -1893,3 +1893,35 @@ the required uncertainty warning and consume blocked-job reports. Automatic
 restart recovery, global pause and authoritative-storage failure latching remain
 unwired. Pauses remain protected until explicitly resumed; their storage is not
 currently capped. No Docker actions or native Windows/macOS tests were run.
+
+## History Read Contention Correction
+
+**2026-12-01, Linux, `feat/actions`, baseline `0adcc77`, LIVE-003:** the owner
+authorized a separate metrics-reliability correction on the action-foundation
+branch before PR delivery. Public action execution remains disabled.
+
+The three previously failing collector activation/live-log/reconnect tests
+failed again on this shared host's disk-backed temporary storage. A bounded
+temporary-file probe measured individual `fsync` calls at 456-1,333 ms.
+The same unchanged tests passed with temporary databases on tmpfs in 3.598s.
+This isolates the five-/four-second test windows from storage latency; it
+does not identify the user's deployed Docker host's exact blocking operation.
+
+A deterministic regression holds a managed write after its records commit
+but before marker cleanup and maintenance finish. Before the fix, metrics
+and log container-identity queries both exhausted their one-second contexts
+even though SQLite was available. They now read the committed data, including
+source-filtered identities, charts, logs and transactional state history.
+Reads share the existing single SQLite connection and can still wait for an
+active SQL transaction. No additional connection, writer or relaxed durability
+setting is introduced. Maintenance/write serialization, pressure gates and
+interruption reconciliation remain intact. Expired history requests no longer
+misreport a settings-read deadline as invalid metrics settings.
+
+Focused race-enabled managed-store/state-history regressions passed with
+tmpfs temporary databases (7.765s). The contention regression also passed on
+the slow disk (17.180s including database setup/finalization), with both
+subtests completing their history reads inside the one-second read deadline.
+The production Docker deployment and its representative workload have not
+been reproduced; complete-container aggregate gaps, including missing network
+counters, remain unchanged. No lifecycle mutation was enabled or executed.
