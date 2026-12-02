@@ -68,6 +68,14 @@ metrics/log records and WAL durability remain disk-backed. Identity queries
 deduplicate before sorting the resulting IDs in Go, avoiding a sort of every
 retained log key. Identity failures are logged separately for metrics and logs;
 their page warning does not imply that independent charts also failed.</p>
+<p>State snapshot reconciliation performs Docker list/inspect calls outside the
+shared state-persistence mutex and limits inspection concurrency to the existing
+eight-worker collector bound. Each completed observation rechecks stored state
+and gaps while holding the persistence mutex; a refresh may close only the
+shared gap it began reconciling, not a newer gap. Both stats-enabled and
+state-only event watchers use this owner. Slow Docker calls can still delay
+their own refresh, but must not hold state persistence hostage to network
+timeouts.</p>
 <p>Go tests use the standard testing and httptest packages. Add table-driven
 configuration tests and handler tests near the implementation. For an individual
 package, run <code>go test -race ./internal/web</code>.</p>

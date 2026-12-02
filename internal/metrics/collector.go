@@ -759,9 +759,7 @@ func (c *Collector) watchEvents(ctx context.Context, store *ManagedStore, contin
 		stateWatchMu.Lock()
 		defer stateWatchMu.Unlock()
 		projectsByName = projects
-		c.statePersistMu.Lock()
 		err := c.reconcileStateSnapshot(ctx, store, scope, projectsByName, known)
-		c.statePersistMu.Unlock()
 		if err != nil {
 			c.setStateWatcherProblem(err)
 			return err

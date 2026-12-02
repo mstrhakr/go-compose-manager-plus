@@ -197,6 +197,10 @@ available while names fall back to container IDs. Reconnect observations
 describe restored visibility, not inferred container restarts. Settings keeps
 the complete error, including container IDs and Docker API paths, available for
 diagnosis even on narrow screens.</p>
+<p>State reconciliation limits concurrent Docker inspections and does not hold
+the shared state-save lock while waiting for Docker. This avoids blocking metric
+state saves behind a slow full-container refresh; it does not guarantee a
+one-second sampling rate or remove the page's fresh-snapshot wait.</p>
 
 ## Troubleshooting logs
 

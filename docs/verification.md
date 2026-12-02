@@ -2257,3 +2257,82 @@ Validation:
 Both temporary preview runs were stopped, the loopback listener was verified
 closed, and the owned browser-test server was stopped. No deployment, push,
 merge or image publication occurred in this inspection.
+
+## State Reconciliation Network Lock Contention
+
+On 2026-12-02, at baseline `e776161` on
+`fix/observability-overlay-layering`, the owner authorized continuing the
+investigation of page waits and collection stalls. The worktree was clean.
+The bounded correction preserves LIVE-003's observed-state, sparse-history,
+unknown-gap and reconnect semantics; it does not introduce cached inventory,
+alter scope, change aggregation or enable management actions.
+
+Both the stats-enabled and state-only event watchers held the shared
+state-persistence mutex around `reconcileStateSnapshot`. That function performed
+a Docker list followed by sequential inspections of every eligible container.
+Thus forty-four inspections reaching five-second deadlines could hold this
+mutex for minutes, preventing the numeric collector from saving completed
+observations. This is a confirmed coupling in addition to the earlier live
+Docker failures; it does not establish that it accounts for every millisecond
+of the measured failed collection cycles.
+
+The shared reconciliation owner now performs list/inspect I/O outside the
+persistence mutex, with at most eight inspections in flight for that refresh.
+Completed observations still serialize state/gap checks and persistence with
+the numeric collector. Failed inspections preserve unavailable-observation
+handling. Before closing a shared gap, reconciliation rechecks that its start
+still matches the gap seen before the refresh; it cannot close a gap opened
+later by another writer. No durable storage or WAL guarantees were relaxed.
+
+Validation:
+
+- The new deterministic watcher regression blocks Docker list and inspect
+  responses and proves another writer can acquire the shared persistence
+  mutex in both modes. Eight inspection requests must start while their
+  responses are withheld, proving reconciliation is no longer sequential.
+  Cancellation releases the blocked work without requiring Docker recovery.
+- A second regression rolls the shared gap forward while a refresh is in
+  progress and verifies that the newer gap remains open.
+- Both new cases passed with race detection on normal disk-backed fixtures:
+  `go test -race -count=1 ./internal/metrics -run
+  '^(TestStateWatchersDoNotSerializeDockerReconciliationWithPersistence|TestStateReconciliationDoesNotCloseNewerSharedGap)$'`
+  completed in 29.455 seconds, then 41.686 seconds with the final assertion
+  that outstanding mock inspections never exceed the eight-worker bound.
+- A Go overlay of both unchanged baseline source files, keeping the new tests,
+  failed in both watcher modes with "Docker list blocked unrelated state
+  persistence". The worktree was not reverted for this before/after check.
+- Seven selected race tests passed using a compiled test binary with
+  `TMPDIR=/dev/shm` for their fixture databases: the two new cases plus
+  reconnect snapshots, sparse shared writers, partial/failed reconciliation,
+  empty successful reconciliation and activated-scope refresh in both modes.
+  These fast functional checks isolate ordering from mounted-disk latency;
+  they are not slow-disk or end-to-end Docker performance evidence.
+- The first broader normal-disk focused run failed short fixture deadlines,
+  including an existing activated-scope refresh test. The gap-rollover test
+  was corrected to complete its mock HTTP response before exercising slow
+  database writes, and the concurrency test no longer demands completion of
+  unrelated baseline writes within a five-second window.
+- `go vet ./internal/metrics` and `git diff --check` passed.
+- `make docs check-docs check-contracts QUIET=1` passed.
+- A broader RAM-fixture run passed all `TestState.*` cases, empty successful
+  reconciliation, numeric/state persistence and interrupted-log-write
+  reconciliation. The five deadline-sensitive cases reported below also
+  passed unchanged with RAM-backed fixtures.
+
+`make check QUIET=1` passed vet but failed its normal-disk Go race stage.
+The metrics package reached its ten-minute cumulative deadline while the
+interrupted-log-write case had run for six seconds. Before the deadline,
+short timed collector/event/log cases also failed, including quiet-stream
+flushing and reconnect. Other Go packages passed, including actions, auth,
+runtime and web. Build, Node, HTTP, browser and asset stages were not reached.
+A normal-disk run using the unchanged baseline runtime reproduced three
+deadline-sensitive failures: lifecycle-event admission, opt-in collector
+startup and live-log persistence. The other two cases passed on that baseline
+rerun; not every failed timing is classified as independently reproduced.
+No deadlines, durability settings or suite skips were changed to obtain a pass.
+The full gate is not green and this is not merge/release verification.
+
+The on-demand page-snapshot wait, per-record durable state/gap write costs and
+real overloaded-Docker throughput remain separate concerns; this slice does
+not claim them resolved. No live Docker collection or browser workload was
+restarted for this locking correction.
