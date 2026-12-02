@@ -18,6 +18,29 @@ Template source at a published fixed revision:
 The source repositories retain their own ownership; nothing in this product
 bootstrap publishes their branches or modifies their worktrees.
 
+## Live History Delivery Decision
+
+On 2026-12-02, product baseline `500a754`, the owner requested live-ish Overview
+and Observability updates appropriate to chart scale rather than one-second
+screen refreshes. The initial response about asynchronous loading was tentative,
+so no approval was inferred from it. After explaining that stored history would
+render first and fresh names/filters arrive separately with explicit status,
+the owner explicitly selected `approve_proposed_slice`.
+
+The approved connected target is recorded under
+[LIVE-001](../contracts/live-state.md#approved-live-history-delivery-2026-12-02):
+asynchronous fresh inventory without silently cached metadata or broadened
+scope; in-place, resolution-aware live-history following on both pages; pause
+when exploring history with explicit Live resume; hidden-tab pause/catch-up;
+and shared backend collection rather than per-tab collectors. Roughly fifteen
+seconds for the current thirty-second chart buckets was the explained starting
+target. The clarification explicitly distinguished timeline zoom from actual
+chart resolution. It did not approve retention, collection-rate, aggregate-gap,
+Docker mutation or discovery changes.
+
+This records owner intent and bounded implementation authorization, not
+completed code, achieved latency, a transport SLA or end-to-end verification.
+
 ## Initial Action Resolution Implementation
 
 2026-11-26, product baseline `211cc7c70fe4d508d75a024118da3d9f93593df8`:
