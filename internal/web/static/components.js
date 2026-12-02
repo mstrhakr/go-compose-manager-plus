@@ -486,6 +486,7 @@
     let drag;
     viewport.addEventListener('pointerdown', event => {
       if (event.button !== 0 || event.target.closest('button, [data-timeline-span]')) return;
+      event.preventDefault();
       drag = { y: event.clientY, time: selected, moved: false };
       viewport.setPointerCapture(event.pointerId);
       hideTooltip();

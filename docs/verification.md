@@ -2085,3 +2085,32 @@ These fixtures are not a full log/event-hour, authenticated-page benchmark or
 proof of arbitrary overload tolerance. Native hosted platforms, the new dev
 image and actual Docker network-counter availability still need separate
 verification. Strict network aggregate gaps are not silently changed to zero.
+
+## Observability Overlay Layering And Timeline Dragging
+
+On 2026-12-02, the owner reported timeline details painting beneath chart and
+record content, and dragging the rail selecting text. Work began from clean
+main `394e0a2` on `fix/observability-overlay-layering`. Private screenshot
+provenance is in the [source register](planning/sources.md#observability-overlay-layering-report-2026-12-02).
+
+The sticky timeline's stacking context trapped its tooltip below later-painted
+detail descendants. The workspace and detail pane now isolate their layers,
+with the timeline above the detail pane locally, not above application overlays.
+The rail prevents native selection and cancels native pointer defaults when
+starting a pan; event selection and copying text elsewhere are unchanged.
+
+Chromium reproduced both defects before correction: actual overlapping paint
+order failed, and dragging selected several timestamp labels. Real-browser
+screenshots after correction were compared with the before capture and supplied
+crops; tooltip text remains unobscured above charts, open series menus and record
+tabs. Synthetic fixtures use production templates/assets/CSP, not live data.
+
+`make check QUIET=1` passed every stage after the layering correction, before
+the additional drag change. After that change, all twelve focused cases passed
+with one worker across Chromium, Firefox, WebKit and mobile Chromium, covering
+1440/900-pixel layouts, both themes, hover/focus/Escape, continued dragging and
+absence of native text selection. Earlier combined WebKit cases exceeded the
+existing timeout; separate per-viewport cases passed without changing limits.
+The viewport-specific regression is desktop/compact-desktop evidence, not
+native-phone visual parity. A final combined application check follows the
+separately reported read-only-container history correction.

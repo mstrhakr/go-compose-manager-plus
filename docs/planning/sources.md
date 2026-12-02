@@ -1530,3 +1530,14 @@ constraints, choose coherent exact versions, inspect licensing/security, run
 for the chosen operations (build, auth helpers, SSH, etc.). No Compose/Engine
 dependency or SDK build was added/run in this phase. Recheck upstream before
 the spike; these versions are research evidence, not permanent product pins.
+
+## Observability Overlay Layering Report (2026-12-02)
+
+The owner reported timeline detail layering defects and supplied three cropped
+screenshots showing chart and record content painting above hover details.
+Unchanged, SHA-256-verified copies are private in ignored `scratch/ui-references/`
+as `observability-layering-tooltip-over-record.png`,
+`observability-layering-chart-over-tooltip.png` and
+`observability-layering-tabs-over-tooltip.png`. Do not commit or publish them.
+This is a presentation correction to the existing LIVE timeline interactions,
+not approval for new collection, retention or action behavior.

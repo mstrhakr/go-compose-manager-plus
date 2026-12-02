@@ -38,6 +38,87 @@ function serveObservability(route) {
   });
 }
 
+for (const width of [1440, 900]) {
+  test(`timeline hover details stay above charts, series menus and record tabs at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 1024 });
+    await page.route('**/containers/observability*', serveObservability);
+    await page.goto('/containers/observability');
+    const timeline = page.locator('[data-timeline]');
+    const marker = timeline.locator('[data-timeline-marker][data-kind="start"]');
+    const tooltip = timeline.getByRole('tooltip');
+    const menu = page.locator('.chart-series-details').nth(1);
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: theme });
+      await menu.locator('summary').click();
+      for (const [name, surface] of [
+        ['chart', page.locator('.chart-plot').nth(1)],
+        ['series', menu.locator('.chart-series-list')],
+        ['records', page.locator('.observability-record-options')],
+      ]) {
+        await page.mouse.move(0, 0);
+        await page.locator('.console-main').evaluate(element => { element.scrollTop = 0; });
+        const bounds = await surface.boundingBox();
+        await marker.evaluate((element, top) => {
+          const timeline = element.closest('[data-timeline]');
+          const rail = timeline.querySelector('[data-timeline-viewport]');
+          const slider = timeline.querySelector('[data-timeline-slider]');
+          const anchor = Math.min(72, rail.clientHeight * 0.12);
+          const scale = (Number(timeline.dataset.end) - Number(timeline.dataset.start)) / rail.clientHeight;
+          slider.value = String(Number(element.dataset.timelineSelect) +
+            (top - rail.getBoundingClientRect().top - anchor) * scale);
+          slider.dispatchEvent(new Event('input', { bubbles: true }));
+        }, bounds.y + 4);
+        await marker.locator('.timeline-badge').hover();
+        await expect(tooltip).toBeVisible();
+        if (testInfo.project.name === 'chromium') {
+          await page.screenshot({ path: `test-results/observability-layering-${width}-${theme}-${name}.png` });
+        }
+        const overlay = await tooltip.boundingBox();
+        const x = Math.max(bounds.x, overlay.x) + 4;
+        const y = Math.max(bounds.y, overlay.y) + 4;
+        expect(x).toBeLessThan(Math.min(bounds.x + bounds.width, overlay.x + overlay.width));
+        expect(y).toBeLessThan(Math.min(bounds.y + bounds.height, overlay.y + overlay.height));
+        const above = await tooltip.evaluate((element, point) => {
+          element.style.pointerEvents = 'auto';
+          const top = document.elementFromPoint(point.x, point.y);
+          element.style.removeProperty('pointer-events');
+          return top === element || element.contains(top);
+        }, { x, y });
+        expect(above, `tooltip above ${name} at ${width}px in ${theme} theme`).toBe(true);
+        await page.keyboard.press('Escape');
+        await expect(tooltip).toBeHidden();
+        await marker.focus();
+        await expect(tooltip).toBeVisible();
+        await marker.blur();
+        await expect(tooltip).toBeHidden();
+      }
+      await menu.locator('summary').click();
+    }
+  });
+}
+
+test('dragging timeline labels keeps panning without selecting text', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1024 });
+  await page.route('**/containers/observability*', serveObservability);
+  await page.goto('/containers/observability');
+  const timeline = page.locator('[data-timeline]');
+  const start = Number(await timeline.getAttribute('data-start'));
+  await timeline.locator('[data-timeline-slider]').evaluate((element, time) => {
+    element.value = String(time);
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  }, start + 30 * 60 * 1000);
+  const label = await timeline.locator('[data-timeline-output]').boundingBox();
+  await page.mouse.move(label.x + 8, label.y + label.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(label.x + 8, label.y + 60, { steps: 6 });
+  const first = Number(await timeline.getAttribute('data-selected'));
+  expect(first).toBeGreaterThan(start + 30 * 60 * 1000);
+  await page.mouse.move(label.x + 8, label.y + 150, { steps: 6 });
+  expect(Number(await timeline.getAttribute('data-selected'))).toBeGreaterThan(first);
+  await page.mouse.up();
+  expect(await page.evaluate(() => window.getSelection().toString())).toBe('');
+});
+
 test('timeline scrolls under a fixed cursor, splits clusters with zoom, and explains observation gaps', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1024 });
   await page.route('**/containers/observability*', serveObservability);

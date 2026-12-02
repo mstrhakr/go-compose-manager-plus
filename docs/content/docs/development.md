@@ -54,6 +54,13 @@ snapshot names are test-only; real names and filters use an on-demand read-only
 Docker snapshot, with retained IDs used for history absent from the snapshot.
 The preview does not seed synthetic log records. Production logs are shown only
 when their independent source is enabled; retained history is hidden while Off.</p>
+<p>Observability isolates its workspace stacking context and its chart/record
+pane. The sticky timeline occupies the higher local layer so its hover details
+remain above charts, open series menus and record tabs without competing with
+application-level overlays. The preview browser regressions check actual
+overlapping paint order at wide and compact desktop widths in both themes.
+The timeline rail suppresses native text selection and cancels native pointer
+defaults when starting a pan; recorded text outside the rail remains selectable.</p>
 <p>Go tests use the standard testing and httptest packages. Add table-driven
 configuration tests and handler tests near the implementation. For an individual
 package, run <code>go test -race ./internal/web</code>.</p>
