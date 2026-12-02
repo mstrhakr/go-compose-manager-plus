@@ -366,7 +366,7 @@ func (server *authServer) workspace(w http.ResponseWriter, r *http.Request, view
 		observed, selected, filters, err = server.observabilityContainers(historyCtx, start, end, containers, r.URL.Query())
 		if err != nil {
 			server.logger.ErrorContext(r.Context(), "load observability containers", "error", err)
-			historyError = "Stored container history could not be loaded. Only available Docker snapshot identities are listed; history may be incomplete. Try refreshing, and check collection status in Settings."
+			historyError = "The historical container list could not be loaded. Only available Docker snapshot identities are listed; charts and records may still be available. Try refreshing, and check collection status in Settings."
 		}
 		if err == nil && r.URL.Query().Get("container") != "" && selected == "" {
 			http.Error(w, "Container is unavailable in this filtered view", http.StatusNotFound)

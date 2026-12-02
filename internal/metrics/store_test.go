@@ -231,6 +231,23 @@ func TestChartSeriesLargeHistory(t *testing.T) {
 	t.Logf("prepared %d samples in %s", len(samples), time.Since(setupStarted))
 	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	for _, replaceConnection := range []bool{false, true} {
+		if replaceConnection {
+			store.db.SetMaxIdleConns(0)
+		}
+		ids, err := store.SelectObservedContainersForSources(queryCtx, start, start.Add(time.Hour), true, true, true, false)
+		if err != nil {
+			t.Fatalf("observed identities (replacement connection %v): %v", replaceConnection, err)
+		}
+		if len(ids) != containers {
+			t.Fatalf("observed identities = %d, want %d", len(ids), containers)
+		}
+		for i, id := range ids {
+			if want := fmt.Sprintf("%064x", i+1); id != want {
+				t.Fatalf("observed identity %d = %q, want %q", i, id, want)
+			}
+		}
+	}
 	queryStarted := time.Now()
 	series, err := store.SelectChartSeries(queryCtx, "", start, start.Add(time.Hour), 30*time.Second)
 	t.Logf("selected chart history in %s", time.Since(queryStarted))

@@ -131,6 +131,9 @@ apply filters in the first sidebar, and select a name in the second sidebar.
 The first filtered container is selected by default. The vertical timeline
 and stacked charts share the selected time; selecting an observed event also
 moves that selection. Missing observations remain gaps, not zero values.</p>
+<p>A warning about the historical container list means history-only identities
+could not be listed. Current Docker snapshot names remain available, and charts
+and records for the selected container may still load independently.</p>
 <p>The blue selection line stays in place while time ticks, event markers and
 state bands move beneath it. Scroll over the timeline or drag its empty rail
 to browse earlier observations; click or tap an empty point to select its time.

@@ -61,6 +61,13 @@ application-level overlays. The preview browser regressions check actual
 overlapping paint order at wide and compact desktop widths in both themes.
 The timeline rail suppresses native text selection and cancels native pointer
 defaults when starting a pan; recorded text outside the rail remains selectable.</p>
+<p>History database connections use in-memory SQLite temporary storage, including
+replacement connections, so queries do not require a writable system temporary
+directory in the read-only scratch image. This is query workspace only:
+metrics/log records and WAL durability remain disk-backed. Identity queries
+deduplicate before sorting the resulting IDs in Go, avoiding a sort of every
+retained log key. Identity failures are logged separately for metrics and logs;
+their page warning does not imply that independent charts also failed.</p>
 <p>Go tests use the standard testing and httptest packages. Add table-driven
 configuration tests and handler tests near the implementation. For an individual
 package, run <code>go test -race ./internal/web</code>.</p>

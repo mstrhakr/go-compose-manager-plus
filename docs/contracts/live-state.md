@@ -1273,6 +1273,13 @@ unchanged. The timer is an implementation detail of the approved bounded live
 stream, not a new Custom cadence setting or approval of unresolved stop/flush
 guarantees. See the [slow-disk follow-up evidence](../verification.md#slow-disk-history-and-log-write-amplification).
 
+The 2026-12-02 read-only-container follow-up addresses SQLite query workspace,
+not another deadline: historical identity queries could require a nonexistent
+temporary-file directory even while charts loaded. History connections now
+keep SQL scratch work in memory and identity ordering sorts only distinct IDs.
+Durable observations, WAL ownership, source gating and missing-value policies
+are unchanged. See the [reproduced container failure and correction](../verification.md#read-only-container-history-query-workspace).
+
 The aggregate Overview presentation slice was exercised on Linux on
 2026-11-23. `make check QUIET=1` and `make docs && make check-docs` passed.
 Regressions verify complete-bucket sums, gaps for incomplete aggregate buckets,

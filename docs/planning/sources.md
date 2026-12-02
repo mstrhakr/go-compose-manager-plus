@@ -1541,3 +1541,14 @@ as `observability-layering-tooltip-over-record.png`,
 `observability-layering-tabs-over-tooltip.png`. Do not commit or publish them.
 This is a presentation correction to the existing LIVE timeline interactions,
 not approval for new collection, retention or action behavior.
+
+The owner then reported text selection interrupting timeline dragging and a
+history warning despite populated charts. The additional unchanged screenshot
+is private as `observability-history-warning-with-populated-charts.png`
+(SHA-256 `a792392e393878381d941ec765ac4085fe19ec92b28144755087e32ec9f2c8c9`).
+Read-only inspection confirmed deployed revision `394e0a2` and repeated identity
+lookup errors `disk I/O error (6410)` in 83–396 ms without history deadlines.
+The pinned SQLite source defines this as `SQLITE_IOERR_GETTEMPPATH`. The
+deployed read-only scratch image has no temporary mount. A separate disposable
+container with synthetic log history reproduced the same error; deployed
+configuration, data and processes were not changed during investigation.

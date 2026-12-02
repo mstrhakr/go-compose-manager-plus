@@ -2114,3 +2114,41 @@ existing timeout; separate per-viewport cases passed without changing limits.
 The viewport-specific regression is desktop/compact-desktop evidence, not
 native-phone visual parity. A final combined application check follows the
 separately reported read-only-container history correction.
+
+## Read-Only Container History Query Workspace
+
+On 2026-12-02, the owner reported an Observability warning even when charts
+loaded in deployed dev revision `394e0a2`. Read-only logs confirmed historical
+identity queries failing with `disk I/O error (6410)` in 83–396 ms, without a
+deadline. In the pinned SQLite implementation, 6410 is
+`SQLITE_IOERR_GETTEMPPATH`. The deployed scratch container has a read-only root
+and no temporary mount. Charts can succeed because this is an independent
+identity-list query, not a chart failure.
+
+The exact identity-query failure was reproduced with 131,072 synthetic log
+records covering 44 IDs in a disposable container based on the deployed image.
+Only its anonymous `/data` volume was writable; no host paths, Docker socket,
+network access or production data were mounted. The test binary was copied
+into a temporary probe image; the container ran with `--read-only --network
+none --cap-drop ALL --security-opt no-new-privileges`. It failed before the
+correction with the same 6410 error, not a timeout.
+
+History connections now initialize SQLite scratch storage in memory through
+the driver's connection URI, including replacement connections. This does not
+move stored observations or WAL files into memory, relax FULL durability, change
+exclusive ownership or require a writable root filesystem. Identity queries no
+longer combine DISTINCT and ORDER BY, which could sort all retained log keys
+before deduplicating. Go sorts only the resulting distinct IDs; ordering,
+source enablement and history-only identity semantics are preserved. Error
+context now distinguishes log and metrics identity queries, and the warning
+explains why selected charts and records may still be available.
+
+Focused metrics race regressions passed in 60.536s. They exercise large log
+identity results, exact sorted/deduplicated IDs, URI-special directory names,
+connection replacement, large chart history and separate log persistence.
+The corrected read-only-container run passed both the 131,072-log/44-ID case
+and a 43,200-sample/12-container identity/chart case, including replacement
+connections. These are native Linux Docker checks of the query/storage
+boundary, not a claim that the updated image has been deployed or that
+arbitrary overload, physical disk failures or missing network counters are
+fixed. Final combined validation results follow below.

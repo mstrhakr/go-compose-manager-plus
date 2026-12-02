@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -89,7 +90,17 @@ func openHistory(ctx context.Context, dataDir string, kind historyDatabase, excl
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("inspect %s database: %w", name, err)
 	}
-	db, err := sql.Open("sqlite", path)
+	uriPath, err := filepath.Abs(path)
+	if err != nil {
+		return nil, fmt.Errorf("resolve %s database path: %w", name, err)
+	}
+	uriPath = filepath.ToSlash(uriPath)
+	if uriPath[0] != '/' {
+		uriPath = "/" + uriPath
+	}
+	options := url.Values{"_pragma": {"temp_store(MEMORY)"}}
+	dsn := (&url.URL{Scheme: "file", Path: uriPath, RawQuery: options.Encode()}).String()
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open %s database: %w", name, err)
 	}
