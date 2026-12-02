@@ -191,6 +191,12 @@ metrics preferences are invalid. Slow storage can still delay a query while a
 SQLite transaction is active.
 Previously recorded duplicate state rows are not deleted by an upgrade; normal
 retention removes old in-window rows.</p>
+<p>Docker request timeouts can also interrupt collection or delay the on-demand
+snapshot used for container names and filters. Retained charts may still be
+available while names fall back to container IDs. Reconnect observations
+describe restored visibility, not inferred container restarts. Settings keeps
+the complete error, including container IDs and Docker API paths, available for
+diagnosis even on narrow screens.</p>
 
 ## Troubleshooting logs
 

@@ -111,6 +111,7 @@ tr[data-resource-row] { cursor: pointer; }
 .settings-navigation a[aria-current="page"] { color: var(--blue); background: var(--blue-soft); }
 .settings-navigation a:hover { color: var(--blue); }
 .metrics-settings { min-width: 0; }
+.metrics-settings [role="status"], .metrics-settings [role="alert"] { overflow-wrap: anywhere; }
 .metrics-settings .auth-form { max-width: 60rem; }
 .metrics-source-card { min-width: 0; display: grid; gap: 12px; margin-top: 12px; padding: 12px; background: var(--raised); border: 1px solid var(--border); border-radius: 6px; }
 .metrics-source-card .metrics-profile-picker { background: var(--panel); }

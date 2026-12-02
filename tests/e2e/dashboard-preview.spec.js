@@ -479,6 +479,35 @@ test('single-container observability has a vertical synchronized timeline and st
   }
 });
 
+test('collection errors retain complete Docker identities without overflowing narrow settings', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/settings', route => route.fulfill({
+    status: 200, contentType: 'text/html',
+    headers: {
+      'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    },
+    body: settingsFixture,
+  }));
+  await page.goto('/settings');
+  const status = page.locator('.metrics-settings [role="status"]').filter({ hasText: 'Collection status:' });
+  const problem = `inspect container ${'a'.repeat(64)}: Get "http://docker/v1.40/containers/${'a'.repeat(64)}/json": context deadline exceeded`;
+  await status.evaluate((element, text) => { element.append(` ${text}`); }, problem);
+  for (const theme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: theme });
+    await expect(status).toContainText(problem);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await status.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return [...range.getClientRects()].every(rect => rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1);
+    })).toBe(true);
+    if (testInfo.project.name === 'chromium') {
+      await page.screenshot({ path: `test-results/settings-collection-error-390-${theme}.png` });
+    }
+  }
+});
+
 test('stats settings show preset values and unlock only the current values under Custom', async ({ page, browser, baseURL }, testInfo) => {
   const serveSettings = route => route.fulfill({ status: 200, contentType: 'text/html', body: settingsFixture });
   await page.route('**/settings', serveSettings);

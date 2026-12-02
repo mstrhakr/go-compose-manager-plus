@@ -2170,3 +2170,90 @@ unchanged, in 557.010s. Host load sampled near completion was 69.45 with
 deadlock, but the complete final gate is not green and delivery is not verified.
 Earlier complete layering validation and the twelve final focused browser
 passes remain separate evidence, not a substitute for that final gate.
+
+## Real Docker Observability Inspection
+
+On 2026-12-02, at baseline `20966ae` on
+`fix/observability-overlay-layering`, the owner requested an isolated,
+Docker-connected instance and screenshot comparison against the saved private
+references. The initial worktree was clean. The native Linux server ran on
+loopback port 18082 with fresh, session-local application/history databases and
+a disposable administrator. The deployed container, its configuration, its
+data and the other Docker workloads were not changed. Stats used High/all
+running containers, state used All containers, and logs remained Off.
+
+The instance discovered 44 containers, including 40 running containers.
+Its collected database contained 1,333 real samples across 40 containers at
+the final read-only inspection. Selected-container CPU, raw memory and both
+network directions rendered from actual observations, not synthetic fixtures.
+Overview CPU/memory aggregates also rendered. One sampled container had no
+recorded network rates, and the Overview network chart correctly reported
+that no complete aggregate observations were available. Missing values were
+not converted to zero or partial totals.
+
+Chromium screenshots covered Overview, Observability and Settings at 1366px
+in both themes, plus compact/narrow inspections at 900px and 390px. Captures
+were opened alongside the private observability layout, grouped timeline,
+dashboard and older settings references. These compare panel structure,
+spacing, colors, marker grouping and overlay placement; different resources,
+fresh sparse history and nonidentical interaction states prevent pixel-match
+claims. The real-data timeline passed keyboard selection, hover/Escape and
+label-drag/no-native-selection assertions. Its tooltip remained visible over
+the records pane. Generated screenshots were retained privately outside the
+test runner's output directory; no reference images were committed.
+
+The inspection reproduced narrow Settings overflow when collection diagnostics
+included full container IDs and Docker API paths. Status and alert messages
+now wrap within the settings panel without truncating or hiding diagnostics.
+Before/after screenshots were opened and compared. The focused browser
+regression checks complete diagnostic text, actual rendered text bounds and
+document overflow in both themes under the production CSP.
+
+Important remaining findings, not fixed by this presentation change:
+
+- Observability still waits for an on-demand Docker snapshot before reading
+  retained history. One debug-timed request spent 5,096 ms in the workspace
+  with only 51 ms in history reads. Another took 6,780 ms with 1,707 ms in
+  history reads. Removing the earlier SQLite temporary-directory failure
+  does not remove this separate Docker-dependent wait.
+- Docker list/inspect/stats requests repeatedly reached their five-second
+  deadlines. Collection remained degraded, with sparse measurements and
+  observed reconnect records rather than inferred restarts. At shutdown,
+  347 of 383 retained state records were explicitly reconnect observations.
+  This reproduces repeated reconnect context on this host; it does not
+  establish the cause of the owner's separate upgraded server's old records.
+- Failed complete collection cycles took 121,902 and 325,408 ms. Their total
+  time includes observation and persistence/maintenance work; the individual
+  contributions were not isolated. Docker pressure, state/gap write
+  amplification and storage maintenance require further investigation before
+  claiming reliable high-cadence collection under this load.
+- Browser processing also stalled independently of HTTP response time.
+  Initial host load was 39.75; a later sample reached 356.99. These results
+  are observations of a shared, severely overloaded host, not a controlled
+  latency benchmark or proof that any one subsystem caused the load.
+
+Validation:
+
+- Native server builds passed before and after the CSS correction.
+- `make docs && make check-docs` passed all public/opt-in builds and links.
+- `npm run assets:check` and `git diff --check` passed.
+- The focused overlay, drag and new diagnostic-wrapping cases passed in
+  Chromium: four tests with one worker and unchanged timeouts.
+- The attempted four-browser run did not complete. Firefox exceeded its
+  180-second browser-launch timeout and another context setup exceeded the
+  existing test deadline. The run was stopped as host pressure worsened;
+  Firefox/WebKit/mobile validation of the new wrapping case remains open.
+- Manual live desktop interaction checks passed, and narrow dark Settings
+  changed from horizontal overflow to no overflow. A later narrow-light
+  navigation timed out, so the complete final screenshot matrix is not green.
+  Native touch, no-JavaScript and htmx reinitialization were not rechecked in
+  this live pass.
+- `make check QUIET=1` was attempted with an explicit 120-second shared-host
+  safety cap after stopping the preview/browser workload. It exited 124
+  without a completed-phase result. The full gate is incomplete, not passed.
+  No container/security scan was rerun for this CSS-only runtime correction;
+  the preceding container-scan qualification remains unchanged.
+
+Both temporary preview runs were stopped, the loopback listener was verified
+closed, and the owned browser-test server was stopped. No deployment, push,
+merge or image publication occurred in this inspection.
