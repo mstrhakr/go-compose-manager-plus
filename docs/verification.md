@@ -2152,3 +2152,21 @@ connections. These are native Linux Docker checks of the query/storage
 boundary, not a claim that the updated image has been deployed or that
 arbitrary overload, physical disk failures or missing network counters are
 fixed. Final combined validation results follow below.
+
+Final validation: `make docs check-docs check-contracts QUIET=1` passed.
+The production Docker image built successfully. `make check-container` did not
+pass: Trivy's vulnerability-database download consumed approximately eleven
+minutes and its scan deadline expired before analysis completed. This is not a
+successful vulnerability scan or a vulnerability finding.
+
+The final `make check QUIET=1` passed vet but reached the metrics package's
+ten-minute cumulative Go test deadline while
+`TestManagedConcurrentWritesAndClose` had been running for 37 seconds. It did
+not reach build, Node, HTTP or browser stages in that run. Other Go packages
+completed, including actions, auth and web. The active concurrency test and
+existing sparse-state/reconnect regressions subsequently passed together,
+unchanged, in 557.010s. Host load sampled near completion was 69.45 with
+84.48/95.02 longer averages. The package deadline alone does not establish a
+deadlock, but the complete final gate is not green and delivery is not verified.
+Earlier complete layering validation and the twelve final focused browser
+passes remain separate evidence, not a substitute for that final gate.
