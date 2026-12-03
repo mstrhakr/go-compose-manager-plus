@@ -17,6 +17,21 @@ import (
 
 const chartBucket = 30 * time.Second
 const timelineEventLimit = 200
+const minLiveRefresh = 5 * time.Second
+const maxLiveRefresh = time.Minute
+
+var errInvalidObservabilitySnapshot = errors.New("invalid Docker observability snapshot")
+
+func liveRefreshIntervalMilliseconds(bucket time.Duration) time.Duration {
+	interval := bucket / 2
+	if interval < minLiveRefresh {
+		interval = minLiveRefresh
+	}
+	if interval > maxLiveRefresh {
+		interval = maxLiveRefresh
+	}
+	return interval / time.Millisecond
+}
 
 var chartColors = []string{"blue", "amber", "purple", "green", "red"}
 
@@ -517,7 +532,7 @@ type observedContainer struct {
 	Current bool
 }
 
-func (server *authServer) observabilityContainers(ctx context.Context, start, end time.Time, snapshot []runtime.Container, query url.Values) ([]observedContainer, string, inventoryFilters, error) {
+func (server *authServer) observabilityContainers(ctx context.Context, start, end time.Time, snapshot []runtime.Container, query url.Values, inventoryReady bool) ([]observedContainer, string, inventoryFilters, error) {
 	settings, sources, err := server.metricsSettings.LoadConfiguration(ctx)
 	var ids []string
 	var historyErr error
@@ -537,7 +552,7 @@ func (server *authServer) observabilityContainers(ctx context.Context, start, en
 	seen := make(map[string]bool, len(inventory))
 	for _, container := range inventory {
 		if container.ID == "" {
-			return nil, "", inventoryFilters{}, fmt.Errorf("snapshot container %q has no identity", container.Name)
+			return nil, "", inventoryFilters{}, fmt.Errorf("%w: container %q has no identity", errInvalidObservabilitySnapshot, container.Name)
 		}
 		seen[container.ID] = true
 	}
@@ -546,14 +561,24 @@ func (server *authServer) observabilityContainers(ctx context.Context, start, en
 			inventory = append(inventory, runtime.Container{ID: id, Name: "Container " + shortContainerID(id), State: "History only"})
 		}
 	}
-	filters, _, inventory := filterInventory("containers", query, nil, inventory)
+	filterPending := !inventoryReady && (strings.TrimSpace(query.Get("q")) != "" ||
+		len(query["state"]) > 0 || len(query["group"]) > 0 || len(query["project"]) > 0)
+	filters, _, _ := filterInventory("containers", query, nil, nil)
+	if filterPending {
+		filters.Total = len(inventory)
+		inventory = nil
+	} else {
+		filters, _, inventory = filterInventory("containers", query, nil, inventory)
+	}
 	filters.Path = "/containers/observability"
 	selected := query.Get("container")
-	if selected == "" && len(inventory) > 0 {
-		selected = inventory[0].ID
+	if selected == "" && !filterPending {
+		if len(inventory) > 0 {
+			selected = inventory[0].ID
+		}
 	}
 	containers := make([]observedContainer, 0, len(inventory))
-	found := selected == ""
+	found := selected == "" || !inventoryReady || historyErr != nil
 	linkQuery := url.Values{}
 	for _, key := range []string{"q", "sort", "state", "group", "project"} {
 		linkQuery[key] = query[key]

@@ -54,6 +54,28 @@ snapshot names are test-only; real names and filters use an on-demand read-only
 Docker snapshot, with retained IDs used for history absent from the snapshot.
 The preview does not seed synthetic log records. Production logs are shown only
 when their independent source is enabled; retained history is hidden while Off.</p>
+<p>Observability isolates its workspace stacking context and its chart/record
+pane. The sticky timeline occupies the higher local layer so its hover details
+remain above charts, open series menus and record tabs without competing with
+application-level overlays. The preview browser regressions check actual
+overlapping paint order at wide and compact desktop widths in both themes.
+The timeline rail suppresses native text selection and cancels native pointer
+defaults when starting a pan; recorded text outside the rail remains selectable.</p>
+<p>History database connections use in-memory SQLite temporary storage, including
+replacement connections, so queries do not require a writable system temporary
+directory in the read-only scratch image. This is query workspace only:
+metrics/log records and WAL durability remain disk-backed. Identity queries
+deduplicate before sorting the resulting IDs in Go, avoiding a sort of every
+retained log key. Identity failures are logged separately for metrics and logs;
+their page warning does not imply that independent charts also failed.</p>
+<p>State snapshot reconciliation performs Docker list/inspect calls outside the
+shared state-persistence mutex and limits inspection concurrency to the existing
+eight-worker collector bound. Each completed observation rechecks stored state
+and gaps while holding the persistence mutex; a refresh may close only the
+shared gap it began reconciling, not a newer gap. Both stats-enabled and
+state-only event watchers use this owner. Slow Docker calls can still delay
+their own refresh, but must not hold state persistence hostage to network
+timeouts.</p>
 <p>Go tests use the standard testing and httptest packages. Add table-driven
 configuration tests and handler tests near the implementation. For an individual
 package, run <code>go test -race ./internal/web</code>.</p>
@@ -316,18 +338,32 @@ requesting numeric stats; when stats are also enabled, state observations are
 sparse rather than copied at every stats tick. Observation times come from
 Docker observations, not inferred transition times across disconnects. The
 retained pre-window baseline and explicit observation-unavailable/unhealthy
-duration spans are not yet rendered. Chart,
+duration spans provide context without inferring transitions across gaps. Chart,
 slider, marker and list selection move the same selected-time cursor. A
 contained local-time badge follows selection, with the date, time zone and
 fractional seconds in the title/accessibility text; event rows remain UTC.
 The bottom arrow selects the fixed window end, not live following. The view
-does not claim Docker event history is complete. It uses stored events without
-requesting a live Docker snapshot. The overview dashboard reads the opted-in
+does not claim Docker event history is complete. Initial page rendering uses
+stored history without waiting for Docker. A separate authenticated read-only
+request obtains fresh inventory metadata after opening; until it succeeds,
+facets remain pending and do not filter against incomplete metadata. The
+`runtime=1` full-page request remains the synchronous no-JavaScript/manual
+refresh path. Overview and selected-container history use separate GET
+fragments to refresh stored records; they do not call Docker or start collectors.
+For the current 30-second display bucket, following refreshes every 15 seconds.
+The interval is half the displayed bucket, clamped to 5–60 seconds; timeline
+zoom does not alter chart resolution. Pausing, selecting historical time, or
+hiding the tab cancels refresh work, and visible following catches up immediately.
+Errors return an unavailable status so the client retains and marks its last
+successful history rather than replacing it with an empty success state.
+The overview dashboard reads the opted-in
 SQLite history and displays per-container CPU, Docker raw memory usage and
 network receive/transmit rates for the last hour. It selects the latest stored
 sample per 30-second display bucket without combining containers or changing
 retained samples; missing buckets stay gaps. Disabled and unavailable states
-are explicit.</p>
+are explicit. `tests/e2e/dashboard-preview.spec.js` exercises synthetic history
+fragments with the production templates/assets and CSP; its fixtures do not
+prove live Docker collector performance.</p>
 <p>To measure one synthetic hour of SQLite samples for 1, 5, 25 and 50
 containers without Docker, run:</p>
 <pre><code>CMP_METRICS_SQLITE_CAPACITY_TEST=1 go test -count=1 \

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,6 +15,50 @@ import (
 
 	docker "github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
 )
+
+func TestObservedContainersWithLargeLogHistory(t *testing.T) {
+	dir := os.Getenv("CMP_SQLITE_FIXTURE_DIR")
+	if dir == "" {
+		dir = t.TempDir()
+	}
+	dir = filepath.Join(dir, "log history #1 & %")
+	ctx := t.Context()
+	store, err := OpenLogs(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	start := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	if _, err := store.db.ExecContext(ctx, `WITH RECURSIVE records(number) AS (
+		VALUES(0) UNION ALL SELECT number + 1 FROM records WHERE number + 1 < 131072
+	) INSERT INTO container_logs(container_id, observed_ns, received_ns, stream, message, truncated)
+	SELECT printf('%064x', number % 44 + 1), ? + number, ? + number, 'stdout', 'synthetic output', 0
+	FROM records`, start.UnixNano(), start.UnixNano()); err != nil {
+		t.Fatal(err)
+	}
+	for _, replaceConnection := range []bool{false, true} {
+		if replaceConnection {
+			store.db.SetMaxIdleConns(0)
+		}
+		var temporaryStorage int
+		if err := store.db.QueryRowContext(ctx, `PRAGMA temp_store`).Scan(&temporaryStorage); err != nil || temporaryStorage != 2 {
+			t.Fatalf("history scratch storage must remain in memory (replacement connection %v): %d, %v",
+				replaceConnection, temporaryStorage, err)
+		}
+		ids, err := store.SelectObservedContainers(ctx, start, start.Add(time.Hour))
+		if err != nil {
+			t.Fatalf("log identities (replacement connection %v): %v", replaceConnection, err)
+		}
+		if len(ids) != 44 {
+			t.Fatalf("log identities = %d, want 44", len(ids))
+		}
+		for i, id := range ids {
+			if want := fmt.Sprintf("%064x", i+1); id != want {
+				t.Fatalf("log identity %d = %q, want %q", i, id, want)
+			}
+		}
+	}
+}
 
 func TestManagedLogsSeparateDatabaseAndPreserveOriginalBytes(t *testing.T) {
 	ctx := context.Background()

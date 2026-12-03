@@ -443,7 +443,7 @@
       slider.value = String(sliderTime);
       timeline.dataset.selected = String(selected);
       const label = format(selected);
-      output.value = selected === end ? 'Latest' : clock(selected);
+      output.value = clock(selected);
       output.textContent = output.value;
       output.title = label;
       slider.setAttribute('aria-valuetext', label);
@@ -486,6 +486,7 @@
     let drag;
     viewport.addEventListener('pointerdown', event => {
       if (event.button !== 0 || event.target.closest('button, [data-timeline-span]')) return;
+      event.preventDefault();
       drag = { y: event.clientY, time: selected, moved: false };
       viewport.setPointerCapture(event.pointerId);
       hideTooltip();

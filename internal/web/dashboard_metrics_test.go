@@ -8,12 +8,14 @@ import (
 	"io"
 	"log/slog"
 	"math"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
+	goruntime "runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -61,7 +63,7 @@ func TestObservabilityKeepsLiveIdentitiesWhenHistoryIsUnavailable(t *testing.T) 
 	start, end := dashboardTimeRange()
 	id := strings.Repeat("a", 64)
 	containers, selected, _, err := server.observabilityContainers(ctx, start, end,
-		[]runtime.Container{{ID: id, Name: "api", State: "running"}}, url.Values{})
+		[]runtime.Container{{ID: id, Name: "api", State: "running"}}, url.Values{}, true)
 	if err == nil || !strings.Contains(err.Error(), "deadline exceeded") {
 		t.Fatalf("history failure was hidden: %v", err)
 	}
@@ -71,7 +73,7 @@ func TestObservabilityKeepsLiveIdentitiesWhenHistoryIsUnavailable(t *testing.T) 
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
 	fallback, fallbackID, _, settingsErr := server.observabilityContainers(canceled, start, end,
-		[]runtime.Container{{ID: id, Name: "api", State: "running"}}, url.Values{})
+		[]runtime.Container{{ID: id, Name: "api", State: "running"}}, url.Values{}, true)
 	if settingsErr == nil || len(fallback) != 1 || fallbackID != id {
 		t.Fatalf("settings timeout removed live container navigation: %#v, %q, %v", fallback, fallbackID, settingsErr)
 	}
@@ -91,6 +93,112 @@ func TestObservabilityKeepsLiveIdentitiesWhenHistoryIsUnavailable(t *testing.T) 
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `role="alert">Stored container history`) ||
 		!strings.Contains(response.Body.String(), ">api</span>") {
 		t.Fatalf("history failure lost its visible warning or snapshot navigation: %d %s", response.Code, response.Body.String())
+	}
+	t.Run("fresh asynchronous inventory", func(t *testing.T) {
+		if goruntime.GOOS == "windows" {
+			t.Skip("Unix socket integration is exercised on Unix")
+		}
+		directory, err := os.MkdirTemp(".", ".docker-socket-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer os.RemoveAll(directory)
+		socket := filepath.Join(directory, "docker.sock")
+		listener, err := net.Listen("unix", socket)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dockerServer := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = fmt.Fprintf(w, `[{"Id":%q,"Names":["/api"],"State":"running","Labels":{}}]`, id)
+		}))
+		_ = dockerServer.Listener.Close()
+		dockerServer.Listener = listener
+		dockerServer.Start()
+		defer dockerServer.Close()
+		server.docker = runtime.NewClient(socket)
+		for _, selected := range []string{"", id, strings.Repeat("b", 64)} {
+			response := httptest.NewRecorder()
+			server.observabilityInventory(response, httptest.NewRequest(http.MethodGet,
+				"/containers/observability/inventory?container="+selected, nil))
+			body := response.Body.String()
+			if response.Code != http.StatusOK || !strings.Contains(body, ">api</span>") ||
+				!strings.Contains(body, "history-only identities may be missing") ||
+				strings.Contains(body, `class="inventory-filter-controls" disabled`) {
+				t.Fatalf("history error discarded fresh metadata: %d %s", response.Code, body)
+			}
+			if selected != "" && !strings.Contains(body, `name="container" value="`+selected+`"`) {
+				t.Fatalf("history error changed explicit identity: %s", body)
+			}
+		}
+	})
+}
+
+func TestObservabilityPendingMetadataDoesNotApplyUnknownFiltersOrChangeSelection(t *testing.T) {
+	ctx := context.Background()
+	db, err := auth.OpenDatabase(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.SQL.Close()
+	settings := metrics.NewSettingsStore(db.SQL)
+	if _, err := settings.Save(ctx, metrics.Settings{
+		Enabled: true, Profile: metrics.ProfileCustom, Scope: metrics.ScopeAll,
+		Interval: 15 * time.Second, StorageLimit: 10 << 20,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	first, second := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	server := &authServer{
+		metricsSettings: settings,
+		collector: dashboardMetricsCollectorStub{series: []metrics.ContainerChartSeries{
+			{ContainerID: first}, {ContainerID: second},
+		}},
+		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+	start, end := dashboardTimeRange()
+	available, selected, _, err := server.observabilityContainers(ctx, start, end, nil, url.Values{}, false)
+	if err != nil || len(available) != 2 || selected != first ||
+		available[0].Label != "Container "+first[:12] {
+		t.Fatalf("retained-ID fallback = %#v, selected %q, error %v", available, selected, err)
+	}
+	filtered, pendingSelection, filters, err := server.observabilityContainers(
+		ctx, start, end, nil, url.Values{"state": {"running"}}, false,
+	)
+	if err != nil || len(filtered) != 0 || pendingSelection != "" || filters.Shown != 0 || filters.Total != 2 {
+		t.Fatalf("unknown metadata was treated as a filter result: %#v, selected %q, filters %#v, error %v",
+			filtered, pendingSelection, filters, err)
+	}
+	explicit, explicitSelection, _, err := server.observabilityContainers(
+		ctx, start, end, nil, url.Values{"container": {second}, "project": {"edge"}}, false,
+	)
+	if err != nil || len(explicit) != 0 || explicitSelection != second {
+		t.Fatalf("pending filters changed explicit history selection: %#v, selected %q, error %v",
+			explicit, explicitSelection, err)
+	}
+	for _, query := range []url.Values{
+		{"container": {second}, "q": {"missing"}},
+		{"container": {strings.Repeat("c", 64)}},
+	} {
+		_, selected, _, err := server.observabilityContainers(ctx, start, end,
+			[]runtime.Container{{ID: second, Name: "database", State: "running"}}, query, true)
+		if err != nil || selected != "" {
+			t.Fatalf("fresh inventory accepted an unavailable explicit identity: selected %q, error %v", selected, err)
+		}
+	}
+}
+
+func TestLiveRefreshIntervalTracksDisplayedBucketWithinBounds(t *testing.T) {
+	for _, test := range []struct {
+		bucket time.Duration
+		want   time.Duration
+	}{
+		{bucket: time.Second, want: 5 * time.Second},
+		{bucket: 30 * time.Second, want: 15 * time.Second},
+		{bucket: 10 * time.Minute, want: time.Minute},
+	} {
+		if got := liveRefreshIntervalMilliseconds(test.bucket); got != test.want/time.Millisecond {
+			t.Errorf("refresh for %s bucket = %dms, want %s", test.bucket, got, test.want)
+		}
 	}
 }
 
@@ -199,41 +307,42 @@ func TestSyntheticDashboardPreview(t *testing.T) {
 			containers[container].Points = append(containers[container].Points, point)
 		}
 	}
-	server := &authServer{
-		metricsSettings: settings,
-		collector: dashboardMetricsCollectorStub{
-			status: metrics.CollectorStatus{Enabled: true, Collecting: true, EventConnected: true}, series: containers,
-			states: map[string]metrics.StateHistory{
-				containers[0].ContainerID: {
-					Baseline: &metrics.State{
-						ContainerID: containers[0].ContainerID, Time: start.Add(-time.Minute),
-						State: "running", Health: metrics.HealthUnhealthy,
-					},
-					States: []metrics.State{{
-						ContainerID: containers[0].ContainerID, Time: start.Add(30 * time.Minute),
-						State: "running", Health: metrics.HealthHealthy, ReconnectObserved: true,
-					}},
-					Gaps: []metrics.StateGap{{
-						ContainerID: containers[0].ContainerID, Start: start.Add(20 * time.Minute),
-						End: start.Add(30 * time.Minute),
-					}},
+	collector := dashboardMetricsCollectorStub{
+		status: metrics.CollectorStatus{Enabled: true, Collecting: true, EventConnected: true}, series: containers,
+		states: map[string]metrics.StateHistory{
+			containers[0].ContainerID: {
+				Baseline: &metrics.State{
+					ContainerID: containers[0].ContainerID, Time: start.Add(-time.Minute),
+					State: "running", Health: metrics.HealthUnhealthy,
 				},
-			},
-			events: []metrics.Event{
-				{ContainerID: containers[0].ContainerID, Time: start.Add(20 * time.Minute), Kind: metrics.EventStart},
-				{ContainerID: containers[1].ContainerID, Time: start.Add(25 * time.Minute), Kind: metrics.EventOOM},
-				{ContainerID: containers[0].ContainerID, Time: start.Add(42*time.Minute + 750*time.Millisecond), Kind: metrics.EventRestart},
-				{ContainerID: containers[0].ContainerID, Time: start.Add(41 * time.Minute), Kind: metrics.EventPause},
-				{ContainerID: containers[0].ContainerID, Time: start.Add(41*time.Minute + 2*time.Second), Kind: metrics.EventUnpause},
-				{ContainerID: containers[0].ContainerID, Time: start.Add(41*time.Minute + 4*time.Second), Kind: metrics.EventPause},
-				{ContainerID: containers[0].ContainerID, Time: start.Add(41*time.Minute + 18*time.Second), Kind: metrics.EventUnpause},
-				{ContainerID: containers[0].ContainerID, Time: start.Add(41*time.Minute + 20*time.Second), Kind: metrics.EventPause},
-				{ContainerID: containers[0].ContainerID, Time: start.Add(41*time.Minute + 22*time.Second), Kind: metrics.EventUnpause},
-				{ContainerID: containers[1].ContainerID, Time: start.Add(50 * time.Minute), Kind: metrics.EventStop},
+				States: []metrics.State{{
+					ContainerID: containers[0].ContainerID, Time: start.Add(30 * time.Minute),
+					State: "running", Health: metrics.HealthHealthy, ReconnectObserved: true,
+				}},
+				Gaps: []metrics.StateGap{{
+					ContainerID: containers[0].ContainerID, Start: start.Add(20 * time.Minute),
+					End: start.Add(30 * time.Minute),
+				}},
 			},
 		},
-		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		pages:  template.Must(template.ParseFS(content, "templates/*.html", "templates/partials/*.html")),
+		events: []metrics.Event{
+			{ContainerID: containers[0].ContainerID, Time: start.Add(20 * time.Minute), Kind: metrics.EventStart},
+			{ContainerID: containers[1].ContainerID, Time: start.Add(25 * time.Minute), Kind: metrics.EventOOM},
+			{ContainerID: containers[0].ContainerID, Time: start.Add(42*time.Minute + 750*time.Millisecond), Kind: metrics.EventRestart},
+			{ContainerID: containers[0].ContainerID, Time: start.Add(41 * time.Minute), Kind: metrics.EventPause},
+			{ContainerID: containers[0].ContainerID, Time: start.Add(41*time.Minute + 2*time.Second), Kind: metrics.EventUnpause},
+			{ContainerID: containers[0].ContainerID, Time: start.Add(41*time.Minute + 4*time.Second), Kind: metrics.EventPause},
+			{ContainerID: containers[0].ContainerID, Time: start.Add(41*time.Minute + 18*time.Second), Kind: metrics.EventUnpause},
+			{ContainerID: containers[0].ContainerID, Time: start.Add(41*time.Minute + 20*time.Second), Kind: metrics.EventPause},
+			{ContainerID: containers[0].ContainerID, Time: start.Add(41*time.Minute + 22*time.Second), Kind: metrics.EventUnpause},
+			{ContainerID: containers[1].ContainerID, Time: start.Add(50 * time.Minute), Kind: metrics.EventStop},
+		},
+	}
+	server := &authServer{
+		metricsSettings: settings,
+		collector:       collector,
+		logger:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+		pages:           template.Must(template.ParseFS(content, "templates/*.html", "templates/partials/*.html")),
 	}
 	panels, _ := server.dashboardChartsForRange(ctx, start, end, true, "")
 	if len(panels) != 3 {
@@ -252,6 +361,7 @@ func TestSyntheticDashboardPreview(t *testing.T) {
 	server.render(response, pageData{
 		Title: "Synthetic dashboard preview", View: "dashboard", Username: "Preview", Initial: "P",
 		Charts: panels, MetricsStatus: "Synthetic preview",
+		LiveRefreshInterval: int(liveRefreshIntervalMilliseconds(chartBucket)),
 		Metrics: []metricPanel{
 			{ID: "restart-title", Title: "Container restart & OOM rate", Status: "Unavailable", Value: "--", Detail: "No runtime data"},
 			{ID: "health-title", Title: "Stack health & readiness", Status: "Unavailable", Value: "--", Detail: "No runtime data"},
@@ -267,6 +377,14 @@ func TestSyntheticDashboardPreview(t *testing.T) {
 	}
 	if directory := os.Getenv("CMP_UI_PREVIEW_DIR"); directory != "" {
 		if err := os.WriteFile(filepath.Join(directory, "dashboard.html"), response.Body.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		dashboardHistory := httptest.NewRecorder()
+		server.renderFragment(dashboardHistory, "dashboard-live-fragment", pageData{
+			Charts: panels, MetricsStatus: "Synthetic preview",
+			LiveRefreshInterval: int(liveRefreshIntervalMilliseconds(chartBucket)),
+		})
+		if err := os.WriteFile(filepath.Join(directory, "dashboard-history.html"), dashboardHistory.Body.Bytes(), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		settingsResponse := httptest.NewRecorder()
@@ -296,13 +414,16 @@ func TestSyntheticDashboardPreview(t *testing.T) {
 		{}, {"container": {containers[1].ContainerID}},
 		{"container": {containers[2].ContainerID}}, {"container": {containers[3].ContainerID}},
 		{"q": {"database"}}, {"q": {"missing"}},
+		{"q": {"missing"}, "container": {containers[1].ContainerID}},
 	}
 	for index, query := range queries {
-		choices, selected, filters, err := server.observabilityContainers(ctx, start, end, snapshot, query)
+		choices, selected, filters, err := server.observabilityContainers(ctx, start, end, snapshot, query, index != 6)
 		wantSelected := ""
 		if index < 4 {
 			wantSelected = containers[index].ContainerID
 		} else if index == 4 {
+			wantSelected = containers[1].ContainerID
+		} else if index == 6 {
 			wantSelected = containers[1].ContainerID
 		}
 		if err != nil || selected != wantSelected {
@@ -346,18 +467,27 @@ func TestSyntheticDashboardPreview(t *testing.T) {
 				t.Fatalf("timeline leaks another container: %#v", event)
 			}
 		}
-		response := httptest.NewRecorder()
-		server.render(response, pageData{
+		data := pageData{
 			Title: "Synthetic observability preview", View: "observability", Username: "Preview", Initial: "P",
 			ObservedContainers: choices, SelectedContainer: selected, Filters: filters, Charts: charts, MetricsStatus: status, Timeline: timeline,
-			LogHistory:     server.dashboardLogs(ctx, start, end, selected),
-			RuntimeMessage: "Synthetic read-only snapshot; no Docker connection.",
-			Notice:         "Synthetic preview data only. No Docker connection or production data.",
+			LogHistory:   server.dashboardLogs(ctx, start, end, selected),
+			RuntimeState: "Snapshot", RuntimeMessage: "Synthetic read-only snapshot; no Docker connection.",
+			InventoryReady: true, InventoryRefreshURL: "/containers/observability?runtime=1",
+			LiveRefreshInterval: int(liveRefreshIntervalMilliseconds(chartBucket)),
+			Notice:              "Synthetic preview data only. No Docker connection or production data.",
 			SubviewNav: viewNavigation{Label: "Container views", Tabs: []viewTab{
 				{Label: "Containers", Href: "/containers"},
 				{Label: "Observability", Href: "/containers/observability", Current: true},
 			}},
-		})
+		}
+		if index == 6 {
+			data.RuntimeState = "Loading"
+			data.RuntimeMessage = "Fresh Docker names and filter metadata are loading."
+			data.InventoryReady = false
+			data.InventoryURL = "/containers/observability/inventory?q=missing&container=" + selected
+		}
+		response := httptest.NewRecorder()
+		server.render(response, data)
 		if response.Code != 200 {
 			t.Fatalf("observability preview rendering failed: %s", response.Body.String())
 		}
@@ -365,15 +495,77 @@ func TestSyntheticDashboardPreview(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(directory, fmt.Sprintf("observability-%d.html", index)), response.Body.Bytes(), 0o600); err != nil {
 				t.Fatal(err)
 			}
+			inventory := httptest.NewRecorder()
+			inventoryData := data
+			inventoryData.RuntimeState = "Snapshot"
+			inventoryData.RuntimeMessage = "Synthetic read-only snapshot; no Docker connection."
+			inventoryData.InventoryReady = true
+			inventoryData.InventoryURL = ""
+			server.renderFragment(inventory, "observability-inventory", inventoryData)
+			if err := os.WriteFile(filepath.Join(directory, fmt.Sprintf("observability-inventory-%d.html", index)), inventory.Body.Bytes(), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			history := httptest.NewRecorder()
+			server.renderFragment(history, "observability-live-fragment", data)
+			if err := os.WriteFile(filepath.Join(directory, fmt.Sprintf("observability-history-%d.html", index)), history.Body.Bytes(), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if index == 0 {
+				advancedCollector := collector
+				advancedCollector.events = append(append([]metrics.Event(nil), collector.events...),
+					metrics.Event{ContainerID: containers[0].ContainerID, Time: end.Add(-10 * time.Second), Kind: metrics.EventStart})
+				server.collector = advancedCollector
+				advanced := data
+				advanced.Timeline = server.dashboardTimeline(ctx, start, end, selected)
+				advancedHistory := httptest.NewRecorder()
+				server.renderFragment(advancedHistory, "observability-live-fragment", advanced)
+				if err := os.WriteFile(filepath.Join(directory, "observability-history-advanced.html"), advancedHistory.Body.Bytes(), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				server.collector = collector
+			}
+		}
+	}
+	if directory := os.Getenv("CMP_UI_PREVIEW_DIR"); directory != "" {
+		pendingContainers, pendingSelected, pendingFilters, err := server.observabilityContainers(
+			ctx, start, end, nil, url.Values{}, false,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pendingCharts, pendingStatus := server.dashboardChartsForRange(ctx, start, end, false, pendingSelected)
+		pendingTimeline := server.dashboardTimeline(ctx, start, end, pendingSelected)
+		pending := httptest.NewRecorder()
+		server.render(pending, pageData{
+			Title: "Synthetic pending observability preview", View: "observability",
+			Username: "Preview", Initial: "P", ObservedContainers: pendingContainers,
+			SelectedContainer: pendingSelected, Filters: pendingFilters, Charts: pendingCharts,
+			MetricsStatus: pendingStatus, Timeline: pendingTimeline,
+			LogHistory:   server.dashboardLogs(ctx, start, end, pendingSelected),
+			RuntimeState: "Loading", RuntimeMessage: "Fresh Docker names and filter metadata are loading.",
+			InventoryURL:        "/containers/observability/inventory?container=" + pendingSelected,
+			InventoryRefreshURL: "/containers/observability?container=" + pendingSelected + "&runtime=1",
+			LiveRefreshInterval: int(liveRefreshIntervalMilliseconds(chartBucket)),
+			Notice:              "Synthetic preview data only. No Docker connection or production data.",
+			SubviewNav: viewNavigation{Label: "Container views", Tabs: []viewTab{
+				{Label: "Containers", Href: "/containers"},
+				{Label: "Observability", Href: "/containers/observability", Current: true},
+			}},
+		})
+		if pending.Code != http.StatusOK {
+			t.Fatalf("pending observability preview rendering failed: %s", pending.Body.String())
+		}
+		if err := os.WriteFile(filepath.Join(directory, "observability-pending.html"), pending.Body.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
 		}
 	}
 	for _, requested := range []string{"all", strings.Repeat("f", 64)} {
-		_, selected, _, err := server.observabilityContainers(ctx, start, end, snapshot, url.Values{"container": {requested}})
+		_, selected, _, err := server.observabilityContainers(ctx, start, end, snapshot, url.Values{"container": {requested}}, true)
 		if err != nil || selected != "" {
 			t.Fatalf("unknown selection %q fell back to %q: %v", requested, selected, err)
 		}
 	}
-	choices, selected, filters, err := server.observabilityContainers(ctx, start, end, snapshot, url.Values{"state": {"running"}, "project": {"demo"}})
+	choices, selected, filters, err := server.observabilityContainers(ctx, start, end, snapshot, url.Values{"state": {"running"}, "project": {"demo"}}, true)
 	if err != nil || len(choices) != 2 || selected != containers[0].ContainerID || filters.Total != 4 || filters.Shown != 2 {
 		t.Fatalf("container filters = %#v, selected %q, filters %#v, error %v", choices, selected, filters, err)
 	}

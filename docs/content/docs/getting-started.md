@@ -128,9 +128,21 @@ logs remain Off until explicitly enabled and saved.</p>
 These totals cover collected containers, not the Docker host's total usage.
 For individual history, open <strong>Containers &gt; Observability</strong>,
 apply filters in the first sidebar, and select a name in the second sidebar.
-The first filtered container is selected by default. The vertical timeline
+Without an explicit selection, the first available filtered identity is selected
+by default. Before fresh metadata arrives, this uses retained historical IDs;
+the selection stays stable when names arrive. Fresh Docker names and filter choices load separately;
+while they are pending or unavailable, filters stay disabled and unknown facets
+are not treated as an empty result or applied to a broader list. If the fresh
+result excludes an explicitly selected identity, the view reports it unavailable
+instead of showing a different container; clear filters or navigate again.
+If fresh Docker metadata succeeds but the retained identity list cannot be read,
+names and filters remain usable with an explicit incomplete-history warning.
+The vertical timeline
 and stacked charts share the selected time; selecting an observed event also
 moves that selection. Missing observations remain gaps, not zero values.</p>
+<p>A warning about the historical container list means history-only identities
+could not be listed. Current Docker snapshot names remain available, and charts
+and records for the selected container may still load independently.</p>
 <p>The blue selection line stays in place while time ticks, event markers and
 state bands move beneath it. Scroll over the timeline or drag its empty rail
 to browse earlier observations; click or tap an empty point to select its time.
@@ -138,14 +150,26 @@ The minus, slider and plus controls change zoom without extending the retained
 hour. Nearby records share a count badge to avoid overlapping labels; zoom in
 or select the badge to separate them. Individual event markers and event rows
 also select a time.</p>
-<p>The blue badge shows local time, or <strong>Latest</strong> at the end of the
+<p>Overview and the selected container history follow the latest stored data
+automatically. For the current 30-second chart buckets, the page refreshes its
+stored history about every 15 seconds; this does not change collector sampling
+or request another Docker snapshot. Use <strong>Pause following</strong> before
+exploring older times; selecting or panning history also pauses it. Choose
+<strong>Live</strong> to resume at the current end. Refresh pauses while this
+tab is hidden and catches up when it becomes visible. A stale/reconnecting
+status means the last successful history remains on screen while the read is
+retried. With JavaScript disabled, reload for stored history and use
+<strong>Refresh Docker names &amp; filters</strong> for a synchronous fresh
+snapshot.</p>
+<p>The blue badge shows the selected local time, including at the end of the
 displayed snapshot. Hover <strong>Selected time</strong> for the date, time zone
 and any fractional seconds; the time slider's accessible value includes those
 details for screen readers. Event rows display UTC explicitly. Hover or focus
 a marker or state band for its description and recorded time range; Escape
 dismisses the detail. Use the round arrow at the bottom to return all charts to
-the end of the displayed hour. This does not start live following or refresh
-the page. Keyboard users can use arrow keys, Home, End, Page Up and Page Down
+the end of the displayed hour. This selects the current window end but does not
+resume following; use <strong>Live</strong> for that. Keyboard users can use
+arrow keys, Home, End, Page Up and Page Down
 on the selected-time slider.</p>
 <p>The records area contains state/event history and
 <strong>Container logs</strong>. Log records show Docker time, stream and
@@ -179,15 +203,27 @@ target and available disk space; do not delete the state volume to reset a
 chart. If the layout itself is broken after an upgrade, check the
 <a href="../deployment/">reverse proxy caching guidance</a> before changing
 collection settings.</p>
-<p>Observability allows five seconds for its stored-history reads after obtaining
-the Docker snapshot. If retained container identities cannot be read, it shows
-an explicit warning and keeps available snapshot names; charts, logs or state
-history may also be unavailable. Refresh after checking collection status.
-An expired history request is reported as a timeout, not as evidence that saved
-metrics preferences are invalid. Slow storage can still delay a query while a
-SQLite transaction is active.
+<p>Observability renders stored history before requesting a fresh Docker snapshot
+for names and filters. These are separate requests; a history refresh does not
+request Docker inventory. Stored-history reads are bounded to five seconds. If
+identity metadata is unavailable, filters remain pending and history-only IDs
+are not presented as current Docker names or state. An expired history request
+is reported as stale/unavailable, not as evidence that saved metrics preferences
+are invalid. Slow storage can still delay a query while a SQLite transaction is active.
 Previously recorded duplicate state rows are not deleted by an upgrade; normal
 retention removes old in-window rows.</p>
+<p>Docker request timeouts can also interrupt collection or delay the on-demand
+snapshot used for container names and filters. Retained charts remain available
+while fresh identity metadata is loading or unavailable; names are not silently
+substituted with stale inventory. Reconnect observations
+describe restored visibility, not inferred container restarts. Settings keeps
+the complete error, including container IDs and Docker API paths, available for
+diagnosis even on narrow screens.</p>
+<p>State reconciliation limits concurrent Docker inspections and does not hold
+the shared state-save lock while waiting for Docker. This avoids blocking metric
+state saves behind a slow full-container refresh; it does not guarantee a
+one-second sampling rate. Fresh Docker names and filters are still read on
+Observability open, filter submission or container navigation.</p>
 
 ## Troubleshooting logs
 

@@ -263,13 +263,10 @@ func (c *Collector) watchStateEvents(ctx context.Context, store *ManagedStore, s
 		stateMu.Lock()
 		defer stateMu.Unlock()
 		projectsByName = projects
-		c.statePersistMu.Lock()
 		if err := c.reconcileStateSnapshot(ctx, store, scope, projectsByName, known); err != nil {
-			c.statePersistMu.Unlock()
 			c.setStateWatcherProblem(err)
 			return err
 		}
-		c.statePersistMu.Unlock()
 		c.setStateWatcherHealthy()
 		return nil
 	}
@@ -390,16 +387,17 @@ func startStateGapIfPreviouslyObserved(ctx context.Context, store *ManagedStore,
 }
 
 func (c *Collector) reconcileStateSnapshot(ctx context.Context, store *ManagedStore, scope CollectionScope, projects map[string]bool, known map[string]State) error {
+	globalGapStart, globalGapOpen, err := store.OpenGlobalStateGap(ctx)
+	if err != nil {
+		return fmt.Errorf("read shared state observation gap: %w", err)
+	}
 	snapshot, err := c.docker.Snapshot(ctx)
 	if err != nil {
 		return fmt.Errorf("list containers for state baseline: %w", err)
 	}
-	_, globalGapOpen, err := store.OpenGlobalStateGap(ctx)
-	if err != nil {
-		return fmt.Errorf("read shared state observation gap: %w", err)
-	}
 	var failures error
 	seen := make(map[string]bool, len(snapshot.Containers))
+	ids := make([]string, 0, len(snapshot.Containers))
 	for _, container := range snapshot.Containers {
 		if !containerInScope(container, scope, projects) {
 			continue
@@ -409,29 +407,73 @@ func (c *Collector) reconcileStateSnapshot(ctx context.Context, store *ManagedSt
 			continue
 		}
 		seen[container.ID] = true
-		inspection, err := c.docker.InspectContainer(ctx, container.ID)
-		if err != nil {
-			if gapErr := startStateGapIfPreviouslyObserved(ctx, store, known, container.ID, time.Now().UTC()); gapErr != nil {
-				failures = errors.Join(failures, fmt.Errorf("record unavailable state inspection for %s: %w", container.ID, gapErr))
-			}
-			failures = errors.Join(failures, fmt.Errorf("inspect container %s for state baseline: %w", container.ID, err))
-			continue
-		}
-		current := stateFromInspection(inspection, time.Now().UTC())
-		_, gapOpen, err := store.OpenStateGap(ctx, current.ContainerID)
-		if err != nil {
-			failures = errors.Join(failures, err)
-			continue
-		}
-		current.ReconnectObserved = gapOpen || globalGapOpen
-		if err := c.persistObservedState(ctx, store, known, current); err != nil {
-			failures = errors.Join(failures, err)
-		}
+		ids = append(ids, container.ID)
 	}
-	if globalGapOpen && failures == nil {
-		if err := store.EndGlobalStateGap(ctx, time.Now().UTC()); err != nil {
-			failures = errors.Join(failures, fmt.Errorf("end shared state observation gap: %w", err))
+	type result struct {
+		id    string
+		state State
+		err   error
+	}
+	jobs := make(chan string)
+	results := make(chan result)
+	var workers sync.WaitGroup
+	for range min(collectorWorkers, len(ids)) {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			for id := range jobs {
+				inspection, err := c.docker.InspectContainer(ctx, id)
+				current := stateFromInspection(inspection, time.Now().UTC())
+				if err == nil {
+					err = validateObservedState(id, current)
+				}
+				select {
+				case results <- result{id: id, state: current, err: err}:
+				case <-ctx.Done():
+					return
+				}
+			}
+		}()
+	}
+	go func() {
+		defer close(jobs)
+		for _, id := range ids {
+			select {
+			case jobs <- id:
+			case <-ctx.Done():
+				return
+			}
 		}
+	}()
+	go func() {
+		workers.Wait()
+		close(results)
+	}()
+	for observation := range results {
+		c.statePersistMu.Lock()
+		if observation.err != nil {
+			if gapErr := startStateGapIfPreviouslyObserved(ctx, store, known, observation.id, time.Now().UTC()); gapErr != nil {
+				failures = errors.Join(failures, fmt.Errorf("record unavailable state inspection for %s: %w", observation.id, gapErr))
+			}
+			failures = errors.Join(failures, fmt.Errorf("inspect container %s for state baseline: %w", observation.id, observation.err))
+		} else if err := c.persistObservedState(ctx, store, known, observation.state); err != nil {
+			failures = errors.Join(failures, err)
+		}
+		c.statePersistMu.Unlock()
+	}
+	failures = errors.Join(failures, ctx.Err())
+	if globalGapOpen && failures == nil {
+		c.statePersistMu.Lock()
+		// Network observations must not close a gap opened after this refresh began.
+		currentStart, open, err := store.OpenGlobalStateGap(ctx)
+		if err != nil {
+			failures = errors.Join(failures, fmt.Errorf("read shared state observation gap: %w", err))
+		} else if open && currentStart.Equal(globalGapStart) {
+			if err := store.EndGlobalStateGap(ctx, time.Now().UTC()); err != nil {
+				failures = errors.Join(failures, fmt.Errorf("end shared state observation gap: %w", err))
+			}
+		}
+		c.statePersistMu.Unlock()
 	}
 	return failures
 }

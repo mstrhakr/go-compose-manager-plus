@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -323,7 +324,9 @@ func (s *Store) SelectObservedContainersForSources(ctx context.Context, start, e
 	if len(sources) == 0 {
 		return []string{}, nil
 	}
-	query := strings.Join(sources, " UNION ") + " ORDER BY container_id"
+	// SQL DISTINCT with ORDER BY can sort all retained log keys before deduplication.
+	// Sort only the resulting identities instead.
+	query := strings.Join(sources, " UNION ")
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query observed containers: %w", err)
@@ -343,6 +346,7 @@ func (s *Store) SelectObservedContainersForSources(ctx context.Context, start, e
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read observed containers: %w", err)
 	}
+	slices.Sort(ids)
 	return ids, nil
 }
 

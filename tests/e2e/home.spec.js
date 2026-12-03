@@ -434,7 +434,7 @@ test('first login forces password setup before protected dashboard and works on 
       await expect(touchPage.locator('html')).toHaveAttribute('data-theme', 'light');
       await expect(touchPage.getByText('1 project discovered')).toBeVisible();
       await touchPage.getByRole('button', { name: 'Scan for projects' }).tap();
-      await expect(touchPage.getByRole('status')).toContainText('Scan complete');
+      await expect(touchPage.getByRole('status').filter({ hasText: 'Scan complete' })).toBeVisible();
       await expect(touchPage.getByText('1 project discovered')).toBeVisible();
       await touchPage.getByRole('link', { name: 'Compose projects', exact: true }).tap();
       await touchPage.getByRole('link', { name: 'Filters & sort' }).tap();

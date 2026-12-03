@@ -2085,3 +2085,365 @@ These fixtures are not a full log/event-hour, authenticated-page benchmark or
 proof of arbitrary overload tolerance. Native hosted platforms, the new dev
 image and actual Docker network-counter availability still need separate
 verification. Strict network aggregate gaps are not silently changed to zero.
+
+## Observability Overlay Layering And Timeline Dragging
+
+On 2026-12-02, the owner reported timeline details painting beneath chart and
+record content, and dragging the rail selecting text. Work began from clean
+main `394e0a2` on `fix/observability-overlay-layering`. Private screenshot
+provenance is in the [source register](planning/sources.md#observability-overlay-layering-report-2026-12-02).
+
+The sticky timeline's stacking context trapped its tooltip below later-painted
+detail descendants. The workspace and detail pane now isolate their layers,
+with the timeline above the detail pane locally, not above application overlays.
+The rail prevents native selection and cancels native pointer defaults when
+starting a pan; event selection and copying text elsewhere are unchanged.
+
+Chromium reproduced both defects before correction: actual overlapping paint
+order failed, and dragging selected several timestamp labels. Real-browser
+screenshots after correction were compared with the before capture and supplied
+crops; tooltip text remains unobscured above charts, open series menus and record
+tabs. Synthetic fixtures use production templates/assets/CSP, not live data.
+
+`make check QUIET=1` passed every stage after the layering correction, before
+the additional drag change. After that change, all twelve focused cases passed
+with one worker across Chromium, Firefox, WebKit and mobile Chromium, covering
+1440/900-pixel layouts, both themes, hover/focus/Escape, continued dragging and
+absence of native text selection. Earlier combined WebKit cases exceeded the
+existing timeout; separate per-viewport cases passed without changing limits.
+The viewport-specific regression is desktop/compact-desktop evidence, not
+native-phone visual parity. A final combined application check follows the
+separately reported read-only-container history correction.
+
+## Read-Only Container History Query Workspace
+
+On 2026-12-02, the owner reported an Observability warning even when charts
+loaded in deployed dev revision `394e0a2`. Read-only logs confirmed historical
+identity queries failing with `disk I/O error (6410)` in 83–396 ms, without a
+deadline. In the pinned SQLite implementation, 6410 is
+`SQLITE_IOERR_GETTEMPPATH`. The deployed scratch container has a read-only root
+and no temporary mount. Charts can succeed because this is an independent
+identity-list query, not a chart failure.
+
+The exact identity-query failure was reproduced with 131,072 synthetic log
+records covering 44 IDs in a disposable container based on the deployed image.
+Only its anonymous `/data` volume was writable; no host paths, Docker socket,
+network access or production data were mounted. The test binary was copied
+into a temporary probe image; the container ran with `--read-only --network
+none --cap-drop ALL --security-opt no-new-privileges`. It failed before the
+correction with the same 6410 error, not a timeout.
+
+History connections now initialize SQLite scratch storage in memory through
+the driver's connection URI, including replacement connections. This does not
+move stored observations or WAL files into memory, relax FULL durability, change
+exclusive ownership or require a writable root filesystem. Identity queries no
+longer combine DISTINCT and ORDER BY, which could sort all retained log keys
+before deduplicating. Go sorts only the resulting distinct IDs; ordering,
+source enablement and history-only identity semantics are preserved. Error
+context now distinguishes log and metrics identity queries, and the warning
+explains why selected charts and records may still be available.
+
+Focused metrics race regressions passed in 60.536s. They exercise large log
+identity results, exact sorted/deduplicated IDs, URI-special directory names,
+connection replacement, large chart history and separate log persistence.
+The corrected read-only-container run passed both the 131,072-log/44-ID case
+and a 43,200-sample/12-container identity/chart case, including replacement
+connections. These are native Linux Docker checks of the query/storage
+boundary, not a claim that the updated image has been deployed or that
+arbitrary overload, physical disk failures or missing network counters are
+fixed. Final combined validation results follow below.
+
+Final validation: `make docs check-docs check-contracts QUIET=1` passed.
+The production Docker image built successfully. `make check-container` did not
+pass: Trivy's vulnerability-database download consumed approximately eleven
+minutes and its scan deadline expired before analysis completed. This is not a
+successful vulnerability scan or a vulnerability finding.
+
+The final `make check QUIET=1` passed vet but reached the metrics package's
+ten-minute cumulative Go test deadline while
+`TestManagedConcurrentWritesAndClose` had been running for 37 seconds. It did
+not reach build, Node, HTTP or browser stages in that run. Other Go packages
+completed, including actions, auth and web. The active concurrency test and
+existing sparse-state/reconnect regressions subsequently passed together,
+unchanged, in 557.010s. Host load sampled near completion was 69.45 with
+84.48/95.02 longer averages. The package deadline alone does not establish a
+deadlock, but the complete final gate is not green and delivery is not verified.
+Earlier complete layering validation and the twelve final focused browser
+passes remain separate evidence, not a substitute for that final gate.
+
+## Real Docker Observability Inspection
+
+On 2026-12-02, at baseline `20966ae` on
+`fix/observability-overlay-layering`, the owner requested an isolated,
+Docker-connected instance and screenshot comparison against the saved private
+references. The initial worktree was clean. The native Linux server ran on
+loopback port 18082 with fresh, session-local application/history databases and
+a disposable administrator. The deployed container, its configuration, its
+data and the other Docker workloads were not changed. Stats used High/all
+running containers, state used All containers, and logs remained Off.
+
+The instance discovered 44 containers, including 40 running containers.
+Its collected database contained 1,333 real samples across 40 containers at
+the final read-only inspection. Selected-container CPU, raw memory and both
+network directions rendered from actual observations, not synthetic fixtures.
+Overview CPU/memory aggregates also rendered. One sampled container had no
+recorded network rates, and the Overview network chart correctly reported
+that no complete aggregate observations were available. Missing values were
+not converted to zero or partial totals.
+
+Chromium screenshots covered Overview, Observability and Settings at 1366px
+in both themes, plus compact/narrow inspections at 900px and 390px. Captures
+were opened alongside the private observability layout, grouped timeline,
+dashboard and older settings references. These compare panel structure,
+spacing, colors, marker grouping and overlay placement; different resources,
+fresh sparse history and nonidentical interaction states prevent pixel-match
+claims. The real-data timeline passed keyboard selection, hover/Escape and
+label-drag/no-native-selection assertions. Its tooltip remained visible over
+the records pane. Generated screenshots were retained privately outside the
+test runner's output directory; no reference images were committed.
+
+The inspection reproduced narrow Settings overflow when collection diagnostics
+included full container IDs and Docker API paths. Status and alert messages
+now wrap within the settings panel without truncating or hiding diagnostics.
+Before/after screenshots were opened and compared. The focused browser
+regression checks complete diagnostic text, actual rendered text bounds and
+document overflow in both themes under the production CSP.
+
+Important remaining findings, not fixed by this presentation change:
+
+- Observability still waits for an on-demand Docker snapshot before reading
+  retained history. One debug-timed request spent 5,096 ms in the workspace
+  with only 51 ms in history reads. Another took 6,780 ms with 1,707 ms in
+  history reads. Removing the earlier SQLite temporary-directory failure
+  does not remove this separate Docker-dependent wait.
+- Docker list/inspect/stats requests repeatedly reached their five-second
+  deadlines. Collection remained degraded, with sparse measurements and
+  observed reconnect records rather than inferred restarts. At shutdown,
+  347 of 383 retained state records were explicitly reconnect observations.
+  This reproduces repeated reconnect context on this host; it does not
+  establish the cause of the owner's separate upgraded server's old records.
+- Failed complete collection cycles took 121,902 and 325,408 ms. Their total
+  time includes observation and persistence/maintenance work; the individual
+  contributions were not isolated. Docker pressure, state/gap write
+  amplification and storage maintenance require further investigation before
+  claiming reliable high-cadence collection under this load.
+- Browser processing also stalled independently of HTTP response time.
+  Initial host load was 39.75; a later sample reached 356.99. These results
+  are observations of a shared, severely overloaded host, not a controlled
+  latency benchmark or proof that any one subsystem caused the load.
+
+Validation:
+
+- Native server builds passed before and after the CSS correction.
+- `make docs && make check-docs` passed all public/opt-in builds and links.
+- `npm run assets:check` and `git diff --check` passed.
+- The focused overlay, drag and new diagnostic-wrapping cases passed in
+  Chromium: four tests with one worker and unchanged timeouts.
+- The attempted four-browser run did not complete. Firefox exceeded its
+  180-second browser-launch timeout and another context setup exceeded the
+  existing test deadline. The run was stopped as host pressure worsened;
+  Firefox/WebKit/mobile validation of the new wrapping case remains open.
+- Manual live desktop interaction checks passed, and narrow dark Settings
+  changed from horizontal overflow to no overflow. A later narrow-light
+  navigation timed out, so the complete final screenshot matrix is not green.
+  Native touch, no-JavaScript and htmx reinitialization were not rechecked in
+  this live pass.
+- `make check QUIET=1` was attempted with an explicit 120-second shared-host
+  safety cap after stopping the preview/browser workload. It exited 124
+  without a completed-phase result. The full gate is incomplete, not passed.
+  No container/security scan was rerun for this CSS-only runtime correction;
+  the preceding container-scan qualification remains unchanged.
+
+Both temporary preview runs were stopped, the loopback listener was verified
+closed, and the owned browser-test server was stopped. No deployment, push,
+merge or image publication occurred in this inspection.
+
+## State Reconciliation Network Lock Contention
+
+On 2026-12-02, at baseline `e776161` on
+`fix/observability-overlay-layering`, the owner authorized continuing the
+investigation of page waits and collection stalls. The worktree was clean.
+The bounded correction preserves LIVE-003's observed-state, sparse-history,
+unknown-gap and reconnect semantics; it does not introduce cached inventory,
+alter scope, change aggregation or enable management actions.
+
+Both the stats-enabled and state-only event watchers held the shared
+state-persistence mutex around `reconcileStateSnapshot`. That function performed
+a Docker list followed by sequential inspections of every eligible container.
+Thus forty-four inspections reaching five-second deadlines could hold this
+mutex for minutes, preventing the numeric collector from saving completed
+observations. This is a confirmed coupling in addition to the earlier live
+Docker failures; it does not establish that it accounts for every millisecond
+of the measured failed collection cycles.
+
+The shared reconciliation owner now performs list/inspect I/O outside the
+persistence mutex, with at most eight inspections in flight for that refresh.
+Completed observations still serialize state/gap checks and persistence with
+the numeric collector. Failed inspections preserve unavailable-observation
+handling. Before closing a shared gap, reconciliation rechecks that its start
+still matches the gap seen before the refresh; it cannot close a gap opened
+later by another writer. No durable storage or WAL guarantees were relaxed.
+
+Validation:
+
+- The new deterministic watcher regression blocks Docker list and inspect
+  responses and proves another writer can acquire the shared persistence
+  mutex in both modes. Eight inspection requests must start while their
+  responses are withheld, proving reconciliation is no longer sequential.
+  Cancellation releases the blocked work without requiring Docker recovery.
+- A second regression rolls the shared gap forward while a refresh is in
+  progress and verifies that the newer gap remains open.
+- Both new cases passed with race detection on normal disk-backed fixtures:
+  `go test -race -count=1 ./internal/metrics -run
+  '^(TestStateWatchersDoNotSerializeDockerReconciliationWithPersistence|TestStateReconciliationDoesNotCloseNewerSharedGap)$'`
+  completed in 29.455 seconds, then 41.686 seconds with the final assertion
+  that outstanding mock inspections never exceed the eight-worker bound.
+- A Go overlay of both unchanged baseline source files, keeping the new tests,
+  failed in both watcher modes with "Docker list blocked unrelated state
+  persistence". The worktree was not reverted for this before/after check.
+- Seven selected race tests passed using a compiled test binary with
+  `TMPDIR=/dev/shm` for their fixture databases: the two new cases plus
+  reconnect snapshots, sparse shared writers, partial/failed reconciliation,
+  empty successful reconciliation and activated-scope refresh in both modes.
+  These fast functional checks isolate ordering from mounted-disk latency;
+  they are not slow-disk or end-to-end Docker performance evidence.
+- The first broader normal-disk focused run failed short fixture deadlines,
+  including an existing activated-scope refresh test. The gap-rollover test
+  was corrected to complete its mock HTTP response before exercising slow
+  database writes, and the concurrency test no longer demands completion of
+  unrelated baseline writes within a five-second window.
+- `go vet ./internal/metrics` and `git diff --check` passed.
+- `make docs check-docs check-contracts QUIET=1` passed.
+- A broader RAM-fixture run passed all `TestState.*` cases, empty successful
+  reconciliation, numeric/state persistence and interrupted-log-write
+  reconciliation. The five deadline-sensitive cases reported below also
+  passed unchanged with RAM-backed fixtures.
+
+`make check QUIET=1` passed vet but failed its normal-disk Go race stage.
+The metrics package reached its ten-minute cumulative deadline while the
+interrupted-log-write case had run for six seconds. Before the deadline,
+short timed collector/event/log cases also failed, including quiet-stream
+flushing and reconnect. Other Go packages passed, including actions, auth,
+runtime and web. Build, Node, HTTP, browser and asset stages were not reached.
+A normal-disk run using the unchanged baseline runtime reproduced three
+deadline-sensitive failures: lifecycle-event admission, opt-in collector
+startup and live-log persistence. The other two cases passed on that baseline
+rerun; not every failed timing is classified as independently reproduced.
+No deadlines, durability settings or suite skips were changed to obtain a pass.
+The full gate is not green and this is not merge/release verification.
+
+The on-demand page-snapshot wait, per-record durable state/gap write costs and
+real overloaded-Docker throughput remain separate concerns; this slice does
+not claim them resolved. No live Docker collection or browser workload was
+restarted for this locking correction.
+
+## History-First Observability And Resolution-Aware Following
+
+On 2026-12-03, the pending implementation of the owner's 2026-12-02
+[bounded LIVE-001/003 decision](contracts/live-state.md#approved-live-history-delivery-2026-12-02)
+was recovered and reviewed on `fix/observability-overlay-layering`, baseline
+`750a735`, then committed as `8882014`. This is implementation and verification
+of that subset, not approval of the remaining LIVE draft, an SSE implementation
+or a guarantee of collector throughput.
+
+Initial Observability HTML reads stored history without calling Docker.
+Authenticated inventory delivery obtains one fresh snapshot separately;
+metadata-dependent filters remain disabled/pending until it succeeds.
+History-only IDs do not acquire invented current metadata. The initially
+selected identity remains stable when names arrive. An explicit unknown or
+filtered-out identity is unavailable rather than a different container or an
+all-container query. Synchronous `runtime=1` navigation remains available as
+the manual/no-JavaScript metadata-refresh path.
+
+Overview and selected-container Observability refresh stored-history fragments
+without restarting collectors or replacing the application shell. Current
+thirty-second chart buckets use fifteen-second display refreshes. The shared
+interval helper takes half the displayed bucket, bounded to five through sixty
+seconds; these are implementation work bounds, not a measured freshness SLA.
+Timeline zoom does not change chart resolution. Historical time selection
+pauses following; Live resumes. Hidden tabs cancel view work and catch up only
+if following. Failed reads retain explicitly stale history, and late responses
+cannot replace a paused view. Metric/record selection, series visibility,
+menus, zoom, focus and scroll are retained across successful chart swaps.
+
+Recovery review corrected an extra closing layout element, restored record tabs
+beneath the charts and the existing first-filtered-container default, moved
+metadata status inside the actual scrolling sidebar, and restored explicit
+unavailable-identity handling. Browser assertions were updated to address the
+specific status notice now that a page can legitimately contain multiple
+status regions. Overlay geometry tests scroll their target surface into view
+before comparing overlapping paint order; deadlines were not increased.
+
+Executed evidence:
+
+- `go test -race -count=1 ./internal/web ./cmd/server` passed, including
+  authenticated fragment access, no Docker calls from history reads, explicit
+  identity rejection and the blocked-Docker history-first regression.
+- The new collector mutex/concurrency and newer-gap race regressions passed
+  again on normal disk in 2.248 seconds.
+- `go build ./...`, Node unit tests, HTTP tests, asset verification, contract
+  structure and `make docs check-docs check-contracts QUIET=1` passed.
+- `make check-security QUIET=1` passed: npm and Go vulnerability checks reported
+  no vulnerabilities.
+- Real Chromium with production templates/assets and CSP exercised inventory
+  loading/failure, identity stability/exclusion, no-JavaScript navigation,
+  refreshed chart/record values, stale-read recovery, cancellation, historical
+  keyboard pause/Live resume, control preservation and compact/desktop layout.
+  The visibility regression dispatches a simulated visibility lifecycle in a
+  real browser; it is not native OS tab-suspension evidence.
+- Generated before/after screenshots at 1366 by 900 and 390 by 844 in both
+  themes were preserved privately in session files. Final captures were opened
+  alongside the owner's private timeline reference and earlier captures.
+  Separate filters/names, fixed-cursor timeline, stacked charts, lower record
+  tabs, explicit live controls and unclipped metadata status were checked.
+  Preview observations are synthetic; no production DB was seeded and no live
+  Docker collector was started in this delivery pass.
+- The first full local `make check QUIET=1` passed vet but failed health-check
+  and collector-startup deadlines on the heavily loaded shared host.
+  The separate web/health race run passed afterward. The first complete local
+  browser matrix had 148 passes, nine skips and three failures: the now-fixed
+  ambiguous status selector and two WebKit overlay deadlines. The subsequent
+  run passed Chromium, but Firefox exceeded existing deadlines and was stopped
+  rather than continuing to overload the host. This is not a green local
+  full-suite claim.
+- PR #30's initial hosted validation at `8882014` passed the browser matrix,
+  Linux/Windows/macOS ARM Go checks, docs, contracts, JS/assets, security and
+  container validation. The remaining hosted gates, review, final revision,
+  protected merge and published-image evidence must be verified separately.
+
+The earlier real-Docker inspection and read-only scratch-container reproduction
+remain separate evidence above. These UI checks do not prove sustained
+overloaded-host latency, power-loss durability or elimination of per-record
+state/gap transaction costs. Strict incomplete network aggregates still remain
+gaps; no partial or zero-valued replacement was introduced.
+
+### PR Review Follow-Up
+
+Copilot review of PR #30 identified three confirmed issues, corrected in
+`21cc9f0`:
+
+- A successful fresh Docker snapshot was being discarded if the independent
+  retained-identity lookup failed. The handler now renders usable fresh names
+  and filters with an explicit incomplete-history warning, preserving an
+  explicit identity when the failed lookup cannot establish its absence.
+  Invalid snapshots and failed Docker requests remain errors.
+- Refresh completion could overwrite a failed-read warning with the time of
+  the last successful refresh. The stale/reconnecting state now remains
+  visible throughout the retry interval, not just during a pending retry.
+- Focus restoration could confuse an unnamed time input with a record-type
+  radio. Saved focus now includes the element's name, value and type, so the
+  selected Container logs radio retains keyboard focus.
+
+The full web race suite passed after these corrections in 133.459 seconds,
+including the actual asynchronous inventory handler with a successful mock
+Docker snapshot and failed history lookup. Seven focused Chromium cases passed
+in 2.6 minutes, including a failed-read interval before retry, record-radio focus
+across swaps, hidden-view pause and fresh final screenshots. The browser
+fixtures remain synthetic.
+
+A second local `make check-go QUIET=1` attempt passed vet but failed under shared
+host contention: an action-resume test reported SQLITE_BUSY, and actions/metrics
+reached cumulative test deadlines. This action failure was not independently
+reproduced on the unchanged baseline and is not classified as such. The scoped
+web and collector results above do not turn that local full gate green.
+The branch must still pass protected hosted validation on its final revision.

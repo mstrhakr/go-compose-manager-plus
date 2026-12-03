@@ -45,8 +45,59 @@ not fixed by that preference.
 and operation receipts. The plugin uses Nchan WebSocket transport; SSE is a
 standalone preference, not unchanged source behavior.
 
-**Enforcement:** Not implemented. No collector, event subscriber or SSE endpoint
-exists in the scaffold.
+**Enforcement:** The original scaffold did not implement this requirement.
+Later bounded history collection and read-only views have separate evidence
+under LIVE-003. The live-history delivery subset below is approved; execution
+and verification must be recorded separately and do not establish live operation
+views or a general SSE implementation.
+
+#### Approved Live History Delivery (2026-12-02)
+
+The owner requested that Overview and selected-container Observability update
+without manual page reloads, at useful display resolution rather than the
+numeric collector's sampling frequency. After clarification of the initial
+loading implications, the owner explicitly selected the proposed connected
+implementation target:
+
+- Render available stored history without waiting for a Docker inventory
+  request. Obtain fresh container names and filter metadata asynchronously
+  when opening, filtering or selecting in Observability. Loading, failed and
+  successfully observed metadata are distinguishable; this does not approve
+  silently substituting stale cached inventory.
+- Do not broaden an explicit container/filter scope, reset the selected
+  container when metadata arrives, or treat pending metadata as a successful
+  empty Docker result. Retained IDs remain valid historical identity fallback,
+  not invented current names, associations or state.
+- Open both pages following the latest displayed history, refreshing in place
+  without resetting the selected dashboard metric, series visibility, record
+  type, zoom or other active controls. Preserve basic desktop/compact,
+  keyboard/touch and no-JavaScript usability; no-JavaScript may use explicit
+  manual refresh instead of automatic delivery.
+- Base display-refresh work on the actual displayed chart resolution, not on
+  collector sampling speed. Current thirty-second chart buckets make roughly
+  fifteen-second display refreshes an approved starting target. Finer displayed
+  buckets may update faster and coarser buckets slower within measured bounds.
+  Timeline-only zoom does not imply that chart resolution has changed.
+- Selecting or panning into history pauses following so that the time window
+  does not move underneath the viewer. An explicit Live control resumes
+  following current data. Pausing the viewer does not stop shared collection.
+- Hidden tabs pause display-refresh work and catch up when visible if they were
+  following. Late responses must not overwrite a newer selection or a paused
+  historical view. Display errors remain visible; retained data is not evidence
+  of a successful refresh.
+- Multiple viewers consume the existing shared collection owner rather than
+  creating a complete Docker collector per tab. Chart refresh and fresh
+  inventory delivery are separate work; rendering a new chart must not itself
+  require another full Docker collection cycle.
+
+This amends the earlier synchronous Observability opening and static
+end-of-displayed-hour presentation, not LIVE-002's separate inventory pages.
+Collection enablement, source scopes, retention, storage durability, complete
+aggregate-gap semantics, action effects and project discovery do not change.
+SSE remains the owner's transport preference, not approval of a particular
+endpoint, heartbeat or fallback protocol. Concrete adaptive limits and
+implementation mechanisms require executed evidence, not an assumed freshness
+SLA or a claim that the collector achieves its nominal target interval.
 
 ### LIVE-002: On-Demand Read-Only Runtime Snapshot
 
@@ -662,6 +713,12 @@ chart-keyboard selection share the `observability:timechange` event and keep
 the timeline and chart cursors synchronized. Opening, filtering or selecting
 in this view requests one read-only snapshot for names and filter values; chart
 and event data still come from stored history, without enabling collection.
+The owner's 2026-12-02 [live-history delivery decision](#approved-live-history-delivery-2026-12-02)
+amends the synchronous loading dependency: fresh metadata is delivered
+asynchronously while available stored history need not wait for Docker.
+It also adds explicit live following and historical-view pause/resume; earlier
+static-view enforcement descriptions remain historical implementation evidence,
+not verification of that new subset.
 Event history may be incomplete; the view labels
 observed events rather than asserting a complete lifecycle record. A bounded
 event list is explicitly marked when older events are omitted. No persisted
@@ -1272,6 +1329,13 @@ after commit, pressure safeguards and complete-bucket aggregate gaps remain
 unchanged. The timer is an implementation detail of the approved bounded live
 stream, not a new Custom cadence setting or approval of unresolved stop/flush
 guarantees. See the [slow-disk follow-up evidence](../verification.md#slow-disk-history-and-log-write-amplification).
+
+The 2026-12-02 read-only-container follow-up addresses SQLite query workspace,
+not another deadline: historical identity queries could require a nonexistent
+temporary-file directory even while charts loaded. History connections now
+keep SQL scratch work in memory and identity ordering sorts only distinct IDs.
+Durable observations, WAL ownership, source gating and missing-value policies
+are unchanged. See the [reproduced container failure and correction](../verification.md#read-only-container-history-query-workspace).
 
 The aggregate Overview presentation slice was exercised on Linux on
 2026-11-23. `make check QUIET=1` and `make docs && make check-docs` passed.

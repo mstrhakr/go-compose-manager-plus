@@ -383,6 +383,155 @@ func TestEmptySuccessfulStateReconciliationClosesSharedGap(t *testing.T) {
 	}
 }
 
+func TestStateWatchersDoNotSerializeDockerReconciliationWithPersistence(t *testing.T) {
+	for _, statsEnabled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("stats=%t", statsEnabled), func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			listed, releaseList := make(chan struct{}), make(chan struct{})
+			inspected, releaseInspections := make(chan struct{}, collectorWorkers+2), make(chan struct{})
+			var listOnce, releaseListOnce, releaseInspectionsOnce sync.Once
+			unblockList := func() { releaseListOnce.Do(func() { close(releaseList) }) }
+			unblockInspections := func() { releaseInspectionsOnce.Do(func() { close(releaseInspections) }) }
+			defer unblockList()
+			defer unblockInspections()
+			var pending atomic.Int32
+			listener, socket := newDockerSocket(t)
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/v1.40/events":
+					w.WriteHeader(http.StatusOK)
+					w.(http.Flusher).Flush()
+					<-r.Context().Done()
+				case "/v1.40/containers/json":
+					listOnce.Do(func() { close(listed) })
+					select {
+					case <-releaseList:
+					case <-r.Context().Done():
+						return
+					}
+					fmt.Fprint(w, "[")
+					for i := range collectorWorkers + 2 {
+						if i != 0 {
+							fmt.Fprint(w, ",")
+						}
+						fmt.Fprintf(w, `{"Id":"%064x","State":"running","Labels":{}}`, i+1)
+					}
+					fmt.Fprint(w, "]")
+				default:
+					id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1.40/containers/"), "/json")
+					if count := pending.Add(1); count > collectorWorkers {
+						t.Errorf("reconciliation exceeded inspection bound: %d", count)
+					}
+					inspected <- struct{}{}
+					select {
+					case <-releaseInspections:
+					case <-r.Context().Done():
+						pending.Add(-1)
+						return
+					}
+					pending.Add(-1)
+					fmt.Fprintf(w, `{"Id":%q,"Config":{"Healthcheck":{"Test":["NONE"]}},"State":{"Status":"running"}}`, id)
+				}
+			}))
+			server.Listener = listener
+			server.Start()
+			defer server.Close()
+			store, _ := newCollectorTestStore(t)
+			collector := &Collector{
+				docker: runtime.NewClient(socket), logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+			}
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				if statsEnabled {
+					collector.watchEvents(ctx, store, &eventContinuity{}, true, ScopeAll)
+				} else {
+					collector.watchStateEvents(ctx, store, ScopeAll)
+				}
+			}()
+			defer func() {
+				cancel()
+				unblockList()
+				unblockInspections()
+				<-done
+			}()
+			assertPersistenceAvailable := func(phase string) {
+				t.Helper()
+				acquired := make(chan struct{})
+				go func() {
+					collector.statePersistMu.Lock()
+					close(acquired)
+					collector.statePersistMu.Unlock()
+				}()
+				select {
+				case <-acquired:
+				case <-time.After(2 * time.Second):
+					t.Fatalf("%s blocked unrelated state persistence", phase)
+				}
+			}
+			select {
+			case <-listed:
+			case <-time.After(5 * time.Second):
+				t.Fatal("state watcher did not request its baseline")
+			}
+			assertPersistenceAvailable("Docker list")
+			unblockList()
+			for range collectorWorkers {
+				select {
+				case <-inspected:
+				case <-time.After(2 * time.Second):
+					t.Fatal("state inspections were serialized instead of using bounded workers")
+				}
+			}
+			assertPersistenceAvailable("Docker inspections")
+		})
+	}
+}
+
+func TestStateReconciliationDoesNotCloseNewerSharedGap(t *testing.T) {
+	ctx := context.Background()
+	store, _ := newCollectorTestStore(t)
+	initial := time.Now().UTC().Add(-time.Minute)
+	if err := store.StartGlobalStateGap(ctx, initial); err != nil {
+		t.Fatal(err)
+	}
+	listed := make(chan struct{})
+	listener, socket := newDockerSocket(t)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "[]")
+		w.(http.Flusher).Flush()
+		close(listed)
+	}))
+	server.Listener = listener
+	server.Start()
+	defer server.Close()
+	collector := &Collector{docker: runtime.NewClient(socket)}
+	done := make(chan error, 1)
+	collector.statePersistMu.Lock()
+	go func() { done <- collector.reconcileStateSnapshot(ctx, store, ScopeAll, nil, map[string]State{}) }()
+	select {
+	case <-listed:
+	case <-time.After(5 * time.Second):
+		collector.statePersistMu.Unlock()
+		t.Fatal("reconciliation did not request Docker snapshot")
+	}
+	end := time.Now().UTC().Add(-time.Second)
+	err := store.EndGlobalStateGap(ctx, end)
+	if err == nil {
+		err = store.StartGlobalStateGap(ctx, end.Add(time.Millisecond))
+	}
+	collector.statePersistMu.Unlock()
+	reconcileErr := <-done
+	if err != nil || reconcileErr != nil {
+		t.Fatalf("gap rollover: %v; reconciliation: %v", err, reconcileErr)
+	}
+	gapStart, open, err := store.OpenGlobalStateGap(ctx)
+	if err != nil || !open || !gapStart.Equal(end.Add(time.Millisecond)) {
+		t.Fatalf("new shared gap was closed by older refresh: start=%s open=%t err=%v", gapStart, open, err)
+	}
+}
+
 func TestStateOnlyLifecycleEventsCaptureCreatedAndPausedObservations(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

@@ -629,7 +629,7 @@ func (c *Collector) SelectObservedContainersForSources(ctx context.Context, star
 			ids, err := c.store.SelectObservedContainersForSources(ctx, start, end, stats, states, states, false)
 			c.storeMu.RUnlock()
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("load metrics container identities: %w", err)
 			}
 			for _, id := range ids {
 				seen[id] = true
@@ -644,7 +644,7 @@ func (c *Collector) SelectObservedContainersForSources(ctx context.Context, star
 			ids, err := c.logStore.SelectObservedContainers(ctx, start, end)
 			c.logStoreMu.RUnlock()
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("load log container identities: %w", err)
 			}
 			for _, id := range ids {
 				seen[id] = true

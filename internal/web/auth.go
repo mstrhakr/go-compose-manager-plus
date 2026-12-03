@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
 	"html/template"
 	"log/slog"
@@ -45,6 +46,9 @@ func (server *authServer) registerRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /projects", server.requireUser(false, http.HandlerFunc(server.projectsPage)))
 	mux.Handle("GET /containers", server.requireUser(false, http.HandlerFunc(server.containersPage)))
 	mux.Handle("GET /containers/observability", server.requireUser(false, http.HandlerFunc(server.observabilityPage)))
+	mux.Handle("GET /containers/observability/inventory", server.requireUser(false, http.HandlerFunc(server.observabilityInventory)))
+	mux.Handle("GET /containers/observability/history", server.requireUser(false, http.HandlerFunc(server.observabilityHistory)))
+	mux.Handle("GET /dashboard/history", server.requireUser(false, http.HandlerFunc(server.dashboardHistory)))
 	mux.Handle("GET /settings", server.requireUser(false, http.HandlerFunc(server.metricsSettingsPage)))
 	mux.Handle("POST /settings/metrics", server.requireUser(false, http.HandlerFunc(server.saveMetricsSettings)))
 	mux.Handle("POST /discovery/root", server.requireUser(false, http.HandlerFunc(server.saveRoot)))
@@ -171,6 +175,94 @@ func (server *authServer) observabilityPage(w http.ResponseWriter, r *http.Reque
 	server.workspace(w, r, "observability")
 }
 
+func (server *authServer) dashboardHistory(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	start, end := dashboardTimeRange()
+	charts, status := server.dashboardChartsForRange(ctx, start, end, true, "")
+	if status == "Unavailable" {
+		http.Error(w, "Dashboard history could not be refreshed.", http.StatusServiceUnavailable)
+		return
+	}
+	server.renderFragment(w, "dashboard-live-fragment", pageData{
+		Charts: charts, MetricsStatus: status,
+		LiveRefreshInterval: int(liveRefreshIntervalMilliseconds(chartBucket)),
+	})
+}
+
+func (server *authServer) observabilityHistory(w http.ResponseWriter, r *http.Request) {
+	selected := r.URL.Query().Get("container")
+	if selected != "" && !validContainerID(selected) {
+		http.Error(w, "Invalid container identity.", http.StatusNotFound)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	start, end := dashboardTimeRange()
+	charts, metricsStatus := server.dashboardChartsForRange(ctx, start, end, false, selected)
+	timeline := server.dashboardTimeline(ctx, start, end, selected)
+	logs := server.dashboardLogs(ctx, start, end, selected)
+	if metricsStatus == "Unavailable" || timeline.Status == "Unavailable" || logs.Status == "Unavailable" {
+		http.Error(w, "Container history could not be refreshed.", http.StatusServiceUnavailable)
+		return
+	}
+	server.renderFragment(w, "observability-live-fragment", pageData{
+		SelectedContainer: selected, Charts: charts, MetricsStatus: metricsStatus,
+		Timeline: timeline, LogHistory: logs,
+		LiveRefreshInterval: int(liveRefreshIntervalMilliseconds(chartBucket)),
+	})
+}
+
+func (server *authServer) observabilityInventory(w http.ResponseWriter, r *http.Request) {
+	if requested := r.URL.Query().Get("container"); requested != "" && !validContainerID(requested) {
+		http.Error(w, "Invalid container identity.", http.StatusNotFound)
+		return
+	}
+	if server.docker == nil {
+		http.Error(w, "Docker status is unavailable: no socket is configured.", http.StatusServiceUnavailable)
+		return
+	}
+	snapshot, err := server.docker.Snapshot(r.Context())
+	if err != nil {
+		server.logger.WarnContext(r.Context(), "Docker status snapshot failed", "reason", scanFailureReason(err))
+		http.Error(w, "Docker status is unavailable. Check socket permissions and daemon compatibility.", http.StatusServiceUnavailable)
+		return
+	}
+	historyCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	start, end := dashboardTimeRange()
+	observed, selected, filters, err := server.observabilityContainers(
+		historyCtx, start, end, snapshot.Containers, r.URL.Query(), true,
+	)
+	if errors.Is(err, errInvalidObservabilitySnapshot) {
+		server.logger.ErrorContext(r.Context(), "load observability inventory", "error", err)
+		http.Error(w, "Fresh container identity metadata could not be loaded.", http.StatusServiceUnavailable)
+		return
+	}
+	notice := ""
+	if err != nil {
+		server.logger.WarnContext(r.Context(), "load observability history identities", "error", err)
+		notice = "The historical container list could not be loaded. Fresh Docker names and filters are available, but history-only identities may be missing."
+	}
+	if requested := r.URL.Query().Get("container"); requested != "" && selected != requested {
+		http.Error(w, "The selected container is unavailable in this filtered view.", http.StatusNotFound)
+		return
+	}
+	refreshQuery := r.URL.Query()
+	refreshQuery.Set("runtime", "1")
+	data := pageData{
+		View: "observability", ObservedContainers: observed, SelectedContainer: selected,
+		Filters: filters, RuntimeState: "Snapshot", RuntimeMessage: "Fresh Docker snapshot taken " + time.Now().UTC().Format("2006-01-02 15:04:05 UTC") + ".",
+		InventoryReady: true, InventoryRefreshURL: "/containers/observability?" + refreshQuery.Encode(),
+		Notice: notice,
+		SubviewNav: viewNavigation{Label: "Container views", Tabs: []viewTab{
+			{Label: "Containers", Href: "/containers"},
+			{Label: "Observability", Href: "/containers/observability", Current: true},
+		}},
+	}
+	server.renderFragment(w, "observability-inventory", data)
+}
+
 func (server *authServer) workspace(w http.ResponseWriter, r *http.Request, view string) {
 	started := time.Now()
 	server.logger.DebugContext(r.Context(), "workspace load started", "view", view)
@@ -182,6 +274,12 @@ func (server *authServer) workspace(w http.ResponseWriter, r *http.Request, view
 	if err != nil {
 		http.Error(w, "Unable to verify session", http.StatusInternalServerError)
 		return
+	}
+	if view == "observability" {
+		if selected := r.URL.Query().Get("container"); selected != "" && !validContainerID(selected) {
+			http.Error(w, "Container is unavailable in this view.", http.StatusNotFound)
+			return
+		}
 	}
 	runes := []rune(user.Username)
 	initial := "?"
@@ -204,7 +302,7 @@ func (server *authServer) workspace(w http.ResponseWriter, r *http.Request, view
 	}
 	detailsKey := r.URL.Query().Get("details")
 	detailsFragment := r.Header.Get("HX-Request") == "true" && detailsKey != "" && (view == "projects" || view == "containers")
-	requested := r.URL.Query().Get("runtime") == "1" || view == "projects" || view == "containers" || view == "observability"
+	requested := r.URL.Query().Get("runtime") == "1" || view == "projects" || view == "containers"
 	containerList := listPanel{ID: "containers-title", Title: "Containers", Customize: true, Columns: []string{"Name", "State", "Compose project", "Service"}, Empty: "No containers found in this snapshot."}
 	var containers []runtime.Container
 	runtimeMessage := "Docker integration pending. Container status, logs, and operations are not connected."
@@ -212,6 +310,13 @@ func (server *authServer) workspace(w http.ResponseWriter, r *http.Request, view
 	if server.docker != nil {
 		runtimeMessage = "Docker status not requested."
 		runtimeState = "Not requested"
+	}
+	if view == "observability" && !requested && server.docker != nil {
+		runtimeMessage = "Fresh Docker names and filter metadata are loading."
+		runtimeState = "Loading"
+	} else if view == "observability" && !requested && server.docker == nil {
+		runtimeMessage = "Docker status unavailable: no socket configured."
+		runtimeState = "Unavailable"
 	}
 	if requested && server.docker == nil {
 		runtimeMessage = "Docker status unavailable: no socket configured."
@@ -363,12 +468,13 @@ func (server *authServer) workspace(w http.ResponseWriter, r *http.Request, view
 		historyStarted := time.Now()
 		server.logger.DebugContext(r.Context(), "observability history read started", "timeout_ms", 5000)
 		start, end := dashboardTimeRange()
-		observed, selected, filters, err = server.observabilityContainers(historyCtx, start, end, containers, r.URL.Query())
+		inventoryReady := runtimeState == "Snapshot"
+		observed, selected, filters, err = server.observabilityContainers(historyCtx, start, end, containers, r.URL.Query(), inventoryReady)
 		if err != nil {
 			server.logger.ErrorContext(r.Context(), "load observability containers", "error", err)
-			historyError = "Stored container history could not be loaded. Only available Docker snapshot identities are listed; history may be incomplete. Try refreshing, and check collection status in Settings."
+			historyError = "The historical container list could not be loaded. The identity list may be incomplete; charts and records may still be available. Try refreshing, and check collection status in Settings."
 		}
-		if err == nil && r.URL.Query().Get("container") != "" && selected == "" {
+		if inventoryReady && err == nil && r.URL.Query().Get("container") != "" && selected == "" {
 			http.Error(w, "Container is unavailable in this filtered view", http.StatusNotFound)
 			return
 		}
@@ -384,9 +490,34 @@ func (server *authServer) workspace(w http.ResponseWriter, r *http.Request, view
 	if historyError != "" {
 		pageError = strings.TrimSpace(pageError + " " + historyError)
 	}
+	inventoryReady := view == "observability" && runtimeState == "Snapshot"
+	inventoryURL := ""
+	inventoryRefreshURL := ""
+	liveRefreshInterval := int(liveRefreshIntervalMilliseconds(chartBucket))
+	if view == "observability" {
+		query := r.URL.Query()
+		if selected != "" {
+			query.Set("container", selected)
+		}
+		query.Del("runtime")
+		inventoryURL = "/containers/observability/inventory?" + query.Encode()
+		refreshQuery := url.Values{}
+		for _, key := range []string{"container", "q", "sort", "state", "group", "project"} {
+			for _, value := range r.URL.Query()[key] {
+				refreshQuery.Add(key, value)
+			}
+		}
+		if selected != "" {
+			refreshQuery.Set("container", selected)
+		}
+		refreshQuery.Set("runtime", "1")
+		inventoryRefreshURL = "/containers/observability?" + refreshQuery.Encode()
+	}
 	server.render(w, pageData{Title: title, View: view, Username: user.Username, Initial: initial, Containers: containerList, ProjectList: projectInventoryList(views, filters.Total, runtimeState), Filters: filters, SubviewNav: subviews,
 		CSRFToken: nosurf.Token(r), Root: settings.Root, Projects: views, RuntimeMessage: runtimeMessage, RuntimeState: runtimeState,
 		Charts: charts, MetricsStatus: metricsStatus, Timeline: timeline, LogHistory: logHistory, ObservedContainers: observed, SelectedContainer: selected,
+		InventoryReady: inventoryReady, InventoryURL: inventoryURL, InventoryRefreshURL: inventoryRefreshURL,
+		LiveRefreshInterval: liveRefreshInterval,
 		Metrics: []metricPanel{
 			{ID: "restart-title", Title: "Container restart & OOM rate", Status: "Unavailable", Value: "--", Detail: "No runtime data"},
 			{ID: "health-title", Title: "Stack health & readiness", Status: "Unavailable", Value: "--", Detail: "No runtime data"},
@@ -394,6 +525,14 @@ func (server *authServer) workspace(w http.ResponseWriter, r *http.Request, view
 		ResourceDetails: details,
 		Error:           pageError,
 		Notice:          server.manager.SessionManager().PopString(r.Context(), "discovery_notice")})
+}
+
+func validContainerID(value string) bool {
+	if len(value) != 64 {
+		return false
+	}
+	_, err := hex.DecodeString(value)
+	return err == nil
 }
 
 func (server *authServer) requireUser(allowPasswordChange bool, next http.Handler) http.Handler {
@@ -429,6 +568,16 @@ func (server *authServer) render(w http.ResponseWriter, data pageData) {
 	var result bytes.Buffer
 	if err := server.pages.ExecuteTemplate(&result, "page", data); err != nil {
 		http.Error(w, "Unable to render page", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = result.WriteTo(w)
+}
+
+func (server *authServer) renderFragment(w http.ResponseWriter, name string, data pageData) {
+	var result bytes.Buffer
+	if err := server.pages.ExecuteTemplate(&result, name, data); err != nil {
+		http.Error(w, "Unable to render response", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
