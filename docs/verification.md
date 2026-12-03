@@ -2336,3 +2336,83 @@ The on-demand page-snapshot wait, per-record durable state/gap write costs and
 real overloaded-Docker throughput remain separate concerns; this slice does
 not claim them resolved. No live Docker collection or browser workload was
 restarted for this locking correction.
+
+## History-First Observability And Resolution-Aware Following
+
+On 2026-12-03, the pending implementation of the owner's 2026-12-02
+[bounded LIVE-001/003 decision](contracts/live-state.md#approved-live-history-delivery-2026-12-02)
+was recovered and reviewed on `fix/observability-overlay-layering`, baseline
+`750a735`, then committed as `8882014`. This is implementation and verification
+of that subset, not approval of the remaining LIVE draft, an SSE implementation
+or a guarantee of collector throughput.
+
+Initial Observability HTML reads stored history without calling Docker.
+Authenticated inventory delivery obtains one fresh snapshot separately;
+metadata-dependent filters remain disabled/pending until it succeeds.
+History-only IDs do not acquire invented current metadata. The initially
+selected identity remains stable when names arrive. An explicit unknown or
+filtered-out identity is unavailable rather than a different container or an
+all-container query. Synchronous `runtime=1` navigation remains available as
+the manual/no-JavaScript metadata-refresh path.
+
+Overview and selected-container Observability refresh stored-history fragments
+without restarting collectors or replacing the application shell. Current
+thirty-second chart buckets use fifteen-second display refreshes. The shared
+interval helper takes half the displayed bucket, bounded to five through sixty
+seconds; these are implementation work bounds, not a measured freshness SLA.
+Timeline zoom does not change chart resolution. Historical time selection
+pauses following; Live resumes. Hidden tabs cancel view work and catch up only
+if following. Failed reads retain explicitly stale history, and late responses
+cannot replace a paused view. Metric/record selection, series visibility,
+menus, zoom, focus and scroll are retained across successful chart swaps.
+
+Recovery review corrected an extra closing layout element, restored record tabs
+beneath the charts and the existing first-filtered-container default, moved
+metadata status inside the actual scrolling sidebar, and restored explicit
+unavailable-identity handling. Browser assertions were updated to address the
+specific status notice now that a page can legitimately contain multiple
+status regions. Overlay geometry tests scroll their target surface into view
+before comparing overlapping paint order; deadlines were not increased.
+
+Executed evidence:
+
+- `go test -race -count=1 ./internal/web ./cmd/server` passed, including
+  authenticated fragment access, no Docker calls from history reads, explicit
+  identity rejection and the blocked-Docker history-first regression.
+- The new collector mutex/concurrency and newer-gap race regressions passed
+  again on normal disk in 2.248 seconds.
+- `go build ./...`, Node unit tests, HTTP tests, asset verification, contract
+  structure and `make docs check-docs check-contracts QUIET=1` passed.
+- `make check-security QUIET=1` passed: npm and Go vulnerability checks reported
+  no vulnerabilities.
+- Real Chromium with production templates/assets and CSP exercised inventory
+  loading/failure, identity stability/exclusion, no-JavaScript navigation,
+  refreshed chart/record values, stale-read recovery, cancellation, historical
+  keyboard pause/Live resume, control preservation and compact/desktop layout.
+  The visibility regression dispatches a simulated visibility lifecycle in a
+  real browser; it is not native OS tab-suspension evidence.
+- Generated before/after screenshots at 1366 by 900 and 390 by 844 in both
+  themes were preserved privately in session files. Final captures were opened
+  alongside the owner's private timeline reference and earlier captures.
+  Separate filters/names, fixed-cursor timeline, stacked charts, lower record
+  tabs, explicit live controls and unclipped metadata status were checked.
+  Preview observations are synthetic; no production DB was seeded and no live
+  Docker collector was started in this delivery pass.
+- The first full local `make check QUIET=1` passed vet but failed health-check
+  and collector-startup deadlines on the heavily loaded shared host.
+  The separate web/health race run passed afterward. The first complete local
+  browser matrix had 148 passes, nine skips and three failures: the now-fixed
+  ambiguous status selector and two WebKit overlay deadlines. The subsequent
+  run passed Chromium, but Firefox exceeded existing deadlines and was stopped
+  rather than continuing to overload the host. This is not a green local
+  full-suite claim.
+- PR #30's initial hosted validation at `8882014` passed the browser matrix,
+  Linux/Windows/macOS ARM Go checks, docs, contracts, JS/assets, security and
+  container validation. The remaining hosted gates, review, final revision,
+  protected merge and published-image evidence must be verified separately.
+
+The earlier real-Docker inspection and read-only scratch-container reproduction
+remain separate evidence above. These UI checks do not prove sustained
+overloaded-host latency, power-loss durability or elimination of per-record
+state/gap transaction costs. Strict incomplete network aggregates still remain
+gaps; no partial or zero-valued replacement was introduced.
