@@ -32,6 +32,10 @@ type pageData struct {
 	Projects             []projectView
 	RuntimeMessage       string
 	RuntimeState         string
+	InventoryReady       bool
+	InventoryURL         string
+	InventoryRefreshURL  string
+	LiveRefreshInterval  int
 	Notice               string
 	Charts               []chartPanel
 	Timeline             dashboardTimeline

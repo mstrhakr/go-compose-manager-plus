@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/mstrhakr/go-compose-manager-plus/internal/auth"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
@@ -137,7 +138,7 @@ func TestAuthenticationSetupAndDashboardFlow(t *testing.T) {
 	}
 	response = perform(handler, http.MethodGet, "/containers/observability", nil, cookies, "")
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "data-timeline-vertical") ||
-		!strings.Contains(response.Body.String(), "Observability") || !strings.Contains(response.Body.String(), "Collection <span>Disabled</span>") ||
+		!strings.Contains(response.Body.String(), "Observability") || !strings.Contains(response.Body.String(), `id="observability-collection-status">Disabled`) ||
 		!strings.Contains(response.Body.String(), "Docker status unavailable: no socket configured.") ||
 		strings.Contains(response.Body.String(), "No containers available in the snapshot") {
 		t.Fatalf("observability page = %d %q", response.Code, response.Body.String())
@@ -374,6 +375,16 @@ func TestRuntimeSnapshotIsAuthenticatedOnDemandAndNameScoped(t *testing.T) {
 	if response.Code != http.StatusUnauthorized || response.Header().Get("HX-Redirect") != "/login" {
 		t.Fatalf("anonymous details request = %d, redirect %q", response.Code, response.Header().Get("HX-Redirect"))
 	}
+	for _, path := range []string{
+		"/containers/observability/inventory",
+		"/containers/observability/history?container=" + strings.Repeat("a", 64),
+		"/dashboard/history",
+	} {
+		response = detailFragment(path)
+		if response.Code != http.StatusUnauthorized || response.Header().Get("HX-Redirect") != "/login" {
+			t.Fatalf("anonymous history endpoint %s = %d, redirect %q", path, response.Code, response.Header().Get("HX-Redirect"))
+		}
+	}
 	for _, path := range []string{"/?runtime=1", "/projects", "/containers", "/containers/observability"} {
 		perform(handler, http.MethodGet, path, nil, cookies, "")
 	}
@@ -461,16 +472,42 @@ func TestRuntimeSnapshotIsAuthenticatedOnDemandAndNameScoped(t *testing.T) {
 	before := calls.Load()
 	response = perform(handler, http.MethodGet, "/containers/observability", nil, cookies, "")
 	body = response.Body.String()
-	if response.Code != http.StatusOK || calls.Load() != before+1 ||
-		!strings.Contains(body, `data-container="`+strings.Repeat("a", 64)+`"`) ||
-		!strings.Contains(body, "&lt;script&gt;") || strings.Contains(body, "<script>") {
-		t.Fatalf("default single-container snapshot: code=%d calls=%d body=%s", response.Code, calls.Load(), body)
+	if response.Code != http.StatusOK || calls.Load() != before ||
+		!strings.Contains(body, `data-live-page`) ||
+		!strings.Contains(body, "Loading fresh Docker names and filter metadata") ||
+		!strings.Contains(body, `data-timeline-vertical`) {
+		t.Fatalf("history-first observability page: code=%d calls=%d body=%s", response.Code, calls.Load(), body)
 	}
-	response = perform(handler, http.MethodGet, "/containers/observability?q=unmanaged&state=exited", nil, cookies, "")
+	response = detailFragment("/containers/observability/inventory")
 	body = response.Body.String()
-	if response.Code != http.StatusOK || !strings.Contains(body, `data-container="`+strings.Repeat("b", 64)+`"`) ||
+	if response.Code != http.StatusOK || calls.Load() != before+1 ||
+		!strings.Contains(body, `data-container-id="`+strings.Repeat("a", 64)+`"`) ||
+		!strings.Contains(body, "&lt;script&gt;") || strings.Contains(body, "<script>") {
+		t.Fatalf("asynchronous fresh observability inventory: code=%d calls=%d body=%s", response.Code, calls.Load(), body)
+	}
+	response = detailFragment("/containers/observability/inventory?q=unmanaged&state=exited")
+	body = response.Body.String()
+	if response.Code != http.StatusOK || calls.Load() != before+2 ||
 		!strings.Contains(body, ">unmanaged</span>") || strings.Contains(body, "&lt;script&gt;") {
 		t.Fatalf("filtered container selection: %d %s", response.Code, body)
+	}
+	response = detailFragment("/containers/observability/inventory?container=" + strings.Repeat("f", 64))
+	body = response.Body.String()
+	if response.Code != http.StatusNotFound || !strings.Contains(body, "unavailable in this filtered view") ||
+		strings.Contains(body, `data-container-id=`) {
+		t.Fatalf("unavailable selection was substituted during metadata refresh: %d %s", response.Code, body)
+	}
+	historyCalls := calls.Load()
+	for _, path := range []string{
+		"/dashboard/history",
+		"/containers/observability/history?container=" + strings.Repeat("a", 64),
+	} {
+		response = detailFragment(path)
+		if response.Code != http.StatusOK || calls.Load() != historyCalls ||
+			strings.Contains(response.Body.String(), "<!doctype") {
+			t.Fatalf("stored-history refresh %s = %d, Docker calls %d, body %s",
+				path, response.Code, calls.Load(), response.Body.String())
+		}
 	}
 	response = perform(handler, http.MethodGet, "/containers/observability?container=all", nil, cookies, "")
 	if response.Code != http.StatusNotFound {
@@ -521,9 +558,13 @@ func TestRuntimeSnapshotIsAuthenticatedOnDemandAndNameScoped(t *testing.T) {
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "No containers found in this snapshot.") {
 		t.Fatalf("empty inventory = %d %s", response.Code, response.Body.String())
 	}
-	response = perform(handler, http.MethodGet, "/containers/observability", nil, cookies, "")
+	response = detailFragment("/containers/observability/inventory")
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "No containers available in the snapshot or retained history.") {
-		t.Fatalf("empty observability inventory = %d %s", response.Code, response.Body.String())
+		t.Fatalf("empty fresh observability inventory = %d %s", response.Code, response.Body.String())
+	}
+	response = detailFragment("/containers/observability/inventory?container=" + strings.Repeat("a", 64))
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("missing explicit observability identity = %d %s", response.Code, response.Body.String())
 	}
 	empty.Store(false)
 	failure.Store(true)
@@ -536,13 +577,101 @@ func TestRuntimeSnapshotIsAuthenticatedOnDemandAndNameScoped(t *testing.T) {
 		strings.Contains(response.Body.String(), "No matching containers") {
 		t.Fatalf("registered stack without Docker: %d %s", response.Code, response.Body.String())
 	}
-	for _, path := range []string{"/?runtime=1", "/projects", "/containers", "/containers/observability"} {
+	for _, path := range []string{"/?runtime=1", "/projects", "/containers"} {
 		response = perform(handler, http.MethodGet, path, nil, cookies, "")
 		body = response.Body.String()
 		if !strings.Contains(body, "Docker status unavailable") || strings.Contains(body, "No matching containers") ||
 			strings.Contains(body, "No containers found") || strings.Contains(body, "No containers available in the snapshot") {
 			t.Fatalf("failed snapshot displayed as empty at %s: %s", path, body)
 		}
+	}
+	response = detailFragment("/containers/observability/inventory")
+	if response.Code != http.StatusServiceUnavailable || !strings.Contains(response.Body.String(), "Docker status is unavailable") {
+		t.Fatalf("failed asynchronous observability inventory = %d %s", response.Code, response.Body.String())
+	}
+}
+
+func TestObservabilityHistoryRendersBeforeDockerInventoryCompletes(t *testing.T) {
+	if goruntime.GOOS == "windows" {
+		t.Skip("Unix socket integration is exercised on Unix")
+	}
+	socketDir, err := os.MkdirTemp(".", ".docker-socket-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(socketDir); err != nil {
+			t.Errorf("remove socket directory: %v", err)
+		}
+	})
+	socket := filepath.Join(socketDir, "docker.sock")
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var calls atomic.Int32
+	dockerServer := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		close(started)
+		select {
+		case <-release:
+			_, _ = io.WriteString(w, `[]`)
+		case <-r.Context().Done():
+		}
+	}))
+	_ = dockerServer.Listener.Close()
+	dockerServer.Listener = listener
+	dockerServer.Start()
+	t.Cleanup(func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+		dockerServer.Close()
+	})
+	handler := testHandlerWithDocker(t, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), runtime.NewClient(socket))
+	cookies := make(map[string]*http.Cookie)
+	response := perform(handler, http.MethodGet, "/login", nil, cookies, "")
+	token := tokenFromBody(t, response.Body.String())
+	response = perform(handler, http.MethodPost, "/login", url.Values{
+		"username": {"operator"}, "password": {"bootstrap-password-123"},
+	}, cookies, token)
+	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/setup/password" {
+		t.Fatalf("login = %d, location %q", response.Code, response.Header().Get("Location"))
+	}
+	response = perform(handler, http.MethodGet, "/setup/password", nil, cookies, "")
+	token = tokenFromBody(t, response.Body.String())
+	response = perform(handler, http.MethodPost, "/setup/password", url.Values{
+		"password": {"new-local-password-456"}, "confirm_password": {"new-local-password-456"},
+	}, cookies, token)
+	if response.Code != http.StatusSeeOther {
+		t.Fatalf("password setup = %d", response.Code)
+	}
+
+	type result struct {
+		response *httptest.ResponseRecorder
+	}
+	pageDone := make(chan result, 1)
+	go func() {
+		pageDone <- result{response: perform(handler, http.MethodGet, "/containers/observability", nil, cookies, "")}
+	}()
+	select {
+	case page := <-pageDone:
+		if page.response.Code != http.StatusOK || calls.Load() != 0 ||
+			!strings.Contains(page.response.Body.String(), `data-timeline-vertical`) {
+			t.Fatalf("history-first response = %d, Docker calls %d", page.response.Code, calls.Load())
+		}
+	case <-started:
+		close(release)
+		<-pageDone
+		t.Fatal("opening Observability waited for the Docker snapshot")
+	case <-time.After(3 * time.Second):
+		close(release)
+		<-pageDone
+		t.Fatal("stored-history page did not return promptly")
 	}
 }
 
