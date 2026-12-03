@@ -40,6 +40,8 @@
         ? `Reconnecting · history is stale; retrying stored history · last successful update ${displayTime(lastUpdated) || 'not yet confirmed'}.`
         : `Refreshing stored history · last successful update ${displayTime(lastUpdated) || 'not yet confirmed'}.`,
       failed || lastUpdated ? 'stale' : 'loading');
+    } else if (failed) {
+      renderStatus(`Reconnecting · history is stale; last successful update ${displayTime(lastUpdated) || 'not yet confirmed'}.`, 'stale');
     } else if (lastUpdated) {
       renderStatus(`Following · updated ${displayTime(lastUpdated)}.`, 'following');
     } else {
@@ -93,6 +95,9 @@
       focus = {
         tag: active.tagName,
         id: active.id,
+        name: active.getAttribute('name'),
+        value: active.getAttribute('value'),
+        type: active.getAttribute('type'),
         timelineSelect: active.getAttribute('data-timeline-select'),
         seriesIndex: active.getAttribute('data-series-index'),
         role: active.getAttribute('role'),
@@ -133,6 +138,9 @@
       const candidates = [...target.querySelectorAll(saved.focus.tag)];
       const node = candidates.find(candidate => {
         if (saved.focus.id) return candidate.id === saved.focus.id;
+        if (candidate.getAttribute('name') !== saved.focus.name ||
+            candidate.getAttribute('value') !== saved.focus.value ||
+            candidate.getAttribute('type') !== saved.focus.type) return false;
         if (saved.focus.timelineSelect !== null &&
             candidate.getAttribute('data-timeline-select') !== saved.focus.timelineSelect) return false;
         if (saved.focus.seriesIndex !== null &&

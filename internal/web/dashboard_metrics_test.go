@@ -8,12 +8,14 @@ import (
 	"io"
 	"log/slog"
 	"math"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
+	goruntime "runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -92,6 +94,43 @@ func TestObservabilityKeepsLiveIdentitiesWhenHistoryIsUnavailable(t *testing.T) 
 		!strings.Contains(response.Body.String(), ">api</span>") {
 		t.Fatalf("history failure lost its visible warning or snapshot navigation: %d %s", response.Code, response.Body.String())
 	}
+	t.Run("fresh asynchronous inventory", func(t *testing.T) {
+		if goruntime.GOOS == "windows" {
+			t.Skip("Unix socket integration is exercised on Unix")
+		}
+		directory, err := os.MkdirTemp(".", ".docker-socket-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer os.RemoveAll(directory)
+		socket := filepath.Join(directory, "docker.sock")
+		listener, err := net.Listen("unix", socket)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dockerServer := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = fmt.Fprintf(w, `[{"Id":%q,"Names":["/api"],"State":"running","Labels":{}}]`, id)
+		}))
+		_ = dockerServer.Listener.Close()
+		dockerServer.Listener = listener
+		dockerServer.Start()
+		defer dockerServer.Close()
+		server.docker = runtime.NewClient(socket)
+		for _, selected := range []string{"", id, strings.Repeat("b", 64)} {
+			response := httptest.NewRecorder()
+			server.observabilityInventory(response, httptest.NewRequest(http.MethodGet,
+				"/containers/observability/inventory?container="+selected, nil))
+			body := response.Body.String()
+			if response.Code != http.StatusOK || !strings.Contains(body, ">api</span>") ||
+				!strings.Contains(body, "history-only identities may be missing") ||
+				strings.Contains(body, `class="inventory-filter-controls" disabled`) {
+				t.Fatalf("history error discarded fresh metadata: %d %s", response.Code, body)
+			}
+			if selected != "" && !strings.Contains(body, `name="container" value="`+selected+`"`) {
+				t.Fatalf("history error changed explicit identity: %s", body)
+			}
+		}
+	})
 }
 
 func TestObservabilityPendingMetadataDoesNotApplyUnknownFiltersOrChangeSelection(t *testing.T) {

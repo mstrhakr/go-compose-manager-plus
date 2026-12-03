@@ -848,6 +848,13 @@ test('following history refreshes in place, pauses stale work and restores contr
     await expect.poll(async () => main.evaluate(element => element.scrollTop)).toBe(scrollAtSwap);
   }
   await expect(status).toContainText('Following · updated');
+  await toggle.click();
+  await page.evaluate(() => {
+    document.querySelector('[data-live-toggle]').click();
+    document.querySelector('input[name="container-records"][value="logs"]').focus();
+  });
+  await expect.poll(() => historyRequests).toBe(4);
+  await expect(page.getByRole('radio', { name: 'Container logs', exact: true })).toBeFocused();
 });
 
 test('history read errors keep the last rendered charts stale until recovery', async ({ page }) => {
@@ -885,6 +892,8 @@ test('history read errors keep the last rendered charts stale until recovery', a
   const title = page.locator('#observability-timeline-title');
   const originalTitle = await title.innerText();
   await expect.poll(() => historyRequests).toBe(2);
+  await page.waitForTimeout(300);
+  await expect(page.locator('[data-live-status]')).toContainText('Reconnecting · history is stale');
   await expect.poll(() => historyRequests).toBe(3);
   await expect(page.locator('[data-live-status]')).toContainText('Reconnecting · history is stale');
   await expect(title).toHaveText(originalTitle);

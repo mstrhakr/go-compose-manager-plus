@@ -20,6 +20,8 @@ const timelineEventLimit = 200
 const minLiveRefresh = 5 * time.Second
 const maxLiveRefresh = time.Minute
 
+var errInvalidObservabilitySnapshot = errors.New("invalid Docker observability snapshot")
+
 func liveRefreshIntervalMilliseconds(bucket time.Duration) time.Duration {
 	interval := bucket / 2
 	if interval < minLiveRefresh {
@@ -550,7 +552,7 @@ func (server *authServer) observabilityContainers(ctx context.Context, start, en
 	seen := make(map[string]bool, len(inventory))
 	for _, container := range inventory {
 		if container.ID == "" {
-			return nil, "", inventoryFilters{}, fmt.Errorf("snapshot container %q has no identity", container.Name)
+			return nil, "", inventoryFilters{}, fmt.Errorf("%w: container %q has no identity", errInvalidObservabilitySnapshot, container.Name)
 		}
 		seen[container.ID] = true
 	}

@@ -234,10 +234,15 @@ func (server *authServer) observabilityInventory(w http.ResponseWriter, r *http.
 	observed, selected, filters, err := server.observabilityContainers(
 		historyCtx, start, end, snapshot.Containers, r.URL.Query(), true,
 	)
-	if err != nil {
+	if errors.Is(err, errInvalidObservabilitySnapshot) {
 		server.logger.ErrorContext(r.Context(), "load observability inventory", "error", err)
 		http.Error(w, "Fresh container identity metadata could not be loaded.", http.StatusServiceUnavailable)
 		return
+	}
+	notice := ""
+	if err != nil {
+		server.logger.WarnContext(r.Context(), "load observability history identities", "error", err)
+		notice = "The historical container list could not be loaded. Fresh Docker names and filters are available, but history-only identities may be missing."
 	}
 	if requested := r.URL.Query().Get("container"); requested != "" && selected != requested {
 		http.Error(w, "The selected container is unavailable in this filtered view.", http.StatusNotFound)
@@ -249,6 +254,7 @@ func (server *authServer) observabilityInventory(w http.ResponseWriter, r *http.
 		View: "observability", ObservedContainers: observed, SelectedContainer: selected,
 		Filters: filters, RuntimeState: "Snapshot", RuntimeMessage: "Fresh Docker snapshot taken " + time.Now().UTC().Format("2006-01-02 15:04:05 UTC") + ".",
 		InventoryReady: true, InventoryRefreshURL: "/containers/observability?" + refreshQuery.Encode(),
+		Notice: notice,
 		SubviewNav: viewNavigation{Label: "Container views", Tabs: []viewTab{
 			{Label: "Containers", Href: "/containers"},
 			{Label: "Observability", Href: "/containers/observability", Current: true},
