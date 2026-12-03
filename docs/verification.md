@@ -2416,3 +2416,34 @@ remain separate evidence above. These UI checks do not prove sustained
 overloaded-host latency, power-loss durability or elimination of per-record
 state/gap transaction costs. Strict incomplete network aggregates still remain
 gaps; no partial or zero-valued replacement was introduced.
+
+### PR Review Follow-Up
+
+Copilot review of PR #30 identified three confirmed issues, corrected in
+`21cc9f0`:
+
+- A successful fresh Docker snapshot was being discarded if the independent
+  retained-identity lookup failed. The handler now renders usable fresh names
+  and filters with an explicit incomplete-history warning, preserving an
+  explicit identity when the failed lookup cannot establish its absence.
+  Invalid snapshots and failed Docker requests remain errors.
+- Refresh completion could overwrite a failed-read warning with the time of
+  the last successful refresh. The stale/reconnecting state now remains
+  visible throughout the retry interval, not just during a pending retry.
+- Focus restoration could confuse an unnamed time input with a record-type
+  radio. Saved focus now includes the element's name, value and type, so the
+  selected Container logs radio retains keyboard focus.
+
+The full web race suite passed after these corrections in 133.459 seconds,
+including the actual asynchronous inventory handler with a successful mock
+Docker snapshot and failed history lookup. Seven focused Chromium cases passed
+in 2.6 minutes, including a failed-read interval before retry, record-radio focus
+across swaps, hidden-view pause and fresh final screenshots. The browser
+fixtures remain synthetic.
+
+A second local `make check-go QUIET=1` attempt passed vet but failed under shared
+host contention: an action-resume test reported SQLITE_BUSY, and actions/metrics
+reached cumulative test deadlines. This action failure was not independently
+reproduced on the unchanged baseline and is not classified as such. The scoped
+web and collector results above do not turn that local full gate green.
+The branch must still pass protected hosted validation on its final revision.

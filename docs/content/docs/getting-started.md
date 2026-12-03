@@ -135,6 +135,8 @@ while they are pending or unavailable, filters stay disabled and unknown facets
 are not treated as an empty result or applied to a broader list. If the fresh
 result excludes an explicitly selected identity, the view reports it unavailable
 instead of showing a different container; clear filters or navigate again.
+If fresh Docker metadata succeeds but the retained identity list cannot be read,
+names and filters remain usable with an explicit incomplete-history warning.
 The vertical timeline
 and stacked charts share the selected time; selecting an observed event also
 moves that selection. Missing observations remain gaps, not zero values.</p>
