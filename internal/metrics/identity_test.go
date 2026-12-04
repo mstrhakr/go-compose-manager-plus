@@ -1,9 +1,13 @@
 package metrics
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -98,6 +102,45 @@ func TestReplacementHistoryPersistsAndKeepsBoundaries(t *testing.T) {
 	}
 	if err := store.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM container_identities`).Scan(&identities); err != nil || identities != 0 {
 		t.Fatalf("evicted identities retained: %d, %v", identities, err)
+	}
+}
+
+func TestIdentityLookupFailureDoesNotBlockNumericCapture(t *testing.T) {
+	ctx := context.Background()
+	store, now := newCollectorTestStore(t)
+	listener, socket := newDockerSocket(t)
+	id := strings.Repeat("a", 64)
+	docker := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1.40/info":
+			http.Error(w, "identity denied", http.StatusForbidden)
+		case "/v1.40/containers/json":
+			fmt.Fprintf(w, `[{"Id":%q,"State":"running","Labels":{"com.docker.compose.project":"app","com.docker.compose.service":"web","com.docker.compose.container-number":"1","com.docker.compose.oneoff":"False"}}]`, id)
+		case "/v1.40/containers/" + id + "/json":
+			fmt.Fprintf(w, `{"Id":%q,"State":{"Status":"running"}}`, id)
+		case "/v1.40/containers/" + id + "/stats":
+			fmt.Fprintf(w, `{"read":%q,"memory_stats":{"usage":10,"limit":1000}}`, time.Now().UTC().Format(time.RFC3339Nano))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	_ = docker.Listener.Close()
+	docker.Listener = listener
+	docker.Start()
+	defer docker.Close()
+	var logs bytes.Buffer
+	collector := &Collector{docker: runtime.NewClient(socket), logger: slog.New(slog.NewTextHandler(&logs, nil))}
+	ok, generation := false, uint64(0)
+	settings := Settings{Enabled: true, Scope: ScopeAll, Interval: time.Second, StorageLimit: 10 << 20}
+	if err := collector.collectCycleWithState(ctx, settings, store, &eventContinuity{},
+		make(map[string]*Sampler), &ok, &generation, false); err != nil {
+		t.Fatal(err)
+	}
+	samples, err := store.Select(ctx, id, now.Add(-time.Minute), now.Add(time.Minute), 10)
+	if err != nil || len(samples) != 1 || samples[0].Observation.MemoryUsageBytes == nil ||
+		*samples[0].Observation.MemoryUsageBytes != 10 ||
+		!strings.Contains(logs.String(), "replacement history identity unavailable") {
+		t.Fatalf("identity failure blocked capture or warning: %d samples, %v; %s", len(samples), err, logs.String())
 	}
 }
 
