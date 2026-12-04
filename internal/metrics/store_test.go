@@ -90,7 +90,7 @@ func TestChartSeriesKeepsContainerReadingsAndBucketGaps(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	start := time.Date(2026, 11, 22, 21, 0, 0, 123456789, time.UTC)
+	start := time.Date(2026, 11, 22, 21, 0, 0, 0, time.UTC)
 	first, second := strings.Repeat("a", 64), strings.Repeat("b", 64)
 	cpu1, cpu2, rx := 12.0, 18.0, 64.0
 	mem1, mem2 := uint64(1024), uint64(2048)
@@ -141,6 +141,88 @@ func TestChartSeriesKeepsContainerReadingsAndBucketGaps(t *testing.T) {
 	}
 }
 
+func TestChartSeriesKeepsHistoricalBucketsAcrossRefreshes(t *testing.T) {
+	ctx := t.Context()
+	store, err := Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	start := time.Date(2026, 12, 4, 12, 0, 5, 0, time.UTC)
+	id := strings.Repeat("a", 64)
+	samples := []Sample{}
+	for i, second := range []int{605, 620, 635, 650} {
+		value := float64(i + 1)
+		samples = append(samples, Sample{ContainerID: id, Observation: runtime.Observations{
+			Time: start.Truncate(time.Minute).Add(time.Duration(second) * time.Second), CPUPercent: &value,
+		}})
+	}
+	if err := store.Insert(ctx, samples); err != nil {
+		t.Fatal(err)
+	}
+	for _, selection := range []string{"", id} {
+		observations := make([]map[time.Time]float64, 0, 2)
+		for _, offset := range []time.Duration{0, 15 * time.Second} {
+			window := start.Add(offset)
+			series, err := store.SelectChartSeries(ctx, selection, window, window.Add(time.Hour), 30*time.Second)
+			if err != nil || len(series) != 1 {
+				t.Fatalf("selection %q: %d series: %v", selection, len(series), err)
+			}
+			if len(series[0].Points) != 121 {
+				t.Fatalf("selection %q: got %d buckets, want both partial edge buckets", selection, len(series[0].Points))
+			}
+			buckets := make(map[time.Time]float64)
+			for _, point := range series[0].Points {
+				if point.CPUPercent != nil {
+					buckets[point.Time.Truncate(30*time.Second)] = *point.CPUPercent
+				}
+			}
+			observations = append(observations, buckets)
+		}
+		if !reflect.DeepEqual(observations[0], observations[1]) {
+			t.Fatalf("selection %q changed historical bucket values on refresh: %v -> %v", selection, observations[0], observations[1])
+		}
+	}
+}
+
+func TestChartSeriesClipsAlignedBucketsAtWindowEdges(t *testing.T) {
+	ctx := t.Context()
+	store, err := Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	id := strings.Repeat("a", 64)
+	value := 1.0
+	for _, start := range []time.Time{
+		time.Date(2026, 12, 4, 12, 0, 5, 0, time.UTC),
+		time.Date(1969, 12, 31, 23, 58, 5, 0, time.UTC),
+	} {
+		end := start.Add(2 * time.Minute)
+		samples := []Sample{}
+		for _, at := range []time.Time{start.Add(-time.Nanosecond), start, end.Add(-time.Nanosecond), end} {
+			samples = append(samples, Sample{ContainerID: id, Observation: runtime.Observations{Time: at, CPUPercent: &value}})
+		}
+		if err := store.Insert(ctx, samples); err != nil {
+			t.Fatal(err)
+		}
+		series, err := store.SelectChartSeries(ctx, id, start, end, 30*time.Second)
+		if err != nil || len(series) != 1 || len(series[0].Points) != 5 {
+			t.Fatalf("window %s: %#v, %v", start, series, err)
+		}
+		points := series[0].Points
+		if !points[0].Time.Equal(start) || points[0].CPUPercent == nil ||
+			!points[4].Time.Equal(end.Add(-time.Nanosecond)) || points[4].CPUPercent == nil {
+			t.Fatalf("partial edge buckets lost observations: %#v", points)
+		}
+		for _, point := range points[1:4] {
+			if point.CPUPercent != nil {
+				t.Fatalf("empty bucket filled unexpectedly: %#v", points)
+			}
+		}
+	}
+}
+
 func TestSelectChartSeriesRejectsUnboundedRanges(t *testing.T) {
 	ctx := context.Background()
 	store, err := Open(ctx, t.TempDir())
@@ -175,9 +257,10 @@ func TestChartSeriesPartialAndWideBucketsNearTimestampLimit(t *testing.T) {
 	defer store.Close()
 	start := time.Unix(0, math.MaxInt64-int64(3*time.Second)).UTC()
 	id := strings.Repeat("a", 64)
+	first, second := 1.0, 2.0
 	samples := []Sample{
-		{ContainerID: id, Observation: runtime.Observations{Time: start.Add(1900 * time.Millisecond)}},
-		{ContainerID: id, Observation: runtime.Observations{Time: start.Add(2900 * time.Millisecond)}},
+		{ContainerID: id, Observation: runtime.Observations{Time: start.Add(1900 * time.Millisecond), CPUPercent: &first}},
+		{ContainerID: id, Observation: runtime.Observations{Time: start.Add(2900 * time.Millisecond), CPUPercent: &second}},
 	}
 	if err := store.Insert(ctx, samples); err != nil {
 		t.Fatal(err)
@@ -191,11 +274,17 @@ func TestChartSeriesPartialAndWideBucketsNearTimestampLimit(t *testing.T) {
 		if bucket > 3*time.Second {
 			want = samples[1:]
 		}
-		if len(series[0].Points) != len(want) {
-			t.Fatalf("bucket %s points = %#v", bucket, series[0].Points)
+		var observed []time.Time
+		for _, point := range series[0].Points {
+			if point.CPUPercent != nil {
+				observed = append(observed, point.Time)
+			}
 		}
-		for i, sample := range want {
-			if series[0].Points[i].Time != sample.Observation.Time {
+		if len(observed) != len(want) {
+			t.Fatalf("bucket %s selected wrong readings: %#v", bucket, series[0].Points)
+		}
+		for i := range want {
+			if observed[i] != want[i].Observation.Time {
 				t.Fatalf("bucket %s selected wrong reading: %#v", bucket, series[0].Points)
 			}
 		}

@@ -751,7 +751,7 @@ func buildAggregateDashboardChart(id, title, yLabel string, containers []metrics
 				maxValue = math.Max(maxValue, sum)
 			}
 			series.Points[index] = dashboardDataPoint{
-				X: start.Add(time.Duration(index) * bucket).UnixMilli(),
+				X: metrics.ChartBucketStart(start, bucket, index).UnixMilli(),
 				Y: total,
 			}
 		}

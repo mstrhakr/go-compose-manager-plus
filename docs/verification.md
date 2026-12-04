@@ -2666,3 +2666,28 @@ that rerun. A second full gate passed through Go race, build and Node/HTTP, but
 its browser phase was stopped when the owner reported a separate chart
 instability. Neither full run passed. Tmpfs results do not verify durable disk
 behavior, and no application timeout or durability setting was changed.
+
+### Stable Chart Buckets (LIVE-001/LIVE-003, 2026-12-04)
+
+On `fix/observability-continuity-loading`, a regression reproduced historical
+values changing when the one-hour window advanced by 15 seconds. The chart
+query now anchors 30-second buckets to fixed epoch boundaries, clipping the
+first and last buckets to the rolling window. It retains the latest actual
+sample per bucket, separate physical series and missing-data gaps. A partial
+current bucket and the chart's automatic vertical scale can still change.
+
+Focused Go race tests passed for selected and aggregate history across refresh,
+clipped edges and end exclusion, negative and near-limit timestamps, gaps and
+the 121-bucket unaligned-hour bound. Test databases used `/dev/shm`; this does
+not verify durable disk behavior. Documentation build and contract structure
+checks passed.
+
+A synthetic browser regression rendered production templates and assets under
+the production CSP, using two 15-second-apart windows queried from a real
+SQLite metrics store. It verified unchanged historical CPU, memory and network
+points, new edge data and a retained series control. Chromium, WebKit and
+mobile Chromium passed; Firefox timed out setting up its page before the test.
+A 90-second Firefox retry was stopped after its browser process blocked in disk
+I/O. The Chromium before/after screenshots were compared with the owner's
+private references and each other; fixture data, viewport and theme differ, and
+this is not a live Docker/browser validation or pixel-equivalence claim.

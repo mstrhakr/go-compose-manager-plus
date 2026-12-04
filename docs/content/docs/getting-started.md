@@ -159,7 +159,10 @@ or select the badge to separate them. Individual event markers and event rows
 also select a time.</p>
 <p>Overview and the selected container history follow the latest stored data
 automatically. For the current 30-second chart buckets, the page refreshes its
-stored history about every 15 seconds; this does not change collector sampling
+stored history about every 15 seconds. Historical buckets use fixed time
+boundaries, so a refresh does not reselect samples throughout the chart. The
+newest partial bucket and chart scale can still change as data arrives or
+leaves the rolling hour. This does not change collector sampling
 or request another Docker snapshot. Use <strong>Pause following</strong> before
 exploring older times; selecting or panning history also pauses it. Choose
 <strong>Live</strong> to resume at the current end. Refresh pauses while this

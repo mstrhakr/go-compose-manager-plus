@@ -405,7 +405,9 @@ The overview dashboard reads the opted-in
 SQLite history and displays per-container CPU, Docker raw memory usage and
 network receive/transmit rates for the last hour. It selects the latest stored
 sample per 30-second display bucket without combining containers or changing
-retained samples; missing buckets stay gaps. Disabled and unavailable states
+retained samples; bucket boundaries are fixed to the Unix epoch, with clipped
+partial buckets at the rolling window edges, and missing buckets stay gaps.
+An unaligned one-hour window can display 121 buckets. Disabled and unavailable states
 are explicit. `tests/e2e/dashboard-preview.spec.js` exercises synthetic history
 fragments with the production templates/assets and CSP; its fixtures do not
 prove live Docker collector performance.</p>

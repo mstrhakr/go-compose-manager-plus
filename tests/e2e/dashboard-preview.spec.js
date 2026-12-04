@@ -9,6 +9,7 @@ let observabilityHistoryFixtures;
 let observabilityInventoryFixtures;
 let observabilityPendingFixture;
 let observabilityAdvancedHistoryFixture;
+let observabilityStableHistoryFixtures;
 let dashboardHistoryFixture;
 let settingsFixture;
 let fixtureStartedAt;
@@ -36,6 +37,8 @@ test.beforeAll(() => {
       readFileSync(join(directory, `observability-inventory-${index}.html`), 'utf8'));
     observabilityPendingFixture = readFileSync(join(directory, 'observability-pending.html'), 'utf8');
     observabilityAdvancedHistoryFixture = readFileSync(join(directory, 'observability-history-advanced.html'), 'utf8');
+    observabilityStableHistoryFixtures = [0, 1].map(index =>
+      readFileSync(join(directory, `observability-history-stable-${index}.html`), 'utf8'));
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -866,6 +869,48 @@ test('fresh metadata loading resolves filters without changing the displayed ide
   await expect(page.getByRole('navigation', { name: 'Filtered containers' }).getByRole('link').first())
     .toHaveAttribute('aria-current', 'page');
   await expect(page.getByLabel('Search', { exact: true })).toBeEnabled();
+});
+
+test('stored chart history remains stable across a 15-second refresh', async ({ page }, testInfo) => {
+  let requests = 0;
+  await page.route('**/containers/observability**', async route => {
+    if (new URL(route.request().url()).pathname.endsWith('/history')) {
+      const body = observabilityStableHistoryFixtures[Math.min(requests++, 1)];
+      return route.fulfill({ status: 200, contentType: 'text/html',
+        headers: { 'Content-Security-Policy': previewCSP }, body });
+    }
+    return serveObservability(route);
+  });
+  await page.goto('/containers/observability');
+  await expect(page.getByText('Synthetic preview data only. No Docker connection or production data.')).toBeVisible();
+  await expect(page.locator('[data-live-status]')).toContainText('Following · updated');
+  await page.locator('[data-live-toggle]').click();
+  const charts = page.locator('[data-chart]');
+  const readCharts = () => charts.evaluateAll(elements =>
+    elements.map(element => JSON.parse(element.dataset.chartSeries)));
+  const before = await readCharts();
+  const network = charts.nth(2);
+  await network.locator('.chart-series-details summary').click();
+  await network.getByRole('button', { name: 'Transmit', exact: true }).click();
+  await page.screenshot({ path: testInfo.outputPath('stored-history-before.png') });
+  await page.locator('[data-live-toggle]').click();
+  await expect.poll(() => requests).toBe(2);
+  await expect.poll(async () => (await readCharts())[0].xMax).toBe(before[0].xMax + 15000);
+  await page.locator('[data-live-toggle]').click();
+  const after = await readCharts();
+  for (let chart = 0; chart < before.length; chart++) {
+    for (let series = 0; series < before[chart].series.length; series++) {
+      const interior = points => points.filter(point =>
+        point.x > before[chart].xMin + 30000 && point.x < before[chart].xMax - 30000);
+      const previous = interior(before[chart].series[series].points);
+      expect(previous.length).toBeGreaterThan(100);
+      expect(interior(after[chart].series[series].points)).toEqual(previous);
+    }
+  }
+  expect(after[0].series[0].points.at(-1).y).not.toBeNull();
+  await expect(network.getByRole('button', { name: 'Transmit', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('[data-chart-error]:visible')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('stored-history-after.png') });
 });
 
 test('following history refreshes in place, pauses stale work and restores controls', async ({ page }) => {
