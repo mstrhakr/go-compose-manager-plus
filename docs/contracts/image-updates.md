@@ -28,6 +28,28 @@ consumes results without inferring a container update from a download or a
 check. Configuration inheritance, check scheduling, persistence and update
 execution require further review.
 
+## Initial Delivery Scope (2026-12-04)
+
+The owner selected published-image checks followed by safe manual Update as
+the next usable feature slice, ahead of general Up/Down controls. This authorizes
+bounded implementation of the applicable approved requirements below, not the
+entire contract or automatic updates.
+
+- On-demand checks are read-only: no image pull, build, container mutation or
+  project-file changes. Inaccurate or unsupported target selection must be
+  inconclusive under UPD-001.
+- Manual Update prepares eligible images, then applies only to eligible running
+  copies. Stopped and missing containers remain protected; the preparation
+  barriers and narrowing-only revalidation remain under UPD-007/008/011 through
+  UPD-018.
+- Build-only/unsupported cases require explicit reporting rather than a guessed
+  update status or unsafe application. Automatic updates and build-base checking
+  are deferred from this first slice.
+
+Registry authentication, exact supported image/platform arrangements, executor
+support and end-to-end verification remain separate gates. Approval of this
+delivery scope does not establish that any checker or update executor exists.
+
 ## Requirements
 
 ### UPD-001: Check-Only Default And Accurate Pull Target

@@ -456,6 +456,18 @@ explicit Apply configuration as dependencies permit. The owner deferred an
 app-enforced duplicate-process guard and restart recovery until executor
 integration; shared-volume replicas are not in current scope.
 
+On 2026-12-04, after Observability fixes merged in PR #33, the owner prioritized
+usable on-demand Check for updates followed by safe manual Update ahead of
+general Up/Down controls. The approved first slice covers published-image
+Compose stacks: checks do not pull images or change containers; manual Update
+prepares eligible images and applies only to eligible running copies, preserving
+stopped and missing containers under UPD-007/008/011/014 through UPD-018.
+Unverifiable targets and unsupported build-only cases must be reported explicitly.
+Automatic updates and build-base checking are deferred from this slice.
+Registry authentication and accurate Docker pull-target selection still require
+bounded implementation/support decisions. This changes delivery priority, not
+the existing update safety requirements or proof of implemented behavior.
+
 On 2026-11-22 the owner selected opt-in per-container metrics and historical
 views as the next direction, including real dashboard charts, a summary-focused
 dashboard and a reusable inventory column customizer. The owner initially selected
