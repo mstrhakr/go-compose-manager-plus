@@ -2750,3 +2750,47 @@ platform support is Linux/amd64 without CPU-variant or OS-feature selection.
 No live registry/Docker pull-equivalence, native non-Linux, browser or container
 validation is claimed. Metrics tests and the full local gate were not rerun,
 per the owner's request to use focused local checks and CI for the full suite.
+
+## On-Demand Published Image Check UI (UPD-001, 2026-12-04)
+
+On `feat/image-update-checks`, after foundation commit `817f667`, the stack
+drawer's Updates tab exposes an authenticated, CSRF-protected check. Only an
+available registered project in the current discovery root is resolved through
+`ResolveActionProject`. Inactive project/profile definitions remain inspectable
+without activation or deployment. Discovery changes during a check invalidate
+publication; results are not stored or used as preparation/application approval.
+
+Focused Go race tests passed for the checker, Docker metadata and web integration.
+The web fixture exercises the real resolver, checker, Docker Unix-socket client,
+HTML rendering and both fragment and native form responses. It includes a
+stopped physical baseline and an inactive-profile missing service. Rejected
+unknown/old-root/invalid-input checks do not reach Docker, registry failures are
+not current/available, check-only leaves activation and Compose files unchanged,
+and partial/error rendering does not expose raw source errors.
+
+Sixteen targeted browser cases passed across Chromium, Firefox, WebKit and
+mobile Chromium, serially with memory-backed profiles and default 30-second
+case deadlines. These use synthetic evidence with production templates, assets
+and CSP; they are not live registry/Docker integration. They cover local loading
+and disabled controls, retry/error retention, keyboard focus, expanded evidence,
+touch, desktop/compact overflow, Escape cancellation, discard-on-reopen, native
+already-loaded form fallback and existing drawer replacement/geometry behavior.
+Before/after screenshots were inspected in desktop and compact light/dark
+states. Results were condensed into expandable per-copy summaries after the
+initial image comparison. Signed-in shell navigation still requires JavaScript.
+An earlier disk-backed run exposed focus restoration and fixture-routing issues
+which were corrected; Firefox also hit the host's existing setup/request stalls.
+No default full-browser or full local gate success is claimed.
+
+A temporary probe called the production anonymous registry client against
+`index.docker.io/library/alpine:3.23` for Linux/amd64 and obtained a configuration
+digest. It used no Docker socket or layer downloads, and was removed afterward.
+This verifies one live public metadata path, not Docker/Compose pull-target
+equivalence or a live physical-container comparison. Other platforms/variants
+remain inconclusive; credential management remains deferred.
+
+Manual Update, background checks and persisted check status are not implemented.
+`go vet ./...`, `go build ./...`, `make docs check-contracts`,
+`npm run assets:check` and `make check-security` passed after the UI integration.
+The full local gate/metrics suite remains deferred per owner direction; hosted
+CI and container/native-platform evidence for this branch are still pending.

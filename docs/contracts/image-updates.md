@@ -94,9 +94,16 @@ without downloading layers or invoking Docker writes. Initial platform support
 is Linux/amd64 without variant or OS-feature selection; ambiguous indexes,
 variant alternatives, other platforms and registry failures are inconclusive.
 Build-based and non-pullable services are explicitly unsupported.
-No public check control, persisted check status or update executor is enabled.
-Live registry/Docker parity, exact future pull invocation and broader platform
-support remain unverified; no universal SDK/CLI compatibility is claimed.
+An authenticated, CSRF-protected on-demand check is available in the stack
+drawer's Updates tab. It resolves a registered, available project in the current
+root through the shared guarded resolver, including inactive-profile definitions
+without deploying them. Results remain request-local evidence, and an incomplete
+check is not presented as complete. Raw Compose/Docker errors and resolved
+environment values are not rendered. Check status is not persisted, and no
+update executor is enabled.
+Anonymous metadata retrieval from a public Alpine image was exercised; live
+registry/Docker pull parity, exact future pull invocation and broader platform
+support remain unverified. No universal SDK/CLI compatibility is claimed.
 
 ### UPD-002: Pull-On-Check Prepares Without Applying
 

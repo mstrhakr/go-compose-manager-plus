@@ -44,7 +44,10 @@ digests describe observed image identity, not pull readiness or deployment.
 Initial support is Linux/amd64 without CPU-variant or OS-feature selection;
 ambiguous indexes, other platforms, missing baselines and registry failures are
 explicitly inconclusive. Build-based/non-pullable services are unsupported.
-No user-facing check or Update control is implemented yet. Run
+The stack drawer's Updates tab runs this checker on demand through the shared
+guarded resolver. Its authenticated, CSRF-protected POST returns only escaped
+evidence; closing/refreshing the drawer discards it. Manual Update is not
+implemented yet. Run
 <code>go test -race ./internal/updates ./internal/runtime -run 'TestRegistry|TestMetadataTransport|TestCheck|TestImageCheck|TestSnapshot'</code>
 for focused fixture checks. These do not establish live Docker pull parity.</p>
 <p>For populated dashboard screenshots without a Docker connection, run

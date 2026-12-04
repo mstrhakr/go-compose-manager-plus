@@ -20,6 +20,7 @@ import (
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/metrics"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/updates"
 )
 
 const maxFormBytes = 8192
@@ -34,6 +35,7 @@ type authServer struct {
 	trustedProxies  []netip.Prefix
 	logger          *slog.Logger
 	docker          *runtime.Client
+	registry        updates.ImageRegistry
 }
 
 func (server *authServer) registerRoutes(mux *http.ServeMux) {
@@ -54,6 +56,7 @@ func (server *authServer) registerRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /discovery/root", server.requireUser(false, http.HandlerFunc(server.saveRoot)))
 	mux.Handle("POST /discovery/scan", server.requireUser(false, http.HandlerFunc(server.scanProjects)))
 	mux.Handle("POST /discovery/activate", server.requireUser(false, http.HandlerFunc(server.activateProject)))
+	mux.Handle("POST /projects/check-updates", server.requireUser(false, http.HandlerFunc(server.checkProjectUpdates)))
 }
 
 func (server *authServer) loadingPage(view, title string, next http.Handler) http.Handler {
@@ -328,6 +331,10 @@ func (server *authServer) observabilityInventory(w http.ResponseWriter, r *http.
 }
 
 func (server *authServer) workspace(w http.ResponseWriter, r *http.Request, view string) {
+	server.workspaceContent(w, r, view, nil)
+}
+
+func (server *authServer) workspaceContent(w http.ResponseWriter, r *http.Request, view string, check *imageCheckView) {
 	started := time.Now()
 	server.logger.DebugContext(r.Context(), "workspace load started", "view", view)
 	defer func() {
@@ -418,6 +425,10 @@ func (server *authServer) workspace(w http.ResponseWriter, r *http.Request, view
 			views[i].DetailsHref = resourceDetailsURL(view, r.URL.Query(), views[i].Path)
 			if views[i].Path == detailsKey {
 				details = stackDetails(views[i], r.URL.Query(), runtimeMessage)
+				details.Updates = newImageCheckView(views[i], settings, nosurf.Token(r), server.docker != nil)
+				if check != nil && check.Path == views[i].Path {
+					details.Updates = check
+				}
 				if !views[i].Active {
 					details.Activation = &resourceDetailActivation{
 						Path: views[i].Path, CSRFToken: nosurf.Token(r),
@@ -646,7 +657,7 @@ func (server *authServer) render(w http.ResponseWriter, data pageData) {
 	_, _ = result.WriteTo(w)
 }
 
-func (server *authServer) renderFragment(w http.ResponseWriter, name string, data pageData) {
+func (server *authServer) renderFragment(w http.ResponseWriter, name string, data any) {
 	var result bytes.Buffer
 	if err := server.pages.ExecuteTemplate(&result, name, data); err != nil {
 		http.Error(w, "Unable to render response", http.StatusInternalServerError)

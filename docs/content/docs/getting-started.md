@@ -87,6 +87,30 @@ not displayed. The existing permission-only <strong>Activate</strong> control
 is in stack details; lifecycle actions, editing and tags/groups are not yet
 available.</p>
 
+## Check published images
+
+<p>After configuring Docker access and scanning your project root, open a stack
+on <strong>Compose projects</strong>, select its <strong>Updates</strong> tab,
+then choose <strong>Check for updates</strong>. An inactive stack can be checked:
+inspection does not activate or change it. The folder must still be available
+with valid Compose inputs in the current discovery root.</p>
+<p>Each physical container copy has its own result, including stopped copies.
+<strong>Current</strong> means its immutable image ID matches the selected
+published image configuration. <strong>Published image differs</strong> means
+the registry configuration differs, not that an image has been downloaded or
+is ready to apply. Expand a result to inspect the full container ID, observed
+image ID, published configuration ID and selected platform.</p>
+<p><strong>Inconclusive</strong> is not current: a missing container baseline,
+uncertain platform, private registry, rate limit or connection problem may
+prevent verification. Initial support is public HTTPS registries and Linux/amd64
+without architecture variants. Build-based and non-pullable services are
+<strong>Unsupported</strong>. Credential management is planned but deferred.</p>
+<p>Loading and failures stay inside the Updates tab. Retry a failed check;
+earlier results retain their original checked time and are not a fresh success.
+Partial checks are explicitly marked. Closing or refreshing details discards
+the results. Checking never pulls images, starts/recreates containers or edits
+project files. Manual Update and scheduled checks are not available yet.</p>
+
 ## Metrics and container observability
 
 <p>After configuring Docker access, open

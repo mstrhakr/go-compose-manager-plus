@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"errors"
 	"html/template"
 	"net/url"
 	"os"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/updates"
 )
 
 func TestResourceDetailsPreserveFiltersAndFormatSnapshotMetadata(t *testing.T) {
@@ -69,6 +71,7 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 	}
 	notice := "Synthetic preview only. No Docker connection or production data."
 	stack := stackDetails(project, nil, notice)
+	stack.Updates = newImageCheckView(project, discovery.Settings{Root: "/projects"}, "synthetic-csrf-token", true)
 	first, second := containerDetails(containers[0], nil, notice), containerDetails(containers[1], nil, notice)
 	long := containers[0]
 	long.Name = strings.Repeat("very-long-container-name-", 8)
@@ -102,6 +105,16 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 	for name, detail := range map[string]*resourceDetails{"stack": stack, "container-a": first, "container-b": second, "container-long": containerDetails(long, nil, notice)} {
 		save(name, "resource-details", detail)
 	}
+	save("image-check-initial", "image-check", stack.Updates)
+	checked := newImageCheckView(project, discovery.Settings{Root: "/projects"}, "synthetic-csrf-token", true)
+	checked.setResults([]updates.Result{
+		{Service: "web", ContainerID: containers[0].ID, ObservedImage: "sha256:" + strings.Repeat("a", 64), RegistryImage: "sha256:" + strings.Repeat("b", 64), Platform: "linux/amd64", Status: updates.Available},
+		{Service: "database", ContainerID: containers[1].ID, ObservedImage: "sha256:" + strings.Repeat("c", 64), RegistryImage: "sha256:" + strings.Repeat("c", 64), Platform: "linux/amd64", Status: updates.Current},
+		{Service: "private", Status: updates.Inconclusive, Problem: updates.ErrRegistryUnavailable},
+		{Service: "builder", Status: updates.Unsupported, Problem: errors.New("build-based service")},
+	}, nil)
+	checked.CheckedAt = "Dec 4, 2026 12:00:00 UTC"
+	save("image-check-results", "image-check", checked)
 	base := pageData{Title: "Resource details preview", Username: "Preview", Initial: "P", Notice: notice, RuntimeState: "Snapshot", RuntimeMessage: notice, Root: "/projects"}
 	base.View = "projects"
 	base.Filters, base.Projects, _ = filterInventory("projects", nil, []projectView{project}, nil)
@@ -109,6 +122,10 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 	save("projects", "page", base)
 	base.ResourceDetails = stack
 	save("projects-selected", "page", base)
+	checkedStack := *stack
+	checkedStack.Updates = checked
+	base.ResourceDetails = &checkedStack
+	save("projects-checked", "page", base)
 	base.View, base.Projects, base.Containers, base.ResourceDetails = "containers", nil, list, nil
 	base.Filters, _, _ = filterInventory("containers", nil, nil, containers)
 	save("containers", "page", base)

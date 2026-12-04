@@ -40,6 +40,7 @@ type resourceDetails struct {
 	CloseHref  string
 	Tabs       []resourceDetailTab
 	Activation *resourceDetailActivation
+	Updates    *imageCheckView
 }
 
 type resourceDetailActivation struct {
@@ -173,6 +174,7 @@ func stackDetails(project projectView, query url.Values, message string) *resour
 					{Label: "Runtime name", Value: runtimeName},
 				}},
 			}},
+			{ID: "updates", Label: "Updates"},
 		},
 	}
 }

@@ -99,6 +99,15 @@ It excludes build-based and non-pullable services rather than overriding
 Compose policies. These are bounded support limits, not specification changes
 or proof of Docker-selected fallback behavior on every Engine/image store.
 
+The follow-up UI slice adds an authenticated, CSRF-protected on-demand check in
+the stack drawer. Inactive registered projects can be inspected under PROJ-002;
+checks do not activate them. Current-root membership and guarded Compose
+resolution are checked server-side, and changed discovery context prevents
+publication of successful evidence. The shared queue is not used for these
+request-local reads; no background check scheduling or mutation is introduced.
+Focused backend/browser and public-metadata evidence is recorded separately in
+the [verification register](../verification.md#on-demand-published-image-check-ui-upd-001-2026-12-04).
+
 ## Initial Action Resolution Implementation
 
 On 2026-12-04, after loading PR #31 merged as `6bca6f2`, the owner selected a

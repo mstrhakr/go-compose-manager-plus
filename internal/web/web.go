@@ -16,6 +16,7 @@ import (
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/metrics"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/updates"
 )
 
 //go:embed templates static
@@ -94,7 +95,7 @@ func Handler(manager *auth.Manager, store *discovery.Store, metricsSettings *met
 		panic("authenticated web handler requires auth manager and public origin")
 	}
 	mux := http.NewServeMux()
-	server := &authServer{manager: manager, discovery: store, metricsSettings: metricsSettings, collector: collector, pages: pages, publicURL: publicURL, trustedProxies: trustedProxies, logger: logger, docker: docker}
+	server := &authServer{manager: manager, discovery: store, metricsSettings: metricsSettings, collector: collector, pages: pages, publicURL: publicURL, trustedProxies: trustedProxies, logger: logger, docker: docker, registry: updates.NewRegistry()}
 	server.registerRoutes(mux)
 	static := http.StripPrefix("/static/", http.FileServerFS(assets))
 	mux.Handle("GET /static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

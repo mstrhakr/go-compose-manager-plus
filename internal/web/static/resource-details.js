@@ -111,17 +111,47 @@
     }
   });
   document.addEventListener('htmx:beforeRequest', event => {
+    if (event.detail.target?.id === 'image-check') {
+      event.detail.target.dataset.restoreFocus = String(event.detail.target.contains(document.activeElement));
+      event.detail.target.setAttribute('aria-busy', 'true');
+      const feedback = event.detail.target.querySelector('[data-image-check-feedback]');
+      feedback.textContent = 'Checking published images...';
+      feedback.setAttribute('role', 'status');
+      feedback.hidden = false;
+      return;
+    }
     if (event.detail.target !== host()) return;
     if (!event.detail.elt.closest('[data-resource-details]')) opener = event.detail.elt;
     report('Loading details...');
   });
   document.addEventListener('htmx:afterSwap', event => {
+    if (event.detail.target?.id === 'image-check') {
+      if (event.detail.target.dataset.restoreFocus === 'true' && document.activeElement === document.body) {
+        document.getElementById('image-check-submit')?.focus({ preventScroll: true });
+      }
+      return;
+    }
     if (event.detail.target !== host() && event.target.id !== 'workspace-content') return;
     report('');
     initialize();
   });
+  document.addEventListener('htmx:afterRequest', event => {
+    const target = event.detail.target;
+    if (target?.id !== 'image-check') return;
+    target.setAttribute('aria-busy', 'false');
+    if (target.isConnected && target.dataset.restoreFocus === 'true' && document.activeElement === document.body) {
+      target.querySelector('#image-check-submit')?.focus({ preventScroll: true });
+    }
+  });
   for (const name of ['htmx:responseError', 'htmx:sendError', 'htmx:timeout']) {
     document.addEventListener(name, event => {
+      if (event.detail.target?.id === 'image-check') {
+        const feedback = event.detail.target.querySelector('[data-image-check-feedback]');
+        feedback.textContent = 'Image check could not be completed. Refresh details, check Docker and registry connectivity, then retry.';
+        feedback.setAttribute('role', 'alert');
+        feedback.hidden = false;
+        return;
+      }
       if (event.detail.target !== host()) return;
       report('Details could not be loaded. Try again or refresh inventory.', true);
     });

@@ -16,8 +16,9 @@ test.beforeAll(() => {
       env: { ...process.env, CMP_UI_PREVIEW_DIR: directory }, stdio: 'pipe',
     });
     fixtures = Object.fromEntries([
-      'projects', 'projects-selected', 'containers', 'containers-selected',
+      'projects', 'projects-selected', 'projects-checked', 'containers', 'containers-selected',
       'stack', 'container-a', 'container-b', 'container-long',
+      'image-check-initial', 'image-check-results',
     ].map(name => [name, readFileSync(join(directory, `${name}.html`), 'utf8')]));
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -40,6 +41,113 @@ async function routeInventory(page) {
   await page.route('**/projects*', route => serve(route));
   await page.route('**/containers*', route => serve(route));
 }
+
+test('on-demand image checks keep the drawer stable, show local loading and explicit failures', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await routeInventory(page);
+  let release;
+  let fail = false;
+  let hold = true;
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => {
+    if (/content.security.policy|refused to execute/i.test(message.text())) errors.push(message.text());
+  });
+  await page.route('**/projects/check-updates', async route => {
+    expect(route.request().method()).toBe('POST');
+    expect(new URLSearchParams(route.request().postData()).get('path')).toBe('/projects/media-services');
+    if (hold) await new Promise(resolve => { release = resolve; });
+    return route.fulfill({
+      status: fail ? 503 : 200, contentType: 'text/html',
+      headers: { 'Content-Security-Policy': csp },
+      body: fail ? 'Metadata unavailable' : fixtures['image-check-results'],
+    });
+  });
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('tab', { name: 'Updates', exact: true }).click();
+  const check = page.locator('#image-check');
+  const button = check.getByRole('button', { name: 'Check for updates' });
+  const drawerBounds = await dialog.boundingBox();
+  if (testInfo.project.name === 'chromium') {
+    await page.screenshot({ path: 'test-results/image-check-before.png' });
+  }
+  await button.click();
+  await expect(check).toHaveAttribute('aria-busy', 'true');
+  await expect(button).toBeDisabled();
+  await expect(check.getByRole('status')).toHaveText('Checking published images...');
+  expect(await dialog.boundingBox()).toEqual(drawerBounds);
+  await expect.poll(() => typeof release).toBe('function');
+  release();
+  await expect(check).toContainText('Published image differs');
+  await expect(check).toContainText('Current');
+  await expect(check).toContainText('Credential management is planned but deferred');
+  await expect(check).toContainText('Unsupported');
+  await expect(check).toHaveAttribute('aria-busy', 'false');
+  await expect(button).toBeEnabled();
+  await expect(dialog.getByRole('tab', { name: 'Updates' })).toHaveAttribute('aria-selected', 'true');
+  expect(await dialog.boundingBox()).toEqual(drawerBounds);
+  hold = false;
+  fail = true;
+  await button.click();
+  await expect(check.getByRole('alert')).toContainText('Image check could not be completed');
+  await expect(check).toContainText('Published image differs');
+  await expect(button).toBeEnabled();
+  if (!testInfo.project.use.hasTouch) await expect(button).toBeFocused();
+  fail = false;
+  await button.focus();
+  const retry = page.waitForResponse(response => response.url().endsWith('/projects/check-updates'));
+  await page.keyboard.press('Enter');
+  await retry;
+  await expect(button).toBeEnabled();
+  await expect(check.getByRole('alert')).toHaveCount(0);
+  if (!testInfo.project.use.hasTouch) await expect(button).toBeFocused();
+  await check.locator('summary').first().click();
+  await expect(check.getByText('Observed image ID', { exact: true }).first()).toBeVisible();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    for (const theme of ['dark', 'light']) {
+      await page.emulateMedia({ colorScheme: theme });
+      if (testInfo.project.name === 'chromium') {
+        await page.screenshot({ path: `test-results/image-check-${width}-${theme}.png` });
+      }
+    }
+  }
+  if (testInfo.project.use.hasTouch) {
+    await button.tap();
+    await expect(check).toContainText('Published image differs');
+  }
+  hold = true;
+  release = null;
+  await button.click();
+  await expect.poll(() => typeof release).toBe('function');
+  const aborted = page.waitForEvent('requestfailed', request => request.url().endsWith('/projects/check-updates'));
+  await page.keyboard.press('Escape');
+  await aborted;
+  await expect(dialog).toHaveCount(0);
+  release();
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  await dialog.getByRole('tab', { name: 'Updates' }).click();
+  await expect(check).not.toContainText('Published image differs');
+  expect(errors).toEqual([]);
+});
+
+test.describe('already-loaded native image-check form', () => {
+  test.use({ javaScriptEnabled: false });
+  test('posts without htmx and displays results with fallback headings', async ({ page }) => {
+    await page.route('**/projects*', route => serve(route, 'projects-selected'));
+    await page.route('**/projects/check-updates', route => {
+      expect(route.request().headers()['hx-request']).toBeUndefined();
+      return serve(route, 'projects-checked');
+    });
+    await page.goto(`/projects?_content=1&details=${encodeURIComponent('/projects/media-services')}`);
+    await page.getByRole('button', { name: 'Check for updates' }).click();
+    await expect(page.locator('#image-check')).toContainText('Published image differs');
+    await expect(page.getByRole('heading', { name: 'Updates', exact: true })).toBeVisible();
+  });
+});
 
 test('stack details overlay the shared inventory table without displacement and support keyboard access', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
