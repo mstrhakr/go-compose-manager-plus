@@ -2474,3 +2474,20 @@ remain immediate.
   One affected WebKit case also timed out in an isolated copy of unchanged
   `ac11fc8` on this host. The full local gate is not green; hosted browser
   checks and sustained slow-host behavior remain unverified.
+
+### Loading Review Follow-Up
+
+Review of `7218337` found that a deep-linked resource drawer was visible after
+the workspace's out-of-band insertion but never initialized. Its tabs and focus
+handling were absent, and narrow-screen content was not modal. The drawer now
+initializes after the workspace swap as well as a direct details swap.
+
+The strengthened authenticated Chromium workflow failed on the missing Overview
+tab before the fix and passed afterward. It verifies tab selection, hidden
+inactive panels, selected-row highlighting, heading focus and modal behavior
+after a compact reload. Desktop and compact screenshots were inspected; this
+is synthetic discovery data without a Docker connection. `make docs` and
+`git diff --check` passed. The first browser attempt timed out starting the
+server under host contention; a separate server build and subsequent runs
+completed. These focused results do not replace the full-gate qualifications
+above.

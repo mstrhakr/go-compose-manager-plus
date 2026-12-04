@@ -116,7 +116,7 @@
     report('Loading details...');
   });
   document.addEventListener('htmx:afterSwap', event => {
-    if (event.detail.target !== host()) return;
+    if (event.detail.target !== host() && event.target.id !== 'workspace-content') return;
     report('');
     initialize();
   });

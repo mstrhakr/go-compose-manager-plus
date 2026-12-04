@@ -74,6 +74,9 @@ open its details; stack rows no longer expand inline. The right-hand drawer
 overlays the desktop inventory without resizing it, so you can select another
 row directly. On narrow screens it fills the screen. Use the close control or
 Escape to return to the list.</p>
+<p>Saved details links load the inventory shell first, then open the selected
+drawer with the same tabs and keyboard behavior. On narrow screens the drawer
+is modal until closed.</p>
 <p><strong>Overview</strong> shows current discovery/runtime information and
 associations. <strong>Configuration</strong> shows read-only identity/location
 information and, for containers, image and reported ports. These are snapshots;
