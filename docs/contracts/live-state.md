@@ -5,7 +5,8 @@ weight = 8
 # LIVE: Dashboard And Live State
 
 **Status:** Draft / bounded dashboard, container-history, resource-drawer and
-Settings design decisions recorded; detailed collection, storage and recovery policies remain
+Settings design and centralized configuration placement decisions recorded;
+detailed collection, storage and recovery policies remain
 partially unresolved. Approval is not implementation verification.
 
 **Baseline:** 2026-11-19, product `68ab9d2`, documentation-only planning. Plugin
@@ -1012,6 +1013,44 @@ live Docker collector-cycle check also exercised replacement; this does not
 establish whole-contract fulfillment or production event-stream behavior. See
 [verification](../verification.md#replacement-numeric-history-live-011-2026-12-04).
 
+### LIVE-012: Categorized Settings Own Discovery Configuration And Scan
+
+Use categorized Settings pages as the home for application configuration rather
+than adding settings forms to unrelated dashboards. Move the existing discovery
+root form and Scan for projects action together into Settings > Projects,
+removing their dashboard copies. Preserve existing Containers/Observability
+settings and shared Settings navigation rather than introducing a competing
+configuration surface.
+
+The dashboard may retain discovery/runtime summaries and navigation links; the
+move does not relocate unrelated runtime actions or change their meaning.
+Discovery links from the inventories should lead to the new Settings location.
+Root saving and scanning retain their existing authentication, validation,
+storage and permission-only behavior under PROJ. Opening Settings or saving a
+root does not implicitly scan, activate projects or change containers.
+
+UPD-020 owns the initial regular-check interval and its Settings home; new
+feature configuration should extend this categorized surface. Exact further
+category layouts and controls remain to design and verify across desktop,
+compact, keyboard and touch interactions.
+
+Automatic project discovery and Docker-environment project-root configuration
+are requested future features but explicitly deferred from this move.
+Environment variable naming, saved-root precedence and automatic-discovery
+triggers remain undecided; current requested discovery under PROJ-006 is unchanged.
+
+**Approval:** On 2026-12-04 the owner requested expanding Settings and moving
+dashboard settings there. In the focused discovery-placement choice, the owner
+selected Settings > Projects for Scan for projects as well as the discovery-root
+form, rather than retaining Scan on the main Projects page, and explicitly
+deferred automatic discovery and Docker-environment root support.
+
+**Source provenance:** Direct standalone owner decision. No plugin Settings,
+environment precedence or automatic-scanning implementation is adopted.
+
+**Enforcement:** Not implemented or verified. Discovery controls remain on the
+dashboard; the current Settings page contains Containers/Observability only.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -1028,14 +1067,25 @@ establish whole-contract fulfillment or production event-stream behavior. See
 - Depends on [OPS-017](operation-coordination.md#ops-017-confirmed-resolved-configuration-snapshots)
   for LIVE-010's compared snapshots, repeated confirmation and accepted job
   configuration. LIVE owns diff presentation, not execution admission.
-- Consumes [UPD-001](image-updates.md) for future update-check evidence; a
-  check or prepared image is not an applied container update.
+- Consumes [UPD-001](image-updates.md) for update-check evidence and UPD-020 for
+  interval configuration in Settings; a check or prepared image is not an
+  applied container update.
 - Consumes [ACT](stack-actions.md) for stack-action effects; presentation
   does not alter action scope or execution policy.
 - Consumed by the [prototype plan](../planning/README.md#local-prototype-contract-triage).
   Desktop/mobile presentation does not grant authority to execute actions.
 
 ## Acceptance Cases
+
+### Centralized Settings (LIVE-012)
+
+- Settings > Projects exposes both discovery-root editing and requested scans;
+  the dashboard no longer contains either control, and inventory discovery
+  links reach the Settings page.
+- Existing saved roots, scan/activation rules and Containers/Observability
+  preferences remain intact. Navigation or root saving does not trigger scans.
+- The move does not introduce automatic discovery or Docker-environment root
+  configuration; desktop/compact and keyboard/touch navigation remain usable.
 
 ### Resource Details Drawer (LIVE-004)
 

@@ -124,7 +124,12 @@ moving dashboard settings into categorized Settings pages so new configuration
 does not accumulate in unrelated locations. Exact category/action placement
 remains to refine; the existing dashboard currently holds the discovery-root
 form plus scan and runtime-refresh actions, while Settings contains only
-Containers/Observability.
+Containers/Observability. In the subsequent placement decision, the owner
+selected moving both root editing and Scan for projects to Settings > Projects,
+not retaining Scan on the main Projects page. LIVE-012 records this centralized
+Settings direction without changing discovery behavior. Automatic discovery and
+Docker-environment root configuration were explicitly deferred; variable naming,
+saved-setting precedence and automatic triggers remain undecided.
 
 Enablement and scheduling lifecycle, evidence retention/freshness, scheduler
 coordination and exact list presentation remain undecided. No runtime implementation was

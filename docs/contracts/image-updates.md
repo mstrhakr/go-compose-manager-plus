@@ -545,7 +545,8 @@ and request-local; no regular-check scheduler or retained list evidence exists.
 The initial configured interval for regular checks is six hours. The interval
 is configurable through the application's Settings pages rather than adding a
 configuration form to the dashboard. A manual check remains available between
-regular runs.
+regular runs. [LIVE-012](live-state.md#live-012-categorized-settings-own-discovery-configuration-and-scan)
+owns the shared categorized Settings presentation.
 
 This is a starting default, not a fixed permanent cadence. UPD-019 owns project
 scope and UPD-001 owns check-only effects. Selecting or saving the interval does

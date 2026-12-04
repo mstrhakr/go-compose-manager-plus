@@ -185,6 +185,12 @@ plugin refresh/scanner behavior.
 **Enforcement:** Bounded authenticated on-demand scanning is implemented; other
 scan error handling and interaction remain open.
 
+The owner requested automatic discovery as a future feature on 2026-12-04 but
+explicitly deferred it. No triggers or automatic-scanning behavior are approved
+by that request. [LIVE-012](live-state.md#live-012-categorized-settings-own-discovery-configuration-and-scan)
+owns moving the existing root and requested-scan controls together to Settings;
+this does not alter PROJ-006's current trigger.
+
 ### PROJ-007: Individual Folder Selection Without A Discovery Scan
 
 Users can browse for a stack folder and select projects one at a time without
