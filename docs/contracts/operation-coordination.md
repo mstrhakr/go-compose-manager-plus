@@ -105,7 +105,8 @@ the global warning/ceiling, per-folder limit and atomic pending replacement
 under SQLite writer ownership. An internal reservation primitive also uses
 writer ownership to prevent concurrent normal claims of the same folder or
 confirmed runtime project. Focused two-handle tests cover admission and
-reservation. No public submission route, integrated scheduler, runtime exclusion
+reservation. An internal scheduler consumes these reservations with controlled
+executors; no public submission route, production scheduler wiring, runtime exclusion
 across external clients, exactly-once execution or complete participant coverage
 is claimed.
 
@@ -132,7 +133,11 @@ records one bounded app-restart scenario.
 independent of navigation and viewer connections; its draft and terminal
 mechanisms are not adopted wholesale.
 
-**Enforcement:** Not implemented or verified.
+**Enforcement:** Internal scheduler work uses a server-owned context and drains
+reserved work without forwarding scheduler cancellation to its executor. It is
+tested with controlled executors only. Public submission, viewer/output replay
+and a real Docker executor remain unimplemented; this is not end-to-end viewer
+independence evidence.
 
 ### OPS-003: Ordinary Delete Does Not Queue
 
@@ -384,9 +389,10 @@ admission remain separate decisions.
 source-plugin queue or recovery mechanisms.
 
 **Enforcement:** Pending jobs are persisted, and an internal reservation
-primitive leaves pending jobs untouched during interruption recovery. Startup
-integration, user pause/removal/resumption and recovery presentation remain
-unimplemented.
+primitive leaves pending jobs untouched during interruption recovery. The internal
+scheduler's transient global Pause stops new reservations without canceling
+reserved work; Resume wakes eligible work. Startup integration, public queue
+controls, pending removal and recovery presentation remain unimplemented.
 
 ### OPS-008: Global Queue Worker Concurrency Direction
 
@@ -471,8 +477,10 @@ mechanisms and concurrency limits are not adopted by this direction.
 **Enforcement:** An internal reservation primitive applies the current worker
 limit and skips busy domains while preserving folder and runtime-lane pending
 order. It reports jobs blocked by changed membership without stopping unrelated
-eligible jobs. It is not a running worker pool or an integrated scheduler. Pause,
-Force start, priority changes and execution-time validation remain unfinished.
+eligible jobs. The internal scheduler dispatches saved models through an injected
+executor, wakes after committed changes/completion without idle polling, and has
+controlled-executor evidence for bounds and domain ordering. Production wiring,
+Force start, priority changes and runtime/engine validation remain unfinished.
 
 ### OPS-009: Pending Job Priority And Force Start Direction
 
@@ -827,9 +835,12 @@ conservatively blocked by durable pauses independent of job-history retention.
 Internal resumption releases only the specified pause and requires explicit
 acknowledgement for unknown outcomes; public authentication and warning
 presentation are not wired. The primitive does not
-implement an application-wide storage-failure latch, execution, or integrated
-restart recovery. Exactly-once execution across the database and Docker is not
-promised.
+implement an application-wide storage-failure latch or integrated restart recovery.
+The internal single-owner scheduler now latches unexpected reservation or outcome
+storage failures, refuses Resume after failure, stops new starts and drains
+reserved work. Controlled-executor tests exercise failure/recovery interleavings;
+no production owner or Docker executor is wired. Exactly-once execution across
+the database and Docker is not promised.
 
 ### OPS-020: Bounded Protected Configuration Snapshots
 

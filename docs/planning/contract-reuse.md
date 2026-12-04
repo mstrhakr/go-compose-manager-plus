@@ -75,7 +75,10 @@ and effective options, with transactional capacity/replacement and pending
 shared-lane ordering tests. This is bounded implementation evidence, not
 source-plugin adoption or verified scheduler/executor/UI behavior. Internal
 normal-job reservations, durable failure pauses and explicit interruption marking
-now have separate focused evidence; see the
+now have separate focused evidence. A bounded internal scheduler consumes these
+primitives through controlled executors, with event-driven wakeups, transient
+global pause/resume and latched coordination failures; production wiring and
+Docker effects remain absent. See the
 [verification record](../verification.md#durable-action-pause-foundation).
 Standalone [LIVE-010](../contracts/live-state.md#live-010-read-only-resolved-configuration-diff-on-reconfirmation)
 owns the read-only resolved snapshot diff for OPS-017 reconfirmation, with

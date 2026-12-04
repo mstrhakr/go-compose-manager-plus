@@ -1,0 +1,334 @@
+package actions
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/compose-spec/compose-go/v2/types"
+)
+
+func testScheduler(t *testing.T, f *fixture, execute Executor) *Scheduler {
+	t.Helper()
+	scheduler, err := NewScheduler(f.store, execute, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return scheduler
+}
+
+func runScheduler(t *testing.T, scheduler *Scheduler) (context.CancelFunc, <-chan error) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		done <- scheduler.Run(ctx)
+		close(done)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(time.Minute):
+			t.Error("scheduler did not drain")
+		}
+	})
+	return cancel, done
+}
+
+func receiveScheduler[T any](t *testing.T, values <-chan T) T {
+	t.Helper()
+	select {
+	case value := <-values:
+		return value
+	case <-time.After(time.Minute):
+		t.Fatal("scheduler did not make expected progress")
+		var zero T
+		return zero
+	}
+}
+
+func waitSchedulerJob(t *testing.T, f *fixture, id string, state State) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		job, err := f.store.Job(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if job.State == state {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("job %s state = %s, want %s", id, job.State, state)
+		case <-ticker.C:
+		}
+	}
+}
+
+func TestSchedulerUsesSavedModelsAndDrainsWhilePausedOrStopping(t *testing.T) {
+	f := newFixture(t)
+	alias := f.addProject(t, "alias", "example")
+	other := f.addProject(t, "other", "other")
+	first := f.confirm(t, f.prepare(t, f.path, Up), "").Job
+	shared := f.confirm(t, f.prepare(t, alias, Down), "").Job
+	unrelated := f.confirm(t, f.prepare(t, other, Up), "").Job
+	if err := os.Remove(filepath.Join(f.path, "compose.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	release := make(map[string]chan State)
+	for _, job := range []Job{first, shared, unrelated} {
+		release[job.ID] = make(chan State, 1)
+	}
+	type execution struct {
+		job     Job
+		project *types.Project
+		ctx     context.Context
+	}
+	started := make(chan execution, 3)
+	scheduler := testScheduler(t, f, func(ctx context.Context, job Job, project *types.Project) (State, error) {
+		started <- execution{job, project, ctx}
+		select {
+		case outcome := <-release[job.ID]:
+			return outcome, nil
+		case <-t.Context().Done():
+			return Unknown, nil
+		}
+	})
+	cancel, done := runScheduler(t, scheduler)
+	for range 2 {
+		call := receiveScheduler(t, started)
+		if call.job.ID != first.ID && call.job.ID != unrelated.ID {
+			t.Fatalf("shared domain dispatched early: %s", call.job.ID)
+		}
+		if call.project.Name != call.job.ProjectName || call.project.Services["web"].Image != "example:one" {
+			t.Fatalf("executor did not receive saved model: %s", call.job.ID)
+		}
+	}
+	if err := scheduler.Pause(); err != nil {
+		t.Fatal(err)
+	}
+	release[first.ID] <- Succeeded
+	release[unrelated.ID] <- Succeeded
+	waitSchedulerJob(t, f, first.ID, Succeeded)
+	waitSchedulerJob(t, f, unrelated.ID, Succeeded)
+	job, err := f.store.Job(f.ctx, shared.ID)
+	if err != nil || job.State != Pending {
+		t.Fatalf("paused successor = %s, %v", job.State, err)
+	}
+	if err := scheduler.Resume(); err != nil {
+		t.Fatal(err)
+	}
+	call := receiveScheduler(t, started)
+	if call.job.ID != shared.ID {
+		t.Fatalf("resumed job = %s, want %s", call.job.ID, shared.ID)
+	}
+	cancel()
+	if call.ctx.Err() != nil {
+		t.Fatal("stopping scheduling canceled running execution")
+	}
+	release[shared.ID] <- Succeeded
+	if err := receiveScheduler(t, done); !errors.Is(err, context.Canceled) {
+		t.Fatalf("scheduler stop = %v", err)
+	}
+	waitSchedulerJob(t, f, shared.ID, Succeeded)
+}
+
+func TestSchedulerReservationFailureLatchesWithoutExecution(t *testing.T) {
+	f := newFixture(t)
+	pending := f.confirm(t, f.prepare(t, f.path, Up), "").Job
+	if _, err := f.db.SQL.ExecContext(f.ctx, `CREATE TRIGGER reject_running BEFORE UPDATE OF state ON action_jobs
+		WHEN NEW.state = 'running' BEGIN SELECT RAISE(ABORT, 'fixture reservation failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	calls := make(chan Job, 1)
+	scheduler := testScheduler(t, f, func(_ context.Context, job Job, _ *types.Project) (State, error) {
+		calls <- job
+		return Succeeded, nil
+	})
+	_, done := runScheduler(t, scheduler)
+	if err := receiveScheduler(t, done); !errors.Is(err, ErrSchedulerUnavailable) {
+		t.Fatalf("reservation failure = %v", err)
+	}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `DROP TRIGGER reject_running`); err != nil {
+		t.Fatal(err)
+	}
+	if err := scheduler.Resume(); !errors.Is(err, ErrSchedulerUnavailable) {
+		t.Fatalf("storage recovery silently resumed scheduler: %v", err)
+	}
+	if err := scheduler.Run(f.ctx); !errors.Is(err, ErrSchedulerStarted) {
+		t.Fatalf("scheduler was restarted: %v", err)
+	}
+	waitSchedulerJob(t, f, pending.ID, Pending)
+	select {
+	case call := <-calls:
+		t.Fatalf("executor ran without durable reservation: %s", call.ID)
+	default:
+	}
+}
+
+func TestSchedulerWakesForCommittedAdmissionAndInitialResume(t *testing.T) {
+	f := newFixture(t)
+	started := make(chan Job, 2)
+	scheduler := testScheduler(t, f, func(_ context.Context, job Job, _ *types.Project) (State, error) {
+		started <- job
+		return Succeeded, nil
+	})
+	if err := scheduler.Pause(); err != nil {
+		t.Fatal(err)
+	}
+	cancel, done := runScheduler(t, scheduler)
+	first := f.confirm(t, f.prepare(t, f.path, Up), "").Job
+	scheduler.Notify()
+	if err := scheduler.Resume(); err != nil {
+		t.Fatal(err)
+	}
+	if job := receiveScheduler(t, started); job.ID != first.ID {
+		t.Fatalf("initial resume dispatched %s", job.ID)
+	}
+	waitSchedulerJob(t, f, first.ID, Succeeded)
+	second := f.confirm(t, f.prepare(t, f.path, Down), "").Job
+	scheduler.Notify()
+	if job := receiveScheduler(t, started); job.ID != second.ID {
+		t.Fatalf("admission wake dispatched %s", job.ID)
+	}
+	waitSchedulerJob(t, f, second.ID, Succeeded)
+	cancel()
+	if err := receiveScheduler(t, done); !errors.Is(err, context.Canceled) {
+		t.Fatalf("scheduler stop = %v", err)
+	}
+}
+
+func TestSchedulerOutcomeFailureStopsStartsButDrainsOtherWork(t *testing.T) {
+	f := newFixture(t)
+	other := f.addProject(t, "other", "other")
+	thirdPath := f.addProject(t, "third", "third")
+	first := f.confirm(t, f.prepare(t, f.path, Up), "").Job
+	second := f.confirm(t, f.prepare(t, other, Up), "").Job
+	third := f.confirm(t, f.prepare(t, thirdPath, Up), "").Job
+	release := make(map[string]chan State)
+	for _, job := range []Job{first, second, third} {
+		release[job.ID] = make(chan State, 1)
+	}
+	started := make(chan Job, 3)
+	scheduler := testScheduler(t, f, func(_ context.Context, job Job, _ *types.Project) (State, error) {
+		started <- job
+		select {
+		case outcome := <-release[job.ID]:
+			return outcome, nil
+		case <-t.Context().Done():
+			return Unknown, nil
+		}
+	})
+	_, done := runScheduler(t, scheduler)
+	for range 2 {
+		job := receiveScheduler(t, started)
+		if job.ID == third.ID {
+			t.Fatal("worker ceiling was exceeded")
+		}
+	}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `CREATE TRIGGER reject_outcome BEFORE UPDATE OF state ON action_jobs
+		WHEN OLD.id = '`+first.ID+`' AND NEW.state = 'succeeded'
+		BEGIN SELECT RAISE(ABORT, 'fixture outcome failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	release[first.ID] <- Succeeded
+	deadline := time.NewTimer(time.Minute)
+	defer deadline.Stop()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for !errors.Is(scheduler.Resume(), ErrSchedulerUnavailable) {
+		select {
+		case <-deadline.C:
+			t.Fatal("outcome failure did not latch")
+		case <-ticker.C:
+		}
+	}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `DROP TRIGGER reject_outcome`); err != nil {
+		t.Fatal(err)
+	}
+	scheduler.Notify()
+	if err := scheduler.Resume(); !errors.Is(err, ErrSchedulerUnavailable) {
+		t.Fatalf("recovered storage cleared latch: %v", err)
+	}
+	release[second.ID] <- Succeeded
+	if err := receiveScheduler(t, done); !errors.Is(err, ErrSchedulerUnavailable) {
+		t.Fatalf("outcome failure = %v", err)
+	}
+	waitSchedulerJob(t, f, first.ID, Running)
+	waitSchedulerJob(t, f, second.ID, Succeeded)
+	waitSchedulerJob(t, f, third.ID, Pending)
+	select {
+	case call := <-started:
+		t.Fatalf("new work started after authoritative failure: %s", call.ID)
+	default:
+	}
+}
+
+func TestSchedulerPersistsFailureAndUncertaintyPauses(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		outcome State
+		err     error
+		want    State
+	}{
+		{"failed", Failed, nil, Failed},
+		{"contradictory success", Succeeded, errors.New("fixture lost observation"), Unknown},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newFixture(t)
+			alias := f.addProject(t, "alias", "example")
+			other := f.addProject(t, "other", "other")
+			first := f.confirm(t, f.prepare(t, f.path, Up), "").Job
+			shared := f.confirm(t, f.prepare(t, alias, Down), "").Job
+			unrelated := f.confirm(t, f.prepare(t, other, Up), "").Job
+			started := make(chan Job, 3)
+			scheduler := testScheduler(t, f, func(_ context.Context, job Job, _ *types.Project) (State, error) {
+				started <- job
+				if job.ID == first.ID {
+					return test.outcome, test.err
+				}
+				return Succeeded, nil
+			})
+			cancel, done := runScheduler(t, scheduler)
+			for range 2 {
+				if job := receiveScheduler(t, started); job.ID == shared.ID {
+					t.Fatal("failed runtime lane was not paused")
+				}
+			}
+			waitSchedulerJob(t, f, first.ID, test.want)
+			waitSchedulerJob(t, f, unrelated.ID, Succeeded)
+			if err := scheduler.Pause(); err != nil {
+				t.Fatal(err)
+			}
+			pauses, err := f.store.Pauses(f.ctx)
+			if err != nil || len(pauses) != 1 || pauses[0].JobID != first.ID || pauses[0].Reason != test.want {
+				t.Fatalf("outcome pause = %v, %v", pauses, err)
+			}
+			waitSchedulerJob(t, f, shared.ID, Pending)
+			if err := f.store.ResumePause(f.ctx, first.ID, true); err != nil {
+				t.Fatal(err)
+			}
+			if err := scheduler.Resume(); err != nil {
+				t.Fatal(err)
+			}
+			if job := receiveScheduler(t, started); job.ID != shared.ID {
+				t.Fatalf("domain resume dispatched %s", job.ID)
+			}
+			waitSchedulerJob(t, f, shared.ID, Succeeded)
+			cancel()
+			if err := receiveScheduler(t, done); !errors.Is(err, context.Canceled) {
+				t.Fatalf("scheduler stop = %v", err)
+			}
+		})
+	}
+}

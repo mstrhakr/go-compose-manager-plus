@@ -122,8 +122,8 @@ Never render or log raw snapshots. Payload caps are 1 MiB each and initially
 64 MiB total, not filesystem quotas. Snapshots are conservatively retained;
 deployment pins and safe reclamation are still pending. Focused validation is
 <code>CGO_ENABLED=1 go test -race -count=1 ./internal/auth ./internal/actions ./internal/discovery ./internal/composeresolution</code>.
-The scheduler, executor, output/history UI and redacted reconfirmation diff
-remain unimplemented. Snapshot restoration tests do not prove a future lifecycle
+Production scheduler/executor wiring, output/history UI and the redacted
+reconfirmation diff remain unimplemented. Snapshot restoration tests do not prove a future lifecycle
 executor avoids rereading environment or source references.</p>
 <p>Internal action reservation uses SQLite writer ownership to select normal
 jobs within the worker limit, preserving pending folder and confirmed
@@ -138,9 +138,32 @@ independently of job history. Internal resume removes only the selected pause;
 an unknown outcome requires explicit acknowledgement, without changing its
 recorded outcome. Callers must authenticate and present the uncertainty warning;
 there is no public resume control. These primitives are not wired to public
-actions or an executor: global pause, authoritative-storage failure latching,
-safe restart integration, runtime/engine validation and actual lifecycle effects
-remain unfinished.</p>
+actions or a Docker executor. The internal scheduler below adds runtime queue
+controls and failure latching; safe startup integration, runtime/engine validation
+and actual lifecycle effects remain unfinished.</p>
+<p><code>actions.Scheduler</code> is a single-use internal owner around these
+reservation/outcome primitives and an injected executor. It dispatches only saved
+confirmed models and options, relying on the store for worker bounds, membership,
+folder/runtime ordering and durable domain pauses. Normal global Pause stops new
+reservations and lets reserved work finish; Resume wakes eligible work. This
+pause is process-local and does not decide a persistent startup queue policy.
+The owner must call Notify after committed queue or eligibility changes, including
+admission, membership, settings or domain resume through any handle.
+Wakes coalesce; idle and paused
+schedulers do not poll or write the database.</p>
+<p>Run the scheduler only with a server-owned context under exclusive manager
+ownership. Stopping Run drains reserved work without canceling it. Unexpected
+reservation or outcome-persistence failures permanently halt new starts for that
+scheduler, even if storage later recovers; other reserved work can finish and
+attempt to record its outcomes. Run and Resume report the latched failure.
+An outcome that cannot be recorded remains uncertain; no automatic retry or
+fabricated completion occurs. Invalid or contradictory executor reports are
+logged and recorded as Unknown with a durable domain pause when possible.
+Do not construct a replacement scheduler to bypass a failure latch.
+Controlled-executor race tests exercise this orchestration, not Docker effects.
+No application startup, recovery invocation, public control or real executor is
+connected; the deferred exclusive-startup/recovery boundary must be established
+before enabling any of them.</p>
 <p>For shorter interactive output, use <code>make check QUIET=1</code>.
 Each check announces its start and completion; output is captured and printed
 in full if that check fails. The default remains unchanged. This reduces
