@@ -118,8 +118,16 @@ all available registered stacks in the current discovery root, including
 inactive stacks, for regular read-only checks. This is recorded as UPD-019,
 not a transfer of source-plugin scheduling approvals.
 
-Cadence, settings, evidence retention/freshness, scheduler coordination and
-exact list presentation remain undecided. No runtime implementation was
+The owner subsequently accepted six hours as a starting configurable interval
+and required its configuration in Settings under UPD-020. They also requested
+moving dashboard settings into categorized Settings pages so new configuration
+does not accumulate in unrelated locations. Exact category/action placement
+remains to refine; the existing dashboard currently holds the discovery-root
+form plus scan and runtime-refresh actions, while Settings contains only
+Containers/Observability.
+
+Enablement and scheduling lifecycle, evidence retention/freshness, scheduler
+coordination and exact list presentation remain undecided. No runtime implementation was
 authorized or changed during this refinement. The existing check-only and
 manual Update protections remain; automatic checking does not approve automatic
 application. No Compose platform, profile or pull-policy semantics changed.

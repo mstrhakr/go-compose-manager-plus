@@ -6,8 +6,9 @@ weight = 7
 
 **Status:** Draft / bounded default check behavior, pull-target accuracy,
 pull-on-check scenarios and setting inheritance, rebuild-on-update default and
-inheritance, bounded manual Update scenarios and regular-check project scope
-approved; other update execution, scheduling and settings details awaiting review
+inheritance, bounded manual Update scenarios, regular-check project scope and
+initial interval/settings-home decisions approved; other update execution,
+scheduling and settings details awaiting review
 
 **Baseline:** Owner refinement on 2026-11-24, informed by the local source
 plugin and Compose Specification revisions in the
@@ -521,7 +522,8 @@ and accurate-target boundaries remain applicable. Regular checking does not
 authorize image preparation, container application or automatic updates; manual
 Update retains its independent activation, eligibility and safety requirements.
 
-The interval, enablement/default settings, restart behavior, concurrency,
+UPD-020 records the initial interval and its Settings home. Enablement/default
+settings, restart behavior, concurrency,
 retained evidence, freshness/invalidation and exact inline presentation remain
 to refine. This scope decision does not authorize scheduler implementation.
 
@@ -537,6 +539,30 @@ or implementation.
 
 **Enforcement:** Not implemented or verified. Existing checks remain on-demand
 and request-local; no regular-check scheduler or retained list evidence exists.
+
+### UPD-020: Initial Six-Hour Check Interval Managed In Settings
+
+The initial configured interval for regular checks is six hours. The interval
+is configurable through the application's Settings pages rather than adding a
+configuration form to the dashboard. A manual check remains available between
+regular runs.
+
+This is a starting default, not a fixed permanent cadence. UPD-019 owns project
+scope and UPD-001 owns check-only effects. Selecting or saving the interval does
+not authorize image preparation, container application or automatic updates.
+Initial enablement, interval bounds, first-run/restart timing, concurrency,
+retained evidence and exact Settings navigation/controls remain to refine.
+
+**Approval:** On 2026-12-04 the owner accepted six hours as a starting interval,
+required a Settings page for this configuration, and requested expanding
+Settings so new configuration does not accumulate in unrelated UI locations.
+This does not approve unspecified scheduling lifecycle or execution behavior.
+
+**Source provenance:** Direct standalone owner response. No plugin schedule,
+defaults or Settings implementation is adopted by this decision.
+
+**Enforcement:** Not implemented or verified. The current Settings page contains
+Containers/Observability only; regular checks and their configuration are absent.
 
 ## Dependencies
 
@@ -559,6 +585,9 @@ and request-local; no regular-check scheduler or retained list evidence exists.
 
 ## Acceptance Cases
 
+- The initial regular-check interval is six hours and is adjustable from
+  Settings. Manual checks remain possible between runs; saving configuration
+  does not apply updates.
 - Regular-check scope includes available active and inactive registered stacks
   in the current root, excludes unavailable/old-root stacks, and does not change
   activation or apply updates. Uncheckable inputs remain explicit.
