@@ -2642,3 +2642,27 @@ this record, following numeric commits `d414c33` and `261294a`.
 - The bounded live replacement check above did not mutate existing workloads.
   No image release, native non-Linux test or hosted protected-gate evidence was
   produced. The full local gate remains failed; no protection was bypassed.
+
+### Full-Gate Follow-Up
+
+The same five previously failing collector/log race cases passed with test
+databases in `/dev/shm`; four failed when the same compiled test binary used
+the default temporary filesystem. This supports a local filesystem-latency
+explanation without proving every earlier failure had the same cause. A serial
+Go-package `make check` run using a test-execution wrapper to put temporary test
+data in tmpfs passed vet, all Go race packages, build, Node and HTTP checks.
+Its browser suite failed: 150 passed, nine skipped and nine failed. Four failures
+were an outdated no-JavaScript expectation superseded by the owner-approved
+signed-in shell requirement; the test now checks the actual warning and
+disabled filters. A synthetic chart freshness check also measured the fixture's
+age since creation rather than checking its generation time; it now verifies
+the timestamp against the actual fixture-generation interval.
+
+The corrected no-JavaScript preview passed in all four browser projects. The
+authenticated Chromium flow, including a real-server no-JavaScript check, passed
+in isolation. Previously failing WebKit hover cases passed in a serial
+90-second-budget rerun; an earlier Firefox component case still timed out in
+that rerun. A second full gate passed through Go race, build and Node/HTTP, but
+its browser phase was stopped when the owner reported a separate chart
+instability. Neither full run passed. Tmpfs results do not verify durable disk
+behavior, and no application timeout or durability setting was changed.

@@ -11,16 +11,20 @@ let observabilityPendingFixture;
 let observabilityAdvancedHistoryFixture;
 let dashboardHistoryFixture;
 let settingsFixture;
+let fixtureStartedAt;
+let fixtureFinishedAt;
 const previewCSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 test.beforeAll(() => {
   const outputDirectory = join(process.cwd(), 'test-results');
   mkdirSync(outputDirectory, { recursive: true });
   const directory = mkdtempSync(join(outputDirectory, 'cmp-dashboard-preview-'));
   try {
+    fixtureStartedAt = Date.now();
     execFileSync('go', ['test', './internal/web', '-run', '^TestSyntheticDashboardPreview$', '-count=1'], {
       env: { ...process.env, CMP_UI_PREVIEW_DIR: directory },
       stdio: 'pipe',
     });
+    fixtureFinishedAt = Date.now();
     fixture = readFileSync(join(directory, 'dashboard.html'), 'utf8');
     dashboardHistoryFixture = readFileSync(join(directory, 'dashboard-history.html'), 'utf8');
     settingsFixture = readFileSync(join(directory, 'settings.html'), 'utf8');
@@ -1102,29 +1106,26 @@ test('overview history swaps charts without resetting the chosen metric or hidde
   await expect(status).toContainText('Following · updated');
 });
 
-test('no-JavaScript observability keeps history and exposes the synchronous fresh-snapshot link', async ({ browser, baseURL }) => {
+test('no-JavaScript observability explains that application scripts are required', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
-  let inventoryRequests = 0;
+  let contentRequests = 0;
   try {
     await context.route('**/containers/observability**', async route => {
       const url = new URL(route.request().url());
-      if (url.pathname.endsWith('/inventory')) inventoryRequests++;
+      if (url.pathname.endsWith('/inventory') || url.pathname.endsWith('/history')) contentRequests++;
       return route.fulfill({
         status: 200, contentType: 'text/html',
         headers: { 'Content-Security-Policy': previewCSP },
-        body: url.searchParams.get('runtime') === '1' ? observabilityFixtures[0] : observabilityPendingFixture,
+        body: observabilityPendingFixture,
       });
     });
     const page = await context.newPage();
     await page.goto('/containers/observability');
-    await expect(page.locator('[data-timeline]')).toHaveAttribute('data-container', 'a'.repeat(64));
+    await expect(page.getByText('JavaScript and application scripts are required to load container lists and history. Enable them and reload.')).toBeVisible();
     await expect(page.locator('[data-live-toggle]')).toBeHidden();
-    await expect(page.getByText(/Automatic history refresh requires JavaScript/)).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Refresh Docker names & filters' })).toHaveAttribute('href', /runtime=1/);
-    expect(inventoryRequests).toBe(0);
-    await page.getByRole('link', { name: 'Refresh Docker names & filters' }).click();
-    await expect(page.locator('[data-inventory-status]')).toContainText('Synthetic read-only snapshot');
-    await expect(page.locator('[data-timeline]')).toHaveAttribute('data-container', 'a'.repeat(64));
+    await expect(page.getByLabel('Search', { exact: true })).toBeDisabled();
+    await expect(page.getByRole('navigation', { name: 'Filtered containers' }).getByRole('link')).toHaveCount(0);
+    expect(contentRequests).toBe(0);
   } finally {
     await context.close();
   }
@@ -1243,7 +1244,8 @@ test('synthetic dashboard renders current metrics and interactive aggregates', a
   await expect(charts).toHaveCount(3);
   const cpu = charts.nth(0);
   const data = await cpu.evaluate(element => JSON.parse(element.dataset.chartSeries));
-  expect(Math.abs(Date.now() - data.xMax)).toBeLessThan(60_000);
+  expect(data.xMax).toBeGreaterThanOrEqual(fixtureStartedAt - 1000);
+  expect(data.xMax).toBeLessThanOrEqual(fixtureFinishedAt);
   expect(data.series).toHaveLength(1);
   expect(data.series[0].points).toHaveLength(120);
   expect(data.series[0].points.filter(point => point.y !== null).length).toBeGreaterThan(100);

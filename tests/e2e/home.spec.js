@@ -87,6 +87,18 @@ test('first login forces password setup before protected dashboard and works on 
     await page.getByLabel('Confirm new password', { exact: true }).fill('playwright-new-password-456');
     await page.getByRole('button', { name: /Save password/ }).click();
     await expect(page).toHaveURL(/\/$/);
+    const noJavaScript = await browser.newContext({ baseURL, javaScriptEnabled: false });
+    try {
+      await noJavaScript.addCookies(await context.cookies());
+      const noJavaScriptPage = await noJavaScript.newPage();
+      await noJavaScriptPage.goto('/');
+      await expect(noJavaScriptPage.getByText('JavaScript and application scripts are required to use signed-in pages. Enable them and reload.')).toBeVisible();
+      await noJavaScriptPage.goto('/containers/observability');
+      await expect(noJavaScriptPage.getByText('JavaScript and application scripts are required to load container lists and history. Enable them and reload.')).toBeVisible();
+      await expect(noJavaScriptPage.getByLabel('Search', { exact: true })).toBeDisabled();
+    } finally {
+      await noJavaScript.close();
+    }
     await expect(page.getByRole('heading', { name: 'System status' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Overview views' }).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
     for (const name of ['Resources unavailable', 'Activity unavailable']) {
@@ -563,15 +575,6 @@ test('first login forces password setup before protected dashboard and works on 
       await mobilePage.screenshot({ path: 'test-results/auth-dashboard-mobile.png', fullPage: true });
     } finally {
       await mobile.close();
-    }
-    const noJavaScript = await browser.newContext({ baseURL, javaScriptEnabled: false });
-    try {
-      await noJavaScript.addCookies(await context.cookies());
-      const noJavaScriptPage = await noJavaScript.newPage();
-      await noJavaScriptPage.goto('/');
-      await expect(noJavaScriptPage.getByText('JavaScript and application scripts are required to use signed-in pages. Enable them and reload.')).toBeVisible();
-    } finally {
-      await noJavaScript.close();
     }
   } finally {
     await context.close();
