@@ -55,7 +55,7 @@
       <form action="/logout" method="post"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button class="text-button" type="submit">Sign out</button></form>
     </div>
   </header>
-  <div class="console-body{{if eq .View "settings"}} settings-layout{{else if eq .View "observability"}} inventory-layout observability-layout{{else if ne .View "dashboard"}} inventory-layout{{end}}">
+  <div class="console-body{{if .LoadingShell}} workspace-loading-shell{{end}}{{if eq .View "settings"}} settings-layout{{else if eq .View "observability"}} inventory-layout observability-layout{{else if ne .View "dashboard"}} inventory-layout{{end}}">
     <nav class="console-rail" aria-label="Main navigation" id="main-navigation">
       <a class="rail-item{{if eq .View "dashboard"}} selected{{end}}" href="/" {{if eq .View "dashboard"}}aria-current="page"{{end}} aria-label="Overview" title="Overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h7V3H3v10Zm0 8h7v-5H3v5Zm11 0h7V11h-7v10Zm0-18v5h7V3h-7Z"/></svg><span class="rail-label">Overview</span></a>
       <a class="rail-item{{if eq .View "projects"}} selected{{end}}" href="/projects" {{if eq .View "projects"}}aria-current="page"{{end}} aria-label="Compose projects" title="Compose projects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v10H4zM6 7h12M8 4h8"/></svg><span class="rail-label">Compose projects</span></a>
@@ -66,6 +66,18 @@
       <button class="rail-toggle" type="button" data-rail-toggle aria-controls="main-navigation" aria-expanded="false" aria-label="Expand navigation" title="Expand navigation" hidden><span aria-hidden="true">&#187;</span><span class="rail-label">Collapse navigation</span></button>
       <span class="rail-notice" data-rail-notice role="status" hidden></span>
     </nav>
+    <div id="workspace-content" class="workspace-content" {{if .LoadingShell}}hx-get="{{.InitialLoadURL}}" hx-trigger="load, click from:#workspace-retry" hx-request='{"timeout":30000}' hx-target="this" hx-select="#workspace-content" hx-select-oob="#resource-details-host:innerHTML" hx-swap="outerHTML"{{end}}>
+    {{if .LoadingShell}}
+    <main class="console-main workspace-loading" tabindex="0" aria-busy="false" data-loading-label="Loading {{.Title}}...">
+      <h1>{{.Title}}</h1>
+      <div class="workspace-loading-state" role="status" aria-live="polite" hidden>
+        <span class="workspace-spinner" aria-hidden="true"></span>
+        <span data-workspace-loading-message>Loading {{.Title}}...</span>
+      </div>
+      <button class="quiet-button" type="button" id="workspace-retry" hidden>Retry</button>
+      <p data-javascript-required>JavaScript and application scripts are required to use signed-in pages. Enable them and reload.</p>
+    </main>
+    {{else}}
     {{if eq .View "dashboard"}}
     <aside class="host-sidebar" aria-label="Host panel">
       <details class="sidebar-disclosure" open>
@@ -156,6 +168,7 @@
       {{template "containers-page" .}}
       {{else if eq .View "observability"}}
       {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+      {{if eq .RuntimeState "Unavailable"}}<p class="form-error" role="alert">{{.RuntimeMessage}} Retained history, if available, is shown by ID; name-based filters are unavailable. <a href="{{.InventoryRefreshURL}}">Retry Docker names and filters</a>.</p>{{end}}
       <div class="workspace-toolbar">
         <div><h1>Container observability</h1><p><span data-selected-container-label>{{range .ObservedContainers}}{{if .Current}}{{.Label}} · {{end}}{{end}}</span>Last hour · single-container history</p></div>
         <span class="toolbar-pill">Collection <span id="observability-collection-status">{{.MetricsStatus}}</span></span>
@@ -168,6 +181,8 @@
       {{end}}
       <footer class="dashboard-footer"><span>Application online</span><a href="/healthz">Health</a></footer>
     </main>
+    {{end}}
+    </div>
   </div>
   <div id="resource-details-host">{{if .ResourceDetails}}{{template "resource-details" .ResourceDetails}}{{end}}</div>
   <div class="resource-details-request" data-resource-details-request role="status" hidden><span data-resource-details-message></span><button type="button" data-resource-details-close>Dismiss</button></div>

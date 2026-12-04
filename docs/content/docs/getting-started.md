@@ -15,7 +15,9 @@ export APP_BOOTSTRAP_USERNAME APP_BOOTSTRAP_PASSWORD
 make run</code></pre>
 <p>Open <code>http://127.0.0.1:8080/</code>, sign in and complete the required
 password change. Discovery is available on request; Docker inventory is disabled
-by default and management actions are not connected. Stop the server with Ctrl+C.</p>
+by default and management actions are not connected. Signed-in pages require
+JavaScript. They open a page shell immediately and show a loading indicator
+until the content is ready; retry if loading fails. Stop the server with Ctrl+C.</p>
 
 ## Run in Docker
 
@@ -66,7 +68,7 @@ lifecycle management operations are not connected.</p>
 <p>On the Projects and Containers pages, use <strong>Customize columns</strong>
 to choose visible columns and restore the defaults. Preferences are saved
 separately for each view in your browser; the identifying column always stays
-visible. Without JavaScript, all columns remain visible.</p>
+visible.</p>
 <p>Both inventories use the same table. Select a stack or container name to
 open its details; stack rows no longer expand inline. The right-hand drawer
 overlays the desktop inventory without resizing it, so you can select another
@@ -80,8 +82,7 @@ does not imply an empty stack. A removed/recreated container may no longer be
 available when selected. Environment values and arbitrary Docker labels are
 not displayed. The existing permission-only <strong>Activate</strong> control
 is in stack details; lifecycle actions, editing and tags/groups are not yet
-available. Without JavaScript, name links open a page with both detail sections
-and a normal close link.</p>
+available.</p>
 
 ## Metrics and container observability
 
@@ -113,11 +114,10 @@ delay persistence further. Pending in-memory output is not yet durable; a
 shutdown or interrupted stream is not guaranteed to flush it. This does not
 change the Docker timestamps or promise complete replay.</p>
 <p>The <strong>Container stats</strong> card shows the selected preset's scope
-and sampling interval. With JavaScript, the interval is read-only under a
+and sampling interval. The interval is read-only under a
 preset; Custom unlocks those current values, not an older custom configuration.
 Changing a storage target preserves the current capture values and does not
-enable an Off source. Without JavaScript, save a preset or Custom selection
-before editing its values.</p>
+enable an Off source.</p>
 <p><strong>Off</strong> stops a source and hides its retained history; it is not
 a clear-history action. Preferences remain saved. Overall Off followed directly
 by Custom restores the preceding source selections and values. Re-enabling
@@ -129,9 +129,9 @@ These totals cover collected containers, not the Docker host's total usage.
 For individual history, open <strong>Containers &gt; Observability</strong>,
 apply filters in the first sidebar, and select a name in the second sidebar.
 Without an explicit selection, the first available filtered identity is selected
-by default. Before fresh metadata arrives, this uses retained historical IDs;
-the selection stays stable when names arrive. Fresh Docker names and filter choices load separately;
-while they are pending or unavailable, filters stay disabled and unknown facets
+by default. The page shows a loading indicator while fresh names and stored
+history are loaded. If Docker metadata is unavailable, available history is
+shown by retained ID with a warning and a retry link; filters stay disabled and unknown facets
 are not treated as an empty result or applied to a broader list. If the fresh
 result excludes an explicitly selected identity, the view reports it unavailable
 instead of showing a different container; clear filters or navigate again.
@@ -158,9 +158,8 @@ exploring older times; selecting or panning history also pauses it. Choose
 <strong>Live</strong> to resume at the current end. Refresh pauses while this
 tab is hidden and catches up when it becomes visible. A stale/reconnecting
 status means the last successful history remains on screen while the read is
-retried. With JavaScript disabled, reload for stored history and use
-<strong>Refresh Docker names &amp; filters</strong> for a synchronous fresh
-snapshot.</p>
+retried. Use <strong>Refresh Docker names &amp; filters</strong> to request a
+fresh snapshot.</p>
 <p>The blue badge shows the selected local time, including at the end of the
 displayed snapshot. Hover <strong>Selected time</strong> for the date, time zone
 and any fractional seconds; the time slider's accessible value includes those
@@ -203,9 +202,9 @@ target and available disk space; do not delete the state volume to reset a
 chart. If the layout itself is broken after an upgrade, check the
 <a href="../deployment/">reverse proxy caching guidance</a> before changing
 collection settings.</p>
-<p>Observability renders stored history before requesting a fresh Docker snapshot
-for names and filters. These are separate requests; a history refresh does not
-request Docker inventory. Stored-history reads are bounded to five seconds. If
+<p>Observability loads a fresh Docker snapshot and stored history before showing
+the initial content. Subsequent history refreshes do not request Docker inventory.
+Stored-history reads are bounded to five seconds. If
 identity metadata is unavailable, filters remain pending and history-only IDs
 are not presented as current Docker names or state. An expired history request
 is reported as stale/unavailable, not as evidence that saved metrics preferences
@@ -213,8 +212,8 @@ are invalid. Slow storage can still delay a query while a SQLite transaction is 
 Previously recorded duplicate state rows are not deleted by an upgrade; normal
 retention removes old in-window rows.</p>
 <p>Docker request timeouts can also interrupt collection or delay the on-demand
-snapshot used for container names and filters. Retained charts remain available
-while fresh identity metadata is loading or unavailable; names are not silently
+snapshot used for container names and filters. Available retained charts are
+shown by ID with a warning when identity metadata is unavailable; names are not silently
 substituted with stale inventory. Reconnect observations
 describe restored visibility, not inferred container restarts. Settings keeps
 the complete error, including container IDs and Docker API paths, available for

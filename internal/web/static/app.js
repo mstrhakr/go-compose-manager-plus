@@ -1,10 +1,33 @@
-document.addEventListener('htmx:beforeRequest', () => {
+document.addEventListener('htmx:beforeRequest', event => {
   const error = document.querySelector('#request-error');
   if (error) {
     error.hidden = true;
     error.textContent = '';
   }
+  if (event.detail.elt?.id === 'workspace-content') {
+    const loading = event.detail.elt.querySelector('.workspace-loading');
+    loading.setAttribute('aria-busy', 'true');
+    loading.querySelector('[data-workspace-loading-message]').textContent = loading.dataset.loadingLabel;
+    loading.querySelector('.workspace-spinner').hidden = false;
+    loading.querySelector('#workspace-retry').hidden = true;
+  }
 });
+
+document.addEventListener('htmx:beforeSwap', event => {
+  if (event.detail.elt?.id !== 'workspace-content') return;
+  const responseURL = new URL(event.detail.xhr.responseURL, location.href);
+  if (responseURL.origin === location.origin && (responseURL.pathname === '/login' || responseURL.pathname === '/setup/password')) {
+    event.detail.shouldSwap = false;
+    window.location.assign(responseURL.href);
+  }
+});
+
+if (window.htmx) {
+  const required = document.querySelector('[data-javascript-required]');
+  if (required) required.hidden = true;
+  const loading = document.querySelector('.workspace-loading-state');
+  if (loading) loading.hidden = false;
+}
 
 for (const event of ['htmx:responseError', 'htmx:sendError', 'htmx:timeout']) {
   document.addEventListener(event, () => {
@@ -16,10 +39,12 @@ for (const event of ['htmx:responseError', 'htmx:sendError', 'htmx:timeout']) {
   });
 }
 
-const railToggle = document.querySelector('[data-rail-toggle]');
-if (railToggle) {
+function initializeRail(root) {
+  const railToggle = root.querySelector('[data-rail-toggle]');
+  if (!railToggle || railToggle.dataset.railReady) return;
+  railToggle.dataset.railReady = 'true';
   const layout = railToggle.closest('.console-body');
-  const notice = document.querySelector('[data-rail-notice]');
+  const notice = layout.querySelector('[data-rail-notice]');
   const key = 'compose-manager-navigation-expanded';
   function reportStorageError() {
     notice.hidden = false;
@@ -49,16 +74,42 @@ if (railToggle) {
     }
   });
 }
+initializeRail(document);
+document.addEventListener('htmx:afterSwap', event => initializeRail(event.target));
 
-const filterLink = document.querySelector('.inventory-filter-link');
-if (filterLink) {
+function initializeFilterLink(root) {
+  const filterLink = root.querySelector('.inventory-filter-link');
+  if (!filterLink || filterLink.dataset.filterReady) return;
+  filterLink.dataset.filterReady = 'true';
   filterLink.addEventListener('click', () => {
     document.querySelector('.inventory-filter-disclosure').open = true;
   });
 }
+initializeFilterLink(document);
+document.addEventListener('htmx:afterSwap', event => initializeFilterLink(event.target));
+document.addEventListener('htmx:afterSwap', event => {
+  if (event.target.id === 'workspace-content') {
+    event.target.closest('.console-body')?.classList.remove('workspace-loading-shell');
+  }
+});
 
-const observabilityForm = document.querySelector('[data-observability-settings]');
-if (observabilityForm) {
+for (const name of ['htmx:responseError', 'htmx:sendError', 'htmx:timeout']) {
+  document.addEventListener(name, event => {
+    const loading = event.detail?.target?.querySelector('.workspace-loading');
+    if (!loading) return;
+    loading.setAttribute('aria-busy', 'false');
+    loading.querySelector('[data-workspace-loading-message]').textContent = event.detail.xhr?.status === 404
+      ? 'The requested page or selected resource is unavailable. Check your selection and retry.'
+      : 'Unable to load this page. Check the connection and retry.';
+    loading.querySelector('.workspace-spinner').hidden = true;
+    loading.querySelector('#workspace-retry').hidden = false;
+  });
+}
+
+function initializeSettings(root) {
+  const observabilityForm = root.querySelector('[data-observability-settings]');
+  if (!observabilityForm || observabilityForm.dataset.settingsReady) return;
+  observabilityForm.dataset.settingsReady = 'true';
   observabilityForm.classList.add('settings-enhanced');
   const overallProfiles = [...observabilityForm.querySelectorAll('[data-overall-profile]')];
   const statsProfiles = [...observabilityForm.querySelectorAll('[data-metrics-profile]')];
@@ -244,3 +295,5 @@ if (observabilityForm) {
   updateStorageMinimum(metricsLimit, metricsUnit);
   updateStorageMinimum(logsLimit, logsUnit);
 }
+initializeSettings(document);
+document.addEventListener('htmx:afterSwap', event => initializeSettings(event.target));

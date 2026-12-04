@@ -1,6 +1,8 @@
-(() => {
-  const page = document.querySelector('[data-live-page]');
+function initializeLive(root) {
+  const page = root.matches?.('[data-live-page]') ? root : root.querySelector('[data-live-page]');
   if (!page || !window.htmx) return;
+  if (page.dataset.liveReady) return;
+  page.dataset.liveReady = 'true';
 
   const status = page.querySelector('[data-live-status]');
   const toggle = page.querySelector('[data-live-toggle]');
@@ -325,4 +327,6 @@
   renderFollowingStatus();
   toggle && (toggle.hidden = false);
   if (visible) schedule(0);
-})();
+}
+initializeLive(document);
+document.addEventListener('htmx:afterSwap', event => initializeLive(event.target));

@@ -48,7 +48,7 @@ hash work limits and persistent-volume access before remote administration.</p>
 ## Server-driven UI
 
 <p>Go owns business rules and renders embedded html/template layouts and partials.
-htmx is pinned locally for future server-driven updates. Small JS modules handle
+htmx is pinned locally for server-driven updates. Small JS modules handle
 browser-only behavior. No client framework, bundler, or Node server is required
 at runtime; login and first-run setup work as ordinary forms without JavaScript.</p>
 <p>Templates parse when the handler is constructed; invalid templates fail startup.
@@ -57,7 +57,7 @@ Full-page and fragment responses vary by htmx headers to avoid cache confusion.
 htmx eval, script injection, and external requests are disabled. The CSP allows
 only local scripts/styles/connections. Authentication, CSRF protection,
 cross-origin protection and canonical-host validation are separate layers.
-Login and first-run setup work without JavaScript.</p>
+Login and first-run setup work without JavaScript; signed-in pages require it.</p>
 
 ## Reference projects
 

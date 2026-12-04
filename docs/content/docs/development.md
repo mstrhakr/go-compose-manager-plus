@@ -326,7 +326,7 @@ seconds; failed writes pause metrics collection but leave the rest of the app
 usable.</p>
 <p>Metrics and source settings are persisted separately from history. The Go
 preset mapping supplies both rendered values and Save behavior, including
-no-JavaScript overall presets. Settings use revision checks to reject stale
+the server-side overall presets. Settings use revision checks to reject stale
 updates. Saving settings while disabled does not open history databases or
 access Docker. Collectors use persisted source opt-ins after restart and close
 on disable or application shutdown. The setup wizard remains unimplemented.
@@ -343,12 +343,13 @@ slider, marker and list selection move the same selected-time cursor. A
 contained local-time badge follows selection, with the date, time zone and
 fractional seconds in the title/accessibility text; event rows remain UTC.
 The bottom arrow selects the fixed window end, not live following. The view
-does not claim Docker event history is complete. Initial page rendering uses
-stored history without waiting for Docker. A separate authenticated read-only
-request obtains fresh inventory metadata after opening; until it succeeds,
-facets remain pending and do not filter against incomplete metadata. The
-`runtime=1` full-page request remains the synchronous no-JavaScript/manual
-refresh path. Overview and selected-container history use separate GET
+does not claim Docker event history is complete. Signed-in page requests first
+render a lightweight shell; an authenticated request then loads the workspace
+without replacing the navigation rail. The browser times out the initial
+workspace request after 30 seconds and offers a retry. JavaScript is required. Observability
+loads a fresh snapshot and stored history before showing the content. If Docker
+is unavailable, retained identities are shown with a warning and pending
+filters do not apply incomplete metadata. Overview and selected-container history use separate GET
 fragments to refresh stored records; they do not call Docker or start collectors.
 For the current 30-second display bucket, following refreshes every 15 seconds.
 The interval is half the displayed bucket, clamped to 5–60 seconds; timeline

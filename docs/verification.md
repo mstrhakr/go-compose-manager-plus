@@ -2447,3 +2447,30 @@ reached cumulative test deadlines. This action failure was not independently
 reproduced on the unchanged baseline and is not classified as such. The scoped
 web and collector results above do not turn that local full gate green.
 The branch must still pass protected hosted validation on its final revision.
+
+## Signed-In Workspace Loading
+
+Date: 2026-12-03. Branch: `fix/observability-initial-loading`, based on
+`ac11fc8`. The owner approved shell-first loading for signed-in pages,
+automatic warned history-by-ID fallback when Docker names fail, and a
+JavaScript requirement for signed-in pages. Login and initial password setup
+remain immediate.
+
+- `go test -race -count=1 ./internal/web`, `make check-assets`,
+  `make check-contracts`, and `make docs` passed after the final changes.
+- The authenticated Chromium workflow passed with a delayed initial response,
+  failure and retry, unavailable identity, a missing Docker socket, disabled
+  JavaScript, responsive interaction and a deep-linked resource drawer.
+  Handler and synthetic-history tests separately exercise retained IDs,
+  unavailable metadata, filtered scope and the visible warning.
+- Nineteen synthetic production-template Chromium preview cases passed.
+  Desktop and compact captures in both themes were compared with earlier
+  private captures; the initial compact loading layout was corrected and
+  recaptured. These fixtures do not establish live Docker collection behavior.
+- `make check` during implementation passed vet, all Go race packages, build,
+  Node tests and HTTP tests, but failed the browser matrix. An overlapping local Playwright run
+  removed two Firefox trace files; the affected Firefox cases passed in
+  isolated reruns. Two WebKit layering tests exceeded their deadlines.
+  One affected WebKit case also timed out in an isolated copy of unchanged
+  `ac11fc8` on this host. The full local gate is not green; hosted browser
+  checks and sustained slow-host behavior remain unverified.

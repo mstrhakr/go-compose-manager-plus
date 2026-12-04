@@ -42,18 +42,52 @@ func (server *authServer) registerRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /setup/password", server.requireUser(true, http.HandlerFunc(server.setupPage)))
 	mux.Handle("POST /setup/password", server.requireUser(true, http.HandlerFunc(server.changePassword)))
 	mux.Handle("POST /logout", server.requireUser(true, http.HandlerFunc(server.logout)))
-	mux.Handle("GET /{$}", server.requireUser(false, http.HandlerFunc(server.dashboard)))
-	mux.Handle("GET /projects", server.requireUser(false, http.HandlerFunc(server.projectsPage)))
-	mux.Handle("GET /containers", server.requireUser(false, http.HandlerFunc(server.containersPage)))
-	mux.Handle("GET /containers/observability", server.requireUser(false, http.HandlerFunc(server.observabilityPage)))
+	mux.Handle("GET /{$}", server.requireUser(false, server.loadingPage("dashboard", "Overview", http.HandlerFunc(server.dashboard))))
+	mux.Handle("GET /projects", server.requireUser(false, server.loadingPage("projects", "Compose projects", http.HandlerFunc(server.projectsPage))))
+	mux.Handle("GET /containers", server.requireUser(false, server.loadingPage("containers", "Containers", http.HandlerFunc(server.containersPage))))
+	mux.Handle("GET /containers/observability", server.requireUser(false, server.loadingPage("observability", "Container observability", http.HandlerFunc(server.observabilityPage))))
 	mux.Handle("GET /containers/observability/inventory", server.requireUser(false, http.HandlerFunc(server.observabilityInventory)))
 	mux.Handle("GET /containers/observability/history", server.requireUser(false, http.HandlerFunc(server.observabilityHistory)))
 	mux.Handle("GET /dashboard/history", server.requireUser(false, http.HandlerFunc(server.dashboardHistory)))
-	mux.Handle("GET /settings", server.requireUser(false, http.HandlerFunc(server.metricsSettingsPage)))
+	mux.Handle("GET /settings", server.requireUser(false, server.loadingPage("settings", "Settings", http.HandlerFunc(server.metricsSettingsPage))))
 	mux.Handle("POST /settings/metrics", server.requireUser(false, http.HandlerFunc(server.saveMetricsSettings)))
 	mux.Handle("POST /discovery/root", server.requireUser(false, http.HandlerFunc(server.saveRoot)))
 	mux.Handle("POST /discovery/scan", server.requireUser(false, http.HandlerFunc(server.scanProjects)))
 	mux.Handle("POST /discovery/activate", server.requireUser(false, http.HandlerFunc(server.activateProject)))
+}
+
+func (server *authServer) loadingPage(view, title string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("_content") == "1" || r.Header.Get("HX-Request") == "true" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if view == "observability" {
+			if selected := r.URL.Query().Get("container"); selected != "" && !validContainerID(selected) {
+				http.Error(w, "Container is unavailable in this view.", http.StatusNotFound)
+				return
+			}
+		}
+		user, _, err := server.manager.CurrentUser(r.Context())
+		if err != nil {
+			http.Error(w, "Unable to verify session", http.StatusInternalServerError)
+			return
+		}
+		initial := "?"
+		if runes := []rune(user.Username); len(runes) != 0 {
+			initial = strings.ToUpper(string(runes[0]))
+		}
+		query := r.URL.Query()
+		query.Set("_content", "1")
+		if view == "observability" {
+			query.Set("runtime", "1")
+		}
+		server.render(w, pageData{
+			Title: title, View: view, Username: user.Username, Initial: initial,
+			CSRFToken: nosurf.Token(r), LoadingShell: true,
+			InitialLoadURL: r.URL.Path + "?" + query.Encode(),
+		})
+	})
 }
 
 func (server *authServer) loginPage(w http.ResponseWriter, r *http.Request) {
@@ -301,7 +335,7 @@ func (server *authServer) workspace(w http.ResponseWriter, r *http.Request, view
 		views = append(views, projectView{Project: project, DisplayName: filepath.Base(project.Path)})
 	}
 	detailsKey := r.URL.Query().Get("details")
-	detailsFragment := r.Header.Get("HX-Request") == "true" && detailsKey != "" && (view == "projects" || view == "containers")
+	detailsFragment := r.Header.Get("HX-Request") == "true" && r.URL.Query().Get("_content") != "1" && detailsKey != "" && (view == "projects" || view == "containers")
 	requested := r.URL.Query().Get("runtime") == "1" || view == "projects" || view == "containers"
 	containerList := listPanel{ID: "containers-title", Title: "Containers", Customize: true, Columns: []string{"Name", "State", "Compose project", "Service"}, Empty: "No containers found in this snapshot."}
 	var containers []runtime.Container
@@ -470,6 +504,12 @@ func (server *authServer) workspace(w http.ResponseWriter, r *http.Request, view
 		start, end := dashboardTimeRange()
 		inventoryReady := runtimeState == "Snapshot"
 		observed, selected, filters, err = server.observabilityContainers(historyCtx, start, end, containers, r.URL.Query(), inventoryReady)
+		if errors.Is(err, errInvalidObservabilitySnapshot) {
+			server.logger.ErrorContext(r.Context(), "load observability inventory", "error", err)
+			runtimeState = "Unavailable"
+			runtimeMessage = "Docker status unavailable: the snapshot contains an invalid container identity."
+			observed, selected, filters, err = server.observabilityContainers(historyCtx, start, end, nil, r.URL.Query(), false)
+		}
 		if err != nil {
 			server.logger.ErrorContext(r.Context(), "load observability containers", "error", err)
 			historyError = "The historical container list could not be loaded. The identity list may be incomplete; charts and records may still be available. Try refreshing, and check collection status in Settings."
@@ -500,7 +540,9 @@ func (server *authServer) workspace(w http.ResponseWriter, r *http.Request, view
 			query.Set("container", selected)
 		}
 		query.Del("runtime")
-		inventoryURL = "/containers/observability/inventory?" + query.Encode()
+		if !requested {
+			inventoryURL = "/containers/observability/inventory?" + query.Encode()
+		}
 		refreshQuery := url.Values{}
 		for _, key := range []string{"container", "q", "sort", "state", "group", "project"} {
 			for _, value := range r.URL.Query()[key] {
