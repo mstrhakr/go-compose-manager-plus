@@ -475,7 +475,7 @@ func TestRuntimeSnapshotIsAuthenticatedOnDemandAndNameScoped(t *testing.T) {
 		t.Fatalf("filtered empty inventory: %s", response.Body.String())
 	}
 	before := calls.Load()
-	for _, path := range []string{"/", "/projects?q=one", "/containers?state=running", "/containers/observability", "/settings"} {
+	for _, path := range []string{"/", "/projects?q=one", "/containers?state=running", "/settings"} {
 		shell := perform(handler, http.MethodGet, path, nil, cookies, "")
 		if shell.Code != http.StatusOK || calls.Load() != before ||
 			!strings.Contains(shell.Body.String(), `class="console-main workspace-loading"`) ||
@@ -487,8 +487,10 @@ func TestRuntimeSnapshotIsAuthenticatedOnDemandAndNameScoped(t *testing.T) {
 	response = perform(handler, http.MethodGet, "/containers/observability", nil, cookies, "")
 	body = response.Body.String()
 	if response.Code != http.StatusOK || calls.Load() != before ||
-		!strings.Contains(body, "Loading Container observability") ||
-		strings.Contains(body, `data-timeline-vertical`) {
+		!strings.Contains(body, `data-history-state="loading"`) ||
+		!strings.Contains(body, `data-timeline-vertical`) ||
+		!strings.Contains(body, `id="inventory-search"`) ||
+		strings.Contains(body, `data-container-id=`) {
 		t.Fatalf("initial observability shell: code=%d calls=%d body=%s", response.Code, calls.Load(), body)
 	}
 	response = detailFragment("/containers/observability/inventory")
@@ -599,7 +601,9 @@ func TestRuntimeSnapshotIsAuthenticatedOnDemandAndNameScoped(t *testing.T) {
 		}
 	}
 	response = detailFragment("/containers/observability/inventory")
-	if response.Code != http.StatusServiceUnavailable || !strings.Contains(response.Body.String(), "Docker status is unavailable") {
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Docker names and filters are unavailable") ||
+		!strings.Contains(response.Body.String(), `role="alert"`) ||
+		strings.Contains(response.Body.String(), "No containers available in the snapshot") {
 		t.Fatalf("failed asynchronous observability inventory = %d %s", response.Code, response.Body.String())
 	}
 	failure.Store(false)
@@ -683,8 +687,8 @@ func TestObservabilityShellRendersBeforeDockerInventoryCompletes(t *testing.T) {
 	select {
 	case page := <-pageDone:
 		if page.response.Code != http.StatusOK || calls.Load() != 0 ||
-			!strings.Contains(page.response.Body.String(), `workspace-loading`) ||
-			strings.Contains(page.response.Body.String(), `data-timeline-vertical`) {
+			!strings.Contains(page.response.Body.String(), `data-history-state="loading"`) ||
+			!strings.Contains(page.response.Body.String(), `data-timeline-vertical`) {
 			t.Fatalf("shell response = %d, Docker calls %d", page.response.Code, calls.Load())
 		}
 	case <-started:

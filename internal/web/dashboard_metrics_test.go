@@ -525,6 +525,55 @@ func TestSyntheticDashboardPreview(t *testing.T) {
 				t.Fatal(err)
 			}
 			if index == 0 {
+				store, err := metrics.Open(ctx, t.TempDir())
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer store.Close()
+				windowStart := end.Truncate(chartBucket).Add(-time.Hour + 5*time.Second)
+				var samples []metrics.Sample
+				for bucket := 0; bucket <= 120; bucket++ {
+					for observation := 0; observation < 2; observation++ {
+						cpu := float64((bucket%17)*2 + observation + 1)
+						memory := uint64(200+bucket%20) * 1024 * 1024
+						rx, tx := cpu*1024*1024, cpu*512*1024
+						samples = append(samples, metrics.Sample{
+							ContainerID: selected,
+							Observation: runtime.Observations{
+								Time: windowStart.Add(-5*time.Second + time.Duration(bucket)*chartBucket +
+									time.Duration(5+15*observation)*time.Second),
+								CPUPercent: &cpu, MemoryUsageBytes: &memory,
+								NetworkRxBytesPerSec: &rx, NetworkTxBytesPerSec: &tx,
+							},
+						})
+					}
+				}
+				if err := store.Insert(ctx, samples); err != nil {
+					t.Fatal(err)
+				}
+				for frame := 0; frame < 2; frame++ {
+					frameStart := windowStart.Add(time.Duration(frame) * 15 * time.Second)
+					frameEnd := frameStart.Add(time.Hour)
+					series, err := store.SelectChartSeries(ctx, selected, frameStart, frameEnd, chartBucket)
+					if err != nil {
+						t.Fatal(err)
+					}
+					frameCollector := collector
+					frameCollector.series = series
+					server.collector = frameCollector
+					frameData := data
+					frameData.Charts, frameData.MetricsStatus = server.dashboardChartsForRange(ctx, frameStart, frameEnd, false, selected)
+					frameData.Timeline = server.dashboardTimeline(ctx, frameStart, frameEnd, selected)
+					frameData.LogHistory = server.dashboardLogs(ctx, frameStart, frameEnd, selected)
+					frameResponse := httptest.NewRecorder()
+					server.renderFragment(frameResponse, "observability-live-fragment", frameData)
+					if frameResponse.Code != http.StatusOK {
+						t.Fatalf("synthetic stored history rendering failed: %s", frameResponse.Body.String())
+					}
+					if err := os.WriteFile(filepath.Join(directory, fmt.Sprintf("observability-history-stable-%d.html", frame)), frameResponse.Body.Bytes(), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
 				advancedCollector := collector
 				advancedCollector.events = append(append([]metrics.Event(nil), collector.events...),
 					metrics.Event{ContainerID: containers[0].ContainerID, Time: end.Add(-10 * time.Second), Kind: metrics.EventStart})
@@ -541,7 +590,7 @@ func TestSyntheticDashboardPreview(t *testing.T) {
 		}
 	}
 	if directory := os.Getenv("CMP_UI_PREVIEW_DIR"); directory != "" {
-		pendingContainers, pendingSelected, pendingFilters, err := server.observabilityContainers(
+		_, pendingSelected, pendingFilters, err := server.observabilityContainers(
 			ctx, start, end, nil, url.Values{}, false,
 		)
 		if err != nil {
@@ -552,7 +601,7 @@ func TestSyntheticDashboardPreview(t *testing.T) {
 		pending := httptest.NewRecorder()
 		server.render(pending, pageData{
 			Title: "Synthetic pending observability preview", View: "observability",
-			Username: "Preview", Initial: "P", ObservedContainers: pendingContainers,
+			Username: "Preview", Initial: "P", HistoryLoading: true,
 			SelectedContainer: pendingSelected, Filters: pendingFilters, Charts: pendingCharts,
 			MetricsStatus: pendingStatus, Timeline: pendingTimeline,
 			LogHistory:   server.dashboardLogs(ctx, start, end, pendingSelected),
@@ -706,7 +755,7 @@ func TestDashboardChartsKeepRetainedHistoryWhenCollectionIsDegraded(t *testing.T
 }
 
 func TestBuildAggregateDashboardChartSumsCompleteBucketsAndPreservesGaps(t *testing.T) {
-	start := time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC)
+	start := time.Date(2026, 11, 23, 12, 0, 5, 0, time.UTC)
 	end := start.Add(time.Hour)
 	cpu1, cpu2 := 25.0, 15.0
 	containers := []metrics.ContainerChartSeries{
@@ -739,8 +788,55 @@ func TestBuildAggregateDashboardChartSumsCompleteBucketsAndPreservesGaps(t *test
 	if got.Series[0].Points[1].Y != nil {
 		t.Fatalf("incomplete aggregate bucket should remain a gap: %#v", got.Series[0].Points[1])
 	}
+	if got.Series[0].Points[0].X != start.UnixMilli() ||
+		got.Series[0].Points[1].X != start.Add(25*time.Second).UnixMilli() {
+		t.Fatalf("aggregate bucket positions are not aligned: %#v", got.Series[0].Points)
+	}
 	if got.Series[0].Label != "Collected container total" || got.Series[0].Color != "blue" {
 		t.Fatalf("aggregate series presentation = %#v", got.Series[0])
+	}
+}
+
+func TestAggregateChartKeepsHistoricalBucketsAcrossRefreshes(t *testing.T) {
+	ctx := t.Context()
+	store, err := metrics.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	start := time.Date(2026, 12, 4, 12, 0, 5, 0, time.UTC)
+	var samples []metrics.Sample
+	for _, id := range []string{strings.Repeat("a", 64), strings.Repeat("b", 64)} {
+		for i := 0; i < 8; i++ {
+			value := float64(i + 1)
+			samples = append(samples, metrics.Sample{ContainerID: id, Observation: runtime.Observations{
+				Time: start.Add(time.Duration(i) * 15 * time.Second), CPUPercent: &value,
+			}})
+		}
+	}
+	if err := store.Insert(ctx, samples); err != nil {
+		t.Fatal(err)
+	}
+	var frames [2]dashboardChartData
+	for index := range frames {
+		window := start.Add(time.Duration(index) * 15 * time.Second)
+		series, err := store.SelectChartSeries(ctx, "", window, window.Add(2*time.Minute), chartBucket)
+		if err != nil {
+			t.Fatal(err)
+		}
+		panel, err := buildAggregateDashboardChart("cpu", "CPU", "CPU (%)", series, window, window.Add(2*time.Minute), chartBucket,
+			[]dashboardAggregateMetric{{Label: "Total", Color: "blue", Value: func(point metrics.ChartPoint) *float64 { return point.CPUPercent }}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal([]byte(panel.Series), &frames[index]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := frames[0].Series[0].Points[1:4]
+	after := frames[1].Series[0].Points[1:4]
+	if !reflect.DeepEqual(before, after) {
+		t.Fatalf("aggregate history changed across refresh: %#v -> %#v", before, after)
 	}
 }
 

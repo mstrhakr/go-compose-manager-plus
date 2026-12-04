@@ -132,8 +132,12 @@ These totals cover collected containers, not the Docker host's total usage.
 For individual history, open <strong>Containers &gt; Observability</strong>,
 apply filters in the first sidebar, and select a name in the second sidebar.
 Without an explicit selection, the first available filtered identity is selected
-by default. The page shows a loading indicator while fresh names and stored
-history are loaded. If Docker metadata is unavailable, available history is
+by default. Filters and chart frames appear immediately; the container list and
+selected history load with their own indicators. Switching containers updates
+history only, leaving the filters, list, chart headings and axes in place while
+plots and records load. A failed list or history request offers its own retry.
+Browser back/forward restores the selection without a full page reload.
+If Docker metadata is unavailable, available history is
 shown by retained ID with a warning and a retry link; filters stay disabled and unknown facets
 are not treated as an empty result or applied to a broader list. If the fresh
 result excludes an explicitly selected identity, the view reports it unavailable
@@ -155,7 +159,10 @@ or select the badge to separate them. Individual event markers and event rows
 also select a time.</p>
 <p>Overview and the selected container history follow the latest stored data
 automatically. For the current 30-second chart buckets, the page refreshes its
-stored history about every 15 seconds; this does not change collector sampling
+stored history about every 15 seconds. Historical buckets use fixed time
+boundaries, so a refresh does not reselect samples throughout the chart. The
+newest partial bucket and chart scale can still change as data arrives or
+leaves the rolling hour. This does not change collector sampling
 or request another Docker snapshot. Use <strong>Pause following</strong> before
 exploring older times; selecting or panning history also pauses it. Choose
 <strong>Live</strong> to resume at the current end. Refresh pauses while this
@@ -163,6 +170,13 @@ tab is hidden and catches up when it becomes visible. A stale/reconnecting
 status means the last successful history remains on screen while the read is
 retried. Use <strong>Refresh Docker names &amp; filters</strong> to request a
 fresh snapshot.</p>
+<p>Numeric charts can include earlier instances after a Compose container is
+replaced. This requires retained evidence for the same Docker engine, Compose
+project, service and replica. Each physical instance keeps a separately labelled
+series; gaps and counter baselines are not joined across replacements. One-off,
+non-Compose, overlapping or ambiguous instances remain separate. Names alone
+and older ID-only history are insufficient. State, events and logs still belong
+to the selected physical container. Normal retention and storage pressure apply.</p>
 <p>The blue badge shows the selected local time, including at the end of the
 displayed snapshot. Hover <strong>Selected time</strong> for the date, time zone
 and any fractional seconds; the time slider's accessible value includes those

@@ -34,6 +34,7 @@ type pageData struct {
 	RuntimeState         string
 	InventoryReady       bool
 	LoadingShell         bool
+	HistoryLoading       bool
 	InitialLoadURL       string
 	InventoryURL         string
 	InventoryRefreshURL  string

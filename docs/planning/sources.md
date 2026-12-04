@@ -58,6 +58,28 @@ The owner subsequently chose to require JavaScript for signed-in pages,
 superseding the earlier manual no-JavaScript loading fallback. Login and
 initial password setup remain immediate.
 
+## Observability Continuity And Granular Loading
+
+On 2026-12-04, following scheduler merge `b69eff6` (PR #32), the owner authorized
+the previously discussed database-backed replacement-history and granular-loading
+fixes. The owner requested continuity after container updates and independent
+filter/list/history loading, retaining headings and chart labels on selection.
+The agreed direction preserves raw physical IDs and uses engine plus native
+Compose identity evidence rather than injecting labels into existing containers.
+Names alone and unverifiable historical records are insufficient.
+
+The bounded requirements are [LIVE-011](../contracts/live-state.md#live-011-numeric-history-across-proven-container-replacements)
+and the [LIVE-001 loading amendment](../contracts/live-state.md#granular-loading-amendment-2026-12-04).
+These record authorization, not implemented outcomes or executed verification.
+
+The bounded label reading used local Compose Specification revision
+`6b3a2a93e77c30ded1aa8264307e74d1208a6eae`, `container_spec.md` lines
+710–738: canonical project/service labels and the reserved Compose prefix.
+It does not specify Docker Compose's replica/one-off implementation labels.
+The owner's three latest references were copied byte-for-byte into ignored
+`scratch/ui-references/observability-{replacement-history,panel-loading,selection-loading}.png`;
+SHA-256 hashes matched the original attachments. They remain private.
+
 ## Initial Action Resolution Implementation
 
 On 2026-12-04, after loading PR #31 merged as `6bca6f2`, the owner selected a

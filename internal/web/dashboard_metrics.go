@@ -70,6 +70,7 @@ type dashboardChartData struct {
 }
 
 type dashboardSeries struct {
+	Key    string               `json:"key,omitempty"`
 	Label  string               `json:"label"`
 	Color  string               `json:"color"`
 	Points []dashboardDataPoint `json:"points"`
@@ -135,6 +136,8 @@ func (server *authServer) dashboardChartsForRange(ctx context.Context, start, en
 	containerCount := fmt.Sprintf("%d containers", len(series))
 	if len(series) == 1 {
 		containerCount = "1 container"
+	} else if !aggregate {
+		containerCount = fmt.Sprintf("%d replacement instances · separate physical series", len(series))
 	}
 	countStatus := "Last hour · " + containerCount
 	if aggregate {
@@ -655,6 +658,7 @@ func buildDashboardChart(id, title, yLabel string, containers []metrics.Containe
 	for index, container := range containers {
 		for _, metric := range values {
 			series := dashboardSeries{
+				Key:    container.ContainerID + "/" + metric.Label,
 				Label:  "Container " + shortContainerID(container.ContainerID),
 				Color:  chartColors[index%len(chartColors)],
 				Points: make([]dashboardDataPoint, 0, len(container.Points)),
@@ -663,7 +667,11 @@ func buildDashboardChart(id, title, yLabel string, containers []metrics.Containe
 				series.Color = metric.Color
 			}
 			if len(values) > 1 {
-				series.Label = metric.Label
+				if len(containers) == 1 {
+					series.Label = metric.Label
+				} else {
+					series.Label += " · " + metric.Label
+				}
 			}
 			for _, point := range container.Points {
 				y := metric.Value(point)
@@ -743,7 +751,7 @@ func buildAggregateDashboardChart(id, title, yLabel string, containers []metrics
 				maxValue = math.Max(maxValue, sum)
 			}
 			series.Points[index] = dashboardDataPoint{
-				X: start.Add(time.Duration(index) * bucket).UnixMilli(),
+				X: metrics.ChartBucketStart(start, bucket, index).UnixMilli(),
 				Y: total,
 			}
 		}

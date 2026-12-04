@@ -20,6 +20,8 @@ type Container struct {
 	Name    string
 	Project string
 	Service string
+	Replica string
+	OneOff  string
 	State   string
 	Image   string
 	Status  string
@@ -110,7 +112,8 @@ func (c *Client) Snapshot(ctx context.Context) (*Snapshot, error) {
 		if state == "" {
 			state = "unknown"
 		}
-		entry := Container{ID: container.ID, Name: name, Project: project, Service: container.Labels["com.docker.compose.service"], State: state,
+		entry := Container{ID: container.ID, Name: name, Project: project, Service: container.Labels["com.docker.compose.service"],
+			Replica: container.Labels["com.docker.compose.container-number"], OneOff: container.Labels["com.docker.compose.oneoff"], State: state,
 			Image: container.Image, Status: container.Status, Created: container.Created, Ports: container.Ports}
 		result.Containers = append(result.Containers, entry)
 		if project != "" {
@@ -118,4 +121,37 @@ func (c *Client) Snapshot(ctx context.Context) (*Snapshot, error) {
 		}
 	}
 	return result, nil
+}
+
+// EngineID is an independent read; inventory pages do not require Docker /info.
+func (c *Client) EngineID(ctx context.Context) (string, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://docker/v1.40/info", nil)
+	if err != nil {
+		return "", fmt.Errorf("create Docker identity request: %w", err)
+	}
+	response, err := c.http.Do(request)
+	if err != nil {
+		return "", fmt.Errorf("read Docker engine identity: %w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("Docker engine identity returned HTTP %d", response.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes+1))
+	if err != nil {
+		return "", fmt.Errorf("read Docker engine identity: %w", err)
+	}
+	if len(body) > maxResponseBytes {
+		return "", errors.New("Docker engine identity exceeds size limit")
+	}
+	var info struct {
+		ID string `json:"ID"`
+	}
+	if err := json.Unmarshal(body, &info); err != nil {
+		return "", fmt.Errorf("decode Docker engine identity: %w", err)
+	}
+	if strings.TrimSpace(info.ID) == "" || len(info.ID) > 256 {
+		return "", errors.New("Docker engine identity is missing or too long")
+	}
+	return info.ID, nil
 }

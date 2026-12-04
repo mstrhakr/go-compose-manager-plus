@@ -2541,3 +2541,182 @@ selected.
   No timeout, durability setting or metrics implementation was changed.
   This local full gate is failed; these results neither establish Docker action
   outcomes nor prove the metrics timeout is a baseline failure.
+
+## Replacement Numeric History (LIVE-011, 2026-12-04)
+
+Branch `fix/observability-continuity-loading`, base `b69eff6`, Linux development
+host. The owner-approved database-backed slice preserves raw physical IDs and
+adds slot metadata within the existing managed sample transaction and budget.
+Selected charts can include proven nonoverlapping replacements as distinct
+physical series; aggregate, state, event and log semantics are unchanged.
+
+Focused metrics tests passed for reopen persistence, physical-ID boundaries,
+missing baselines, engine/project/service/replica isolation, unknown identity,
+conflicting evidence rollback, overlap/active-duplicate isolation, identity
+expiry and pressure eviction. Migration regressions passed in the same metrics
+invocation (204.894 seconds). Docker identity/inventory tests passed separately,
+including malformed/missing identity rejection. Contract structure and
+whitespace checks passed. Final focused race tests passed for metrics (137.421
+seconds), web (103.760 seconds) and runtime (1.028 seconds), including a denied
+engine-identity lookup that logs a warning while numeric capture succeeds.
+These synthetic fixtures alone do not establish live-host replacement proof;
+the bounded live check below supplies additional evidence.
+
+### Bounded Live Replacement Review
+
+On the shared Linux host, a temporary opt-in test used an isolated, randomly
+named Compose project with the already-local `postgres:16-alpine` image running
+only `sleep`. It had no network, ports or bind mounts, and used a read-only
+filesystem, dropped capabilities, and memory and PID limits. Collection was
+scoped to the temporary activated project. Two real collector cycles were run
+before and after Compose recreated the container. A selected one-hour chart
+query returned both distinct physical IDs as separate series, each with at least
+two retained samples including a numeric memory observation; the first CPU and
+network-rate samples on each ID had no inherited baseline. This exercised the
+real Docker snapshot, inspect, stats, engine identity, managed writes and chart
+query, not the production collector lifecycle, event stream or browser. Event
+continuity was simulated for the test. The temporary test file was removed and
+all three exact disposable project names were checked empty after cleanup.
+
+The first attempt returned only one series using a one-minute chart window after
+a slow recreation; the test did not inspect which samples fell in that window.
+A second attempt hit its test-only 90-second Compose deadline during recreation.
+The successful attempt used a one-hour query window and a four-minute test-only
+Compose deadline; no application timeout or storage policy was changed.
+
+## Granular Observability Loading (LIVE-001, 2026-12-04)
+
+Same branch/base as LIVE-011 above; evidence applies to the UI commit containing
+this record, following numeric commits `d414c33` and `261294a`.
+
+- The authenticated initial shell renders filters and history frames without a
+  Docker or stored-history read. Inventory and selected history load separately.
+  Selection changes only history; filter/list DOM, headings and axes remain
+  visible. Plot/record loading and retry states remain local.
+- Final browser selection: **15 passed in 58.4 seconds**, covering Chromium,
+  WebKit and touch/mobile Chromium. Cases exercise keyboard/touch selection,
+  delayed and failed history, local retry, refresh preserving selection,
+  same-filter back navigation without inventory reload, late response rejection,
+  replacement legend changes preserving hidden series, metadata loading/errors
+  and excluded explicit selections without substituted history.
+- Real templates/assets and the production CSP were used with explicitly
+  synthetic data. Desktop (1440 x 900) and compact (390 x 844), light/dark
+  screenshots were captured and opened against the private owner references.
+  The former whole-workspace spinner is deliberately replaced by retained
+  filters, list, chart frames/labels and local indicators. A second comparison
+  removed stale record counts during loading. No pixel-equivalence claim or
+  private reference publication.
+- `go vet ./...`, `go build ./...`, `make docs`, `make check-contracts`,
+  Node unit tests (17), HTTP tests (7), embedded asset checks, script syntax and
+  whitespace checks passed separately after implementation.
+
+### Broader Gate Failures And Limits
+
+- `make check QUIET=1` **failed** in the metrics race suite (611.533 seconds).
+  Other Go packages passed, including web (211.036 seconds). Metrics reported
+  timed state/log capture failures and quiet-stream flush failures, then reached
+  its cumulative ten-minute deadline during a reconnect test. The gate stopped
+  before build, Node, browser, asset and contract phases; separately executed
+  checks above do not turn this full gate into a pass.
+- The same three timed collector/event/log tests failed on untouched base
+  `b69eff6` in a detached worktree (29.924 seconds), as well as on the changed
+  tree (27.601 seconds). This establishes those specific baseline failures on
+  this host, not a baseline classification for every metrics failure. The
+  comparison worktree was removed; durability and deadlines were not weakened.
+- The broader browser attempt was stopped after repeated Firefox request/load
+  timeouts. A focused Firefox retry also failed before the initial history
+  refresh completed; its trace did not establish the product-side cause. A later
+  isolated default-timeout attempt stalled during Firefox page setup while its
+  process was observed blocked in disk I/O. The same selection/retry scenario
+  subsequently passed in Firefox with a 90-second test budget (30.2 seconds
+  reported for the test). This is a focused retry, not a passing full Firefox suite.
+- The full authenticated Chromium scenario exercised the new loading/retry
+  stages, then failed at the existing touch discovery `Scan complete`
+  notification assertion. An earlier attempt exhausted the scenario's overall
+  deadline. A subsequent isolated serial Chromium run passed the complete
+  authenticated scenario (21.6 seconds); the earlier failure's cause remains
+  unproven, and no discovery behavior was changed.
+- A final three-engine focused run initially could not start its server within
+  60 seconds while Go validation was active. Rerunning after Go completed passed
+  all 15 cases above. No browser runners overlapped.
+- The bounded live replacement check above did not mutate existing workloads.
+  No image release, native non-Linux test or hosted protected-gate evidence was
+  produced. The full local gate remains failed; no protection was bypassed.
+
+### Full-Gate Follow-Up
+
+The same five previously failing collector/log race cases passed with test
+databases in `/dev/shm`; four failed when the same compiled test binary used
+the default temporary filesystem. This supports a local filesystem-latency
+explanation without proving every earlier failure had the same cause. A serial
+Go-package `make check` run using a test-execution wrapper to put temporary test
+data in tmpfs passed vet, all Go race packages, build, Node and HTTP checks.
+Its browser suite failed: 150 passed, nine skipped and nine failed. Four failures
+were an outdated no-JavaScript expectation superseded by the owner-approved
+signed-in shell requirement; the test now checks the actual warning and
+disabled filters. A synthetic chart freshness check also measured the fixture's
+age since creation rather than checking its generation time; it now verifies
+the timestamp against the actual fixture-generation interval.
+
+The corrected no-JavaScript preview passed in all four browser projects. The
+authenticated Chromium flow, including a real-server no-JavaScript check, passed
+in isolation. Previously failing WebKit hover cases passed in a serial
+90-second-budget rerun; an earlier Firefox component case still timed out in
+that rerun. A second full gate passed through Go race, build and Node/HTTP, but
+its browser phase was stopped when the owner reported a separate chart
+instability. Neither full run passed. Tmpfs results do not verify durable disk
+behavior, and no application timeout or durability setting was changed.
+
+### Stable Chart Buckets (LIVE-001/LIVE-003, 2026-12-04)
+
+On `fix/observability-continuity-loading`, a regression reproduced historical
+values changing when the one-hour window advanced by 15 seconds. The chart
+query now anchors 30-second buckets to fixed epoch boundaries, clipping the
+first and last buckets to the rolling window. It retains the latest actual
+sample per bucket, separate physical series and missing-data gaps. A partial
+current bucket and the chart's automatic vertical scale can still change.
+
+Focused Go race tests passed for selected and aggregate history across refresh,
+clipped edges and end exclusion, negative and near-limit timestamps, gaps and
+the 121-bucket unaligned-hour bound. Test databases used `/dev/shm`; this does
+not verify durable disk behavior. Documentation build and contract structure
+checks passed.
+
+A synthetic browser regression rendered production templates and assets under
+the production CSP, using two 15-second-apart windows queried from a real
+SQLite metrics store. It verified unchanged historical CPU, memory and network
+points, new edge data and a retained series control. Chromium, WebKit and
+mobile Chromium passed; Firefox timed out setting up its page before the test.
+A 90-second Firefox retry was stopped after its browser process blocked in disk
+I/O. The Chromium before/after screenshots were compared with the owner's
+private references and each other; fixture data, viewport and theme differ, and
+this is not a live Docker/browser validation or pixel-equivalence claim.
+
+The first full `make check` after the fix passed vet but failed the Go race
+phase: `TestCollectorChartReadsUseOnlyActiveManagedStore` assumed exactly two
+window-relative points. The active store returned the expected observation
+among three aligned buckets. The test was corrected to assert that observation
+by timestamp and value; the failed run did not reach later gate phases.
+That corrected assertion passed ten consecutive focused race runs. A second
+full gate passed vet, all Go race packages, build and Node unit tests, then
+failed to start HTTP tests because the stopped Firefox retry had left its test
+server on the configured port. That exact orphaned server and its temporary
+data were removed; the gate did not reach browser, asset or contract phases.
+Running the remaining checks separately passed Node unit tests and HTTP tests.
+The browser suite was interrupted after 43 Chromium passes and four Firefox
+component-test setup timeouts; two Firefox tests were interrupted and 123 tests
+did not run. The new chart regression was among the Chromium passes. Asset and
+contract checks passed separately. Neither full `make check` passed.
+
+A later isolated Firefox retry of the stored-history chart regression passed
+with a 90-second test budget (35.0 seconds for the test). This confirms that
+focused scenario on Firefox, not the full Firefox suite.
+
+Further full-gate attempts passed vet, all Go race packages, build, Node and
+HTTP tests, but did not pass the default browser gate. With Firefox profiles
+and test data on tmpfs, all Firefox cases passed; two WebKit hover cases exceeded
+the default 30-second budget. A separate serial run of all four browser
+projects with tmpfs profiles and a 90-second test budget passed 163 cases with
+nine configured skips. The two WebKit cases took 42.1 and 34.3 seconds in that
+run. Asset and contract checks passed separately. A full `make check` has not
+passed on this host; tmpfs results do not establish durable disk behavior.

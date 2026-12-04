@@ -9,18 +9,23 @@ let observabilityHistoryFixtures;
 let observabilityInventoryFixtures;
 let observabilityPendingFixture;
 let observabilityAdvancedHistoryFixture;
+let observabilityStableHistoryFixtures;
 let dashboardHistoryFixture;
 let settingsFixture;
+let fixtureStartedAt;
+let fixtureFinishedAt;
 const previewCSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 test.beforeAll(() => {
   const outputDirectory = join(process.cwd(), 'test-results');
   mkdirSync(outputDirectory, { recursive: true });
   const directory = mkdtempSync(join(outputDirectory, 'cmp-dashboard-preview-'));
   try {
+    fixtureStartedAt = Date.now();
     execFileSync('go', ['test', './internal/web', '-run', '^TestSyntheticDashboardPreview$', '-count=1'], {
       env: { ...process.env, CMP_UI_PREVIEW_DIR: directory },
       stdio: 'pipe',
     });
+    fixtureFinishedAt = Date.now();
     fixture = readFileSync(join(directory, 'dashboard.html'), 'utf8');
     dashboardHistoryFixture = readFileSync(join(directory, 'dashboard-history.html'), 'utf8');
     settingsFixture = readFileSync(join(directory, 'settings.html'), 'utf8');
@@ -32,6 +37,8 @@ test.beforeAll(() => {
       readFileSync(join(directory, `observability-inventory-${index}.html`), 'utf8'));
     observabilityPendingFixture = readFileSync(join(directory, 'observability-pending.html'), 'utf8');
     observabilityAdvancedHistoryFixture = readFileSync(join(directory, 'observability-history-advanced.html'), 'utf8');
+    observabilityStableHistoryFixtures = [0, 1].map(index =>
+      readFileSync(join(directory, `observability-history-stable-${index}.html`), 'utf8'));
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -672,7 +679,120 @@ test('single-container navigation and record selectors work without JavaScript',
   }
 });
 
-test('fresh metadata stays pending on failure and preserves selected retained history', async ({ page }) => {
+test('container selection loads only history, preserves chrome, and retries locally', async ({ page }, testInfo) => {
+  let inventoryRequests = 0;
+  let failNextB = true;
+  let holdNextB = false;
+  let releaseStale;
+  let staleFinished;
+  const staleGate = new Promise(resolve => { releaseStale = resolve; });
+  const staleDone = new Promise(resolve => { staleFinished = resolve; });
+  let releaseHistory;
+  const pendingHistory = new Promise(resolve => { releaseHistory = resolve; });
+  await page.route('**/containers/observability**', async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/inventory')) inventoryRequests++;
+    if (url.pathname.endsWith('/history') && url.searchParams.get('container') === 'b'.repeat(64) && holdNextB) {
+      holdNextB = false;
+      await staleGate;
+      await serveObservability(route);
+      staleFinished();
+      return;
+    }
+    if (url.pathname.endsWith('/history') && url.searchParams.get('container') === 'b'.repeat(64) && failNextB) {
+      failNextB = false;
+      await pendingHistory;
+      return route.fulfill({ status: 503, body: 'History temporarily unavailable' });
+    }
+    return serveObservability(route);
+  });
+  await page.goto('/containers/observability');
+  await expect(page.locator('[data-live-status]')).toContainText('Following · updated');
+  const filters = page.locator('#inventory-filters');
+  await filters.evaluate(element => { element.dataset.loadingProbe = 'preserved'; });
+  const axes = await page.locator('.chart-axis').allTextContents();
+  const containers = page.getByRole('navigation', { name: 'Filtered containers' });
+  const second = containers.getByRole('link').nth(1);
+  if (testInfo.project.name === 'mobile-chromium') await second.tap();
+  else {
+    await second.focus();
+    await page.keyboard.press('Enter');
+  }
+  try {
+    await expect(page).toHaveURL(new RegExp(`container=${'b'.repeat(64)}`));
+    await expect(page.locator('.observability-main')).toHaveAttribute('data-history-state', 'loading');
+    await expect(filters).toHaveAttribute('data-loading-probe', 'preserved');
+    await expect(page.getByRole('heading', { name: 'CPU usage', exact: true })).toBeVisible();
+    expect(await page.locator('.chart-axis').allTextContents()).toEqual(axes);
+    await expect(containers.getByRole('link')).toHaveCount(4);
+    expect(inventoryRequests).toBe(0);
+    if (testInfo.project.name === 'chromium') {
+      for (const theme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: theme });
+        for (const [label, width, height] of [['desktop', 1440, 900], ['compact', 390, 844]]) {
+          await page.setViewportSize({ width, height });
+          expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+          await page.screenshot({ path: `test-results/granular-history-${label}-${theme}.png`, fullPage: true });
+        }
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
+  } finally {
+    releaseHistory();
+  }
+  await expect(page.getByRole('button', { name: 'Retry history', exact: true })).toBeVisible();
+  await expect(page.locator('[data-live-status]')).toHaveAttribute('data-live-state', 'stale');
+  await expect(page.getByRole('heading', { name: 'CPU usage', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Retry history', exact: true }).click();
+  await expect(page.locator('[data-timeline]')).toHaveAttribute('data-container', 'b'.repeat(64));
+  await expect(page.locator('.observability-main')).not.toHaveAttribute('data-history-state');
+  await expect(filters).toHaveAttribute('data-loading-probe', 'preserved');
+  expect(inventoryRequests).toBe(0);
+  await page.getByRole('link', { name: 'Refresh Docker names & filters', exact: true }).click();
+  await expect(page.locator('.observability-main')).not.toHaveAttribute('data-history-state');
+  await expect(page.locator('[data-timeline]')).toHaveAttribute('data-container', 'b'.repeat(64));
+  expect(inventoryRequests).toBe(1);
+  await page.goBack();
+  await expect(page.locator('[data-timeline]')).toHaveAttribute('data-container', 'a'.repeat(64));
+  expect(inventoryRequests).toBe(1);
+  holdNextB = true;
+  await containers.getByRole('link').nth(1).click();
+  await expect.poll(() => holdNextB).toBe(false);
+  try {
+    await containers.getByRole('link').nth(2).click();
+    await expect(page.locator('[data-timeline]')).toHaveAttribute('data-container', 'c'.repeat(64));
+  } finally {
+    releaseStale();
+  }
+  await staleDone;
+  await expect(page.locator('[data-timeline]')).toHaveAttribute('data-container', 'c'.repeat(64));
+  expect(inventoryRequests).toBe(1);
+});
+
+test('replacement legend labels preserve hidden metric series', async ({ page }) => {
+  let replacement = false;
+  await page.route('**/containers/observability**', route => {
+    if (new URL(route.request().url()).pathname.endsWith('/history') && replacement) {
+      const body = observabilityHistoryFixtures[0].replaceAll(
+        '&#34;Receive&#34;', '&#34;Container replacement · Receive&#34;');
+      expect(body).not.toBe(observabilityHistoryFixtures[0]);
+      return route.fulfill({ status: 200, contentType: 'text/html', body });
+    }
+    return serveObservability(route);
+  });
+  await page.goto('/containers/observability');
+  await expect(page.locator('[data-live-status]')).toContainText('Following · updated');
+  const series = page.locator('.observability-charts .chart-series-details').nth(2);
+  await series.locator('summary').click();
+  await series.getByRole('button', { name: 'Receive', exact: true }).click();
+  replacement = true;
+  await page.getByRole('button', { name: 'Pause following latest history' }).click();
+  await page.getByRole('button', { name: 'Resume following latest history' }).click();
+  await expect(series.getByRole('button', { name: 'Container replacement · Receive', exact: true }))
+    .toHaveAttribute('aria-pressed', 'false');
+});
+
+test('container-list transport failures keep panel frames and expose a local retry', async ({ page }) => {
   let inventoryRequests = 0;
   await page.route('**/containers/observability**', async route => {
     const url = new URL(route.request().url());
@@ -693,9 +813,10 @@ test('fresh metadata stays pending on failure and preserves selected retained hi
   await expect(timeline).toHaveAttribute('data-container', 'a'.repeat(64));
   await expect(page.locator('.inventory-filter-controls')).toHaveAttribute('disabled', '');
   await expect(page.locator('[data-inventory-status]')).toContainText('Fresh Docker metadata is unavailable');
-  await expect(page.getByRole('navigation', { name: 'Filtered containers' }).getByRole('link')).toHaveCount(4);
-  await expect(page.locator('.timeline-events')).toContainText('Observed healthy on reconnect');
-  await expect(page.locator('[data-live-status]')).toContainText(/Following|Reconnecting/);
+  await expect(page.getByRole('navigation', { name: 'Filtered containers' }).getByRole('link')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Retry container list' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'CPU usage', exact: true })).toBeVisible();
+  await expect(page.locator('.observability-main')).toHaveAttribute('data-history-state', 'error');
 });
 
 test('fresh filters mark an excluded explicit identity unavailable without substituting history', async ({ page }) => {
@@ -738,7 +859,8 @@ test('fresh metadata loading resolves filters without changing the displayed ide
   await expect(filters).toHaveAttribute('disabled', '');
   const timeline = page.locator('[data-timeline]');
   await expect(timeline).toHaveAttribute('data-container', 'a'.repeat(64));
-  expect(await page.locator('.timeline-events').innerText()).toContain('Observed healthy on reconnect');
+  await expect(page.getByRole('heading', { name: 'CPU usage', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Filtered containers' }).getByRole('link')).toHaveCount(0);
   releaseInventory();
   await expect(filters).not.toHaveAttribute('disabled', '');
   await expect(page.locator('[data-inventory-status]')).toContainText('Synthetic read-only snapshot');
@@ -747,6 +869,48 @@ test('fresh metadata loading resolves filters without changing the displayed ide
   await expect(page.getByRole('navigation', { name: 'Filtered containers' }).getByRole('link').first())
     .toHaveAttribute('aria-current', 'page');
   await expect(page.getByLabel('Search', { exact: true })).toBeEnabled();
+});
+
+test('stored chart history remains stable across a 15-second refresh', async ({ page }, testInfo) => {
+  let requests = 0;
+  await page.route('**/containers/observability**', async route => {
+    if (new URL(route.request().url()).pathname.endsWith('/history')) {
+      const body = observabilityStableHistoryFixtures[Math.min(requests++, 1)];
+      return route.fulfill({ status: 200, contentType: 'text/html',
+        headers: { 'Content-Security-Policy': previewCSP }, body });
+    }
+    return serveObservability(route);
+  });
+  await page.goto('/containers/observability');
+  await expect(page.getByText('Synthetic preview data only. No Docker connection or production data.')).toBeVisible();
+  await expect(page.locator('[data-live-status]')).toContainText('Following · updated');
+  await page.locator('[data-live-toggle]').click();
+  const charts = page.locator('[data-chart]');
+  const readCharts = () => charts.evaluateAll(elements =>
+    elements.map(element => JSON.parse(element.dataset.chartSeries)));
+  const before = await readCharts();
+  const network = charts.nth(2);
+  await network.locator('.chart-series-details summary').click();
+  await network.getByRole('button', { name: 'Transmit', exact: true }).click();
+  await page.screenshot({ path: testInfo.outputPath('stored-history-before.png') });
+  await page.locator('[data-live-toggle]').click();
+  await expect.poll(() => requests).toBe(2);
+  await expect.poll(async () => (await readCharts())[0].xMax).toBe(before[0].xMax + 15000);
+  await page.locator('[data-live-toggle]').click();
+  const after = await readCharts();
+  for (let chart = 0; chart < before.length; chart++) {
+    for (let series = 0; series < before[chart].series.length; series++) {
+      const interior = points => points.filter(point =>
+        point.x > before[chart].xMin + 30000 && point.x < before[chart].xMax - 30000);
+      const previous = interior(before[chart].series[series].points);
+      expect(previous.length).toBeGreaterThan(100);
+      expect(interior(after[chart].series[series].points)).toEqual(previous);
+    }
+  }
+  expect(after[0].series[0].points.at(-1).y).not.toBeNull();
+  await expect(network.getByRole('button', { name: 'Transmit', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('[data-chart-error]:visible')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('stored-history-after.png') });
 });
 
 test('following history refreshes in place, pauses stale work and restores controls', async ({ page }) => {
@@ -987,29 +1151,26 @@ test('overview history swaps charts without resetting the chosen metric or hidde
   await expect(status).toContainText('Following · updated');
 });
 
-test('no-JavaScript observability keeps history and exposes the synchronous fresh-snapshot link', async ({ browser, baseURL }) => {
+test('no-JavaScript observability explains that application scripts are required', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
-  let inventoryRequests = 0;
+  let contentRequests = 0;
   try {
     await context.route('**/containers/observability**', async route => {
       const url = new URL(route.request().url());
-      if (url.pathname.endsWith('/inventory')) inventoryRequests++;
+      if (url.pathname.endsWith('/inventory') || url.pathname.endsWith('/history')) contentRequests++;
       return route.fulfill({
         status: 200, contentType: 'text/html',
         headers: { 'Content-Security-Policy': previewCSP },
-        body: url.searchParams.get('runtime') === '1' ? observabilityFixtures[0] : observabilityPendingFixture,
+        body: observabilityPendingFixture,
       });
     });
     const page = await context.newPage();
     await page.goto('/containers/observability');
-    await expect(page.locator('[data-timeline]')).toHaveAttribute('data-container', 'a'.repeat(64));
+    await expect(page.getByText('JavaScript and application scripts are required to load container lists and history. Enable them and reload.')).toBeVisible();
     await expect(page.locator('[data-live-toggle]')).toBeHidden();
-    await expect(page.getByText(/Automatic history refresh requires JavaScript/)).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Refresh Docker names & filters' })).toHaveAttribute('href', /runtime=1/);
-    expect(inventoryRequests).toBe(0);
-    await page.getByRole('link', { name: 'Refresh Docker names & filters' }).click();
-    await expect(page.locator('[data-inventory-status]')).toContainText('Synthetic read-only snapshot');
-    await expect(page.locator('[data-timeline]')).toHaveAttribute('data-container', 'a'.repeat(64));
+    await expect(page.getByLabel('Search', { exact: true })).toBeDisabled();
+    await expect(page.getByRole('navigation', { name: 'Filtered containers' }).getByRole('link')).toHaveCount(0);
+    expect(contentRequests).toBe(0);
   } finally {
     await context.close();
   }
@@ -1128,7 +1289,8 @@ test('synthetic dashboard renders current metrics and interactive aggregates', a
   await expect(charts).toHaveCount(3);
   const cpu = charts.nth(0);
   const data = await cpu.evaluate(element => JSON.parse(element.dataset.chartSeries));
-  expect(Math.abs(Date.now() - data.xMax)).toBeLessThan(60_000);
+  expect(data.xMax).toBeGreaterThanOrEqual(fixtureStartedAt - 1000);
+  expect(data.xMax).toBeLessThanOrEqual(fixtureFinishedAt);
   expect(data.series).toHaveLength(1);
   expect(data.series[0].points).toHaveLength(120);
   expect(data.series[0].points.filter(point => point.y !== null).length).toBeGreaterThan(100);

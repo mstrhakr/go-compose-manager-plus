@@ -272,6 +272,17 @@ interval or dormant-history cleanup policy is exposed.</p>
 <p>The SQLite metrics persistence foundation stores observations in a
 separate <code>metrics.db</code>, preserving unavailable fields as SQL NULL.
 Memory values use decimal text to retain the full unsigned Docker counter range.
+Numeric samples may also retain immutable physical-ID-to-Compose-slot evidence
+in the same managed sample transaction. The collector independently reads
+Docker <code>/info</code> once per numeric cycle containing eligible native
+Compose replica/explicit non-one-off metadata; inventory snapshots still use
+only the container-list endpoint. Identity lookup failure is logged and leaves
+numeric capture available by physical ID. Engine identity is not cached across
+daemon changes. Selected charts include nonoverlapping proven replacements as
+separate series, never cross-ID rate baselines. Observed active duplicates latch
+ambiguity for retained slot evidence. Aggregate charts and state/event/log
+selection remain physical-ID based. Orphan identity rows are pruned in the same
+expiry/pressure-eviction transactions as their last numeric samples.
 It persists observed event and state records but does not infer state between
 snapshots. The collector reconnects the read-only Docker event stream and
 deduplicates exact event replay keys (container, timestamp, kind and health).
@@ -369,8 +380,18 @@ The bottom arrow selects the fixed window end, not live following. The view
 does not claim Docker event history is complete. Signed-in page requests first
 render a lightweight shell; an authenticated request then loads the workspace
 without replacing the navigation rail. The browser times out the initial
-workspace request after 30 seconds and offers a retry. JavaScript is required. Observability
-loads a fresh snapshot and stored history before showing the content. If Docker
+workspace request after 30 seconds and offers a retry. JavaScript is required.
+Observability instead renders filter controls and stable history frames in its
+initial shell without reading Docker or stored history. Its inventory request
+loads fresh names and filter facets, then selected history loads separately.
+Container selection and same-filter browser back/forward navigation request only
+history, preserving the filter/list DOM and visible chart headings/axes.
+Pending plots and records are masked with local indicators; failures expose
+local retries. Selection invalidation rejects obsolete responses, and a failed
+request is not reported as a successful refresh merely because it completed.
+Selected chart-series controls use physical-ID/metric keys so replacement
+legend-label changes do not reset existing visibility choices.
+Observability display requests time out after 15 seconds. If Docker
 is unavailable, retained identities are shown with a warning and pending
 filters do not apply incomplete metadata. Overview and selected-container history use separate GET
 fragments to refresh stored records; they do not call Docker or start collectors.
@@ -384,7 +405,9 @@ The overview dashboard reads the opted-in
 SQLite history and displays per-container CPU, Docker raw memory usage and
 network receive/transmit rates for the last hour. It selects the latest stored
 sample per 30-second display bucket without combining containers or changing
-retained samples; missing buckets stay gaps. Disabled and unavailable states
+retained samples; bucket boundaries are fixed to the Unix epoch, with clipped
+partial buckets at the rolling window edges, and missing buckets stay gaps.
+An unaligned one-hour window can display 121 buckets. Disabled and unavailable states
 are explicit. `tests/e2e/dashboard-preview.spec.js` exercises synthetic history
 fragments with the production templates/assets and CSP; its fixtures do not
 prove live Docker collector performance.</p>

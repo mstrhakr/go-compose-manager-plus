@@ -463,6 +463,7 @@ func (c *Collector) collectCycleWithScopes(ctx context.Context, settings Setting
 			delete(samplers, id)
 		}
 	}
+	identities := c.snapshotIdentities(ctx, snapshot, metricsEligible)
 	connected, generation := continuity.snapshot()
 	isContinuous := connected && *previousCycleOK && generation == *previousGeneration
 	states := make([]State, 0, len(stateEligible))
@@ -533,6 +534,7 @@ func (c *Collector) collectCycleWithScopes(ctx context.Context, settings Setting
 				continue
 			}
 			if result.sample != nil {
+				result.sample.Identity = identities[result.id]
 				samples = append(samples, *result.sample)
 			}
 		}

@@ -87,6 +87,18 @@ test('first login forces password setup before protected dashboard and works on 
     await page.getByLabel('Confirm new password', { exact: true }).fill('playwright-new-password-456');
     await page.getByRole('button', { name: /Save password/ }).click();
     await expect(page).toHaveURL(/\/$/);
+    const noJavaScript = await browser.newContext({ baseURL, javaScriptEnabled: false });
+    try {
+      await noJavaScript.addCookies(await context.cookies());
+      const noJavaScriptPage = await noJavaScript.newPage();
+      await noJavaScriptPage.goto('/');
+      await expect(noJavaScriptPage.getByText('JavaScript and application scripts are required to use signed-in pages. Enable them and reload.')).toBeVisible();
+      await noJavaScriptPage.goto('/containers/observability');
+      await expect(noJavaScriptPage.getByText('JavaScript and application scripts are required to load container lists and history. Enable them and reload.')).toBeVisible();
+      await expect(noJavaScriptPage.getByLabel('Search', { exact: true })).toBeDisabled();
+    } finally {
+      await noJavaScript.close();
+    }
     await expect(page.getByRole('heading', { name: 'System status' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Overview views' }).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
     for (const name of ['Resources unavailable', 'Activity unavailable']) {
@@ -102,25 +114,22 @@ test('first login forces password setup before protected dashboard and works on 
     await expect(page.getByText('No metrics are being collected.', { exact: false }).first()).toBeVisible();
     let releaseInitialLoad;
     const initialLoadGate = new Promise(resolve => { releaseInitialLoad = resolve; });
-    await page.route('**/containers/observability?**', async route => {
-      if (new URL(route.request().url()).searchParams.get('_content') !== '1') return route.continue();
+    await page.route('**/containers/observability/inventory**', async route => {
       const response = await route.fetch();
       await initialLoadGate;
       await route.fulfill({ response });
     });
     try {
       await page.goto('/containers/observability');
-      await expect(page.getByText('Loading Container observability...')).toBeVisible();
-      await expect(page.locator('[data-live-page]')).toHaveCount(0);
+      await expect(page.getByText('Loading containers...', { exact: true })).toBeVisible();
+      await expect(page.locator('[data-live-page]')).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'CPU usage', exact: true })).toBeVisible();
+      await expect(page.getByLabel('Search', { exact: true })).toBeVisible();
       await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
       for (const theme of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme: theme });
         for (const [label, width, height] of [['desktop', 1366, 900], ['compact', 390, 844]]) {
           await page.setViewportSize({ width, height });
-          if (label === 'compact') {
-            const heading = await page.getByRole('heading', { name: 'Container observability' }).boundingBox();
-            expect(heading.y).toBeLessThan(200);
-          }
           await page.screenshot({ path: `test-results/workspace-loading-${label}-${theme}.png` });
         }
       }
@@ -130,32 +139,29 @@ test('first login forces password setup before protected dashboard and works on 
       releaseInitialLoad();
     }
     await expect(page.locator('[data-live-page]')).toBeVisible();
-    await page.unroute('**/containers/observability?**');
+    await page.unroute('**/containers/observability/inventory**');
     await expect(page.locator('[data-live-toggle]')).toBeVisible();
-    await expect(page.getByRole('alert')).toContainText('Retained history, if available, is shown by ID');
+    await expect(page.getByRole('alert')).toContainText('Docker names and filters are unavailable');
 
     let initialFailures = 0;
-    await page.route('**/containers/observability?**', route => {
-      if (new URL(route.request().url()).searchParams.get('_content') === '1' && initialFailures++ === 0) {
+    await page.route('**/containers/observability/inventory**', route => {
+      if (initialFailures++ === 0) {
         return route.fulfill({ status: 503, body: 'Temporarily unavailable' });
       }
       return route.continue();
     });
     await page.goto('/containers/observability');
-    await expect(page.getByText('Unable to load this page. Check the connection and retry.')).toBeVisible();
-    await page.getByRole('button', { name: 'Retry', exact: true }).click();
-    await expect(page.locator('[data-live-page]')).toBeVisible();
-    await page.unroute('**/containers/observability?**');
-    await page.route('**/containers/observability?**', route => {
-      if (new URL(route.request().url()).searchParams.get('_content') === '1') {
-        return route.fulfill({ status: 404, body: 'Container unavailable' });
-      }
-      return route.continue();
+    await expect(page.getByText('Fresh Docker metadata is unavailable.', { exact: false })).toBeVisible();
+    await page.getByRole('button', { name: 'Retry container list', exact: true }).click();
+    await expect(page.locator('.observability-main')).not.toHaveAttribute('data-history-state');
+    await page.unroute('**/containers/observability/inventory**');
+    await page.route('**/containers/observability/inventory**', route => {
+      return route.fulfill({ status: 404, body: 'Container unavailable' });
     });
     await page.goto(`/containers/observability?container=${'f'.repeat(64)}`);
-    await expect(page.getByText('The requested page or selected resource is unavailable. Check your selection and retry.')).toBeVisible();
-    await expect(page.locator('[data-live-page]')).toHaveCount(0);
-    await page.unroute('**/containers/observability?**');
+    await expect(page.locator('[data-inventory-status]')).toContainText('selected container is unavailable');
+    await expect(page.getByRole('heading', { name: 'CPU usage', exact: true })).toBeVisible();
+    await page.unroute('**/containers/observability/inventory**');
     await page.goto('/containers/observability');
     await expect(page.getByRole('heading', { level: 1, name: 'Container observability' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Container views' }).getByRole('link', { name: 'Observability' })).toHaveAttribute('aria-current', 'page');
@@ -569,15 +575,6 @@ test('first login forces password setup before protected dashboard and works on 
       await mobilePage.screenshot({ path: 'test-results/auth-dashboard-mobile.png', fullPage: true });
     } finally {
       await mobile.close();
-    }
-    const noJavaScript = await browser.newContext({ baseURL, javaScriptEnabled: false });
-    try {
-      await noJavaScript.addCookies(await context.cookies());
-      const noJavaScriptPage = await noJavaScript.newPage();
-      await noJavaScriptPage.goto('/');
-      await expect(noJavaScriptPage.getByText('JavaScript and application scripts are required to use signed-in pages. Enable them and reload.')).toBeVisible();
-    } finally {
-      await noJavaScript.close();
     }
   } finally {
     await context.close();
