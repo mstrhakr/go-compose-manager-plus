@@ -108,6 +108,22 @@ request-local reads; no background check scheduling or mutation is introduced.
 Focused backend/browser and public-metadata evidence is recorded separately in
 the [verification register](../verification.md#on-demand-published-image-check-ui-upd-001-2026-12-04).
 
+## Regular Check And Inline Update Direction (2026-12-04)
+
+At product revision `7ff2854`, with a clean worktree on
+`feat/image-update-checks`, the owner requested regular automatic checks and a
+simple inline Update affordance on the main stacks list, using the Unraid plugin
+as workflow inspiration. In the focused scope decision, the owner selected
+all available registered stacks in the current discovery root, including
+inactive stacks, for regular read-only checks. This is recorded as UPD-019,
+not a transfer of source-plugin scheduling approvals.
+
+Cadence, settings, evidence retention/freshness, scheduler coordination and
+exact list presentation remain undecided. No runtime implementation was
+authorized or changed during this refinement. The existing check-only and
+manual Update protections remain; automatic checking does not approve automatic
+application. No Compose platform, profile or pull-policy semantics changed.
+
 ## Initial Action Resolution Implementation
 
 On 2026-12-04, after loading PR #31 merged as `6bca6f2`, the owner selected a

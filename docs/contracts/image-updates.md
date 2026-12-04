@@ -6,8 +6,8 @@ weight = 7
 
 **Status:** Draft / bounded default check behavior, pull-target accuracy,
 pull-on-check scenarios and setting inheritance, rebuild-on-update default and
-inheritance, and bounded manual Update scenarios approved; other update execution
-and settings details awaiting review
+inheritance, bounded manual Update scenarios and regular-check project scope
+approved; other update execution, scheduling and settings details awaiting review
 
 **Baseline:** Owner refinement on 2026-11-24, informed by the local source
 plugin and Compose Specification revisions in the
@@ -506,6 +506,38 @@ Compose SDK already supports selective-copy application.
 
 **Enforcement:** Not implemented or verified.
 
+### UPD-019: Regular Read-Only Checks Cover Available In-Root Stacks
+
+Regular read-only image checks cover all available registered stacks within the
+current discovery root, including inactive stacks. Activation is not required
+for inspection under PROJ-002, and a check does not activate a stack. Projects
+outside the current root or marked unavailable are outside this regular-check
+scope.
+
+Inclusion does not establish that every image can be checked successfully.
+Invalid Compose inputs, unsupported services/platforms and registry failures
+remain explicit rather than becoming current-image results. UPD-001's check-only
+and accurate-target boundaries remain applicable. Regular checking does not
+authorize image preparation, container application or automatic updates; manual
+Update retains its independent activation, eligibility and safety requirements.
+
+The interval, enablement/default settings, restart behavior, concurrency,
+retained evidence, freshness/invalidation and exact inline presentation remain
+to refine. This scope decision does not authorize scheduler implementation.
+
+**Approval:** On 2026-12-04 the owner selected all available stacks in the current
+discovery root rather than activated-only or per-stack opt-in checking, after
+requesting regular checks and an inline Update affordance on the main stacks
+list. Only the stated checking scope was settled; the proposed row layout and
+other scheduling policies were not approved by that selection.
+
+**Source provenance:** Direct standalone owner selection. The source plugin was
+mentioned as workflow inspiration, not as approval of its scheduling defaults
+or implementation.
+
+**Enforcement:** Not implemented or verified. Existing checks remain on-demand
+and request-local; no regular-check scheduler or retained list evidence exists.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted identity and Compose
@@ -514,6 +546,9 @@ Compose SDK already supports selective-copy application.
 - Consumed by [LIVE](live-state.md) for eventual presentation of update evidence.
   Checking and downloaded-image readiness must not be presented as an applied
   container update.
+- Consumes [PROJ-002](project-membership.md#proj-002-activation-before-managing-a-discovery-added-stack)
+  for UPD-019's permission to inspect inactive stacks without granting mutation
+  eligibility.
 - Shares a boundary with [OPS](operation-coordination.md) when optional
   preparation or application mutates images or containers. Check concurrency
   and evidence invalidation remain open. OPS-017 owns saved confirmed resolved
@@ -524,6 +559,9 @@ Compose SDK already supports selective-copy application.
 
 ## Acceptance Cases
 
+- Regular-check scope includes available active and inactive registered stacks
+  in the current root, excludes unavailable/old-root stacks, and does not change
+  activation or apply updates. Uncheckable inputs remain explicit.
 - With default settings, a check may query registry metadata but does not pull,
   build, change containers or edit Compose project files.
 - If the pull target cannot be determined accurately, the affected comparison

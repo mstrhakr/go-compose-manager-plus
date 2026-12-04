@@ -128,6 +128,11 @@ preparation barrier remains.
 [UPD-018](../contracts/image-updates.md#upd-018-guarded-running-copy-and-dependency-application)
 guards running-copy-only application and no dependency expansion; unsupported
 safe execution must be reported, not replaced with Up.
+[UPD-019](../contracts/image-updates.md#upd-019-regular-read-only-checks-cover-available-in-root-stacks)
+selects all available registered stacks in the current root for regular
+read-only checks, including inactive stacks. It is a standalone owner decision,
+not adoption of plugin scheduling defaults; cadence, evidence retention,
+coordination and inline presentation remain to refine.
 [RES-009](../contracts/project-resolution.md#res-009-retain-configurations-for-potentially-unreclaimed-deployments)
 and [ACT-008](../contracts/stack-actions.md#act-008-explicit-apply-configuration)
 retain potentially unreclaimed configurations and authorize explicit
