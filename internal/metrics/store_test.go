@@ -19,6 +19,7 @@ import (
 func removeCurrentStateSchema(t *testing.T, db *sql.DB) {
 	t.Helper()
 	for _, statement := range []string{
+		`DROP TABLE container_identities`,
 		`DROP TABLE state_source_gaps`,
 		`DROP TABLE container_state_gaps`,
 		`DROP TABLE container_state_baselines`,
@@ -318,7 +319,7 @@ func TestVersionNineMigrationCreatesSharedStateGaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, `DROP TABLE state_source_gaps; PRAGMA user_version = 9`); err != nil {
+	if _, err := db.ExecContext(ctx, `DROP TABLE container_identities; DROP TABLE state_source_gaps; PRAGMA user_version = 9`); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Close(); err != nil {
@@ -330,7 +331,7 @@ func TestVersionNineMigrationCreatesSharedStateGaps(t *testing.T) {
 	}
 	defer store.Close()
 	var version int
-	if err := store.db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 10 {
+	if err := store.db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != schemaVersion {
 		t.Fatalf("migrated metrics version = %d, error %v", version, err)
 	}
 	var tableCount int

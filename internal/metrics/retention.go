@@ -100,6 +100,11 @@ func (s *Store) evictOldest(ctx context.Context, limit int, activeBytes *int64) 
 	if deleted != count {
 		return EvictedHistory{}, errors.New("evicted history count changed during transaction")
 	}
+	if s.kind == metricsDatabase {
+		if _, err := tx.ExecContext(ctx, pruneContainerIdentitiesSQL); err != nil {
+			return EvictedHistory{}, fmt.Errorf("prune evicted container identities: %w", err)
+		}
+	}
 	if _, err := tx.ExecContext(ctx, recordSQL, count, oldest, newest); err != nil {
 		return EvictedHistory{}, fmt.Errorf("record history eviction: %w", err)
 	}
@@ -216,6 +221,9 @@ func (s *Store) ExpireHistoryBefore(ctx context.Context, cutoff time.Time) (Expi
 		}
 	}
 	if s.kind != logsDatabase {
+		if _, err := tx.ExecContext(ctx, pruneContainerIdentitiesSQL); err != nil {
+			return ExpiredHistory{}, fmt.Errorf("prune expired container identities: %w", err)
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM event_dedup WHERE observed_ns < ?`, ns); err != nil {
 			return ExpiredHistory{}, fmt.Errorf("expire event replay identities: %w", err)
 		}

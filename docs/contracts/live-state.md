@@ -127,6 +127,20 @@ requirement when JavaScript is disabled. Login and initial password setup
 remain immediate. This supersedes the earlier manual-load fallback for
 Observability.
 
+#### Granular Loading Amendment (2026-12-04)
+
+The owner requested independent loading of Observability's filters, container
+list and selected history, superseding the whole-workspace loading boundary for
+this view. Keep navigation, filter controls, headings and chart labels visible.
+Show local loading/error/retry states for pending content. A container selection
+changes only the selected history; it must not reload the filter/list inventory
+or require another Docker snapshot. Filter changes may refresh their dependent
+inventory without replacing the surrounding page. Preserve explicit scope and
+reject stale responses after a newer selection.
+
+This is bounded implementation authorization for Observability, not a change to
+collection, retention, authentication, other pages or source enablement.
+
 ### LIVE-002: On-Demand Read-Only Runtime Snapshot
 
 On explicit request, show the current Docker container states for each discovered
@@ -963,6 +977,32 @@ presentation recommendation; no source-plugin editor implementation is adopted.
 
 **Enforcement:** Not implemented or verified. OPS-017's confirmation and snapshot
 persistence are also unimplemented; a mock diff cannot prove execution fidelity.
+
+### LIVE-011: Numeric History Across Proven Container Replacements
+
+**Approval:** Owner-requested on 2026-12-04; implementation authorized after
+scheduler PR #32 merged. Verification remains separate.
+
+Persist observed Docker engine identity and native Compose project, service and
+replica metadata alongside numeric samples. A selected container may show the
+retained numeric histories of replacements in the same engine/project/service/
+replica slot. Keep immutable physical IDs and separate series at replacement
+boundaries; preserve gaps and never derive counter deltas across physical IDs.
+The aggregate all-container view continues to count physical observations.
+
+Do not automatically link by name alone, across engines or replicas, or for
+one-off/non-Compose containers. Missing identity evidence and overlapping or
+ambiguous instances must remain separate. Existing ID-only history cannot be
+retroactively linked without evidence. Metadata is subject to the existing
+numeric-history storage and retention budget, not an unlimited identity archive.
+Identity lookup failures must be explicit without preventing otherwise valid
+numeric observations.
+
+This authorizes database-backed numeric-history continuity, not label mutation,
+container recreation, Compose-file rewrites, lifecycle execution or linking
+state/event/log histories. Compose's project/service labels are normative;
+replica and one-off labels are Docker Compose implementation evidence, not
+additional Compose Specification guarantees.
 
 ## Dependencies
 

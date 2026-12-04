@@ -163,6 +163,13 @@ tab is hidden and catches up when it becomes visible. A stale/reconnecting
 status means the last successful history remains on screen while the read is
 retried. Use <strong>Refresh Docker names &amp; filters</strong> to request a
 fresh snapshot.</p>
+<p>Numeric charts can include earlier instances after a Compose container is
+replaced. This requires retained evidence for the same Docker engine, Compose
+project, service and replica. Each physical instance keeps a separately labelled
+series; gaps and counter baselines are not joined across replacements. One-off,
+non-Compose, overlapping or ambiguous instances remain separate. Names alone
+and older ID-only history are insufficient. State, events and logs still belong
+to the selected physical container. Normal retention and storage pressure apply.</p>
 <p>The blue badge shows the selected local time, including at the end of the
 displayed snapshot. Hover <strong>Selected time</strong> for the date, time zone
 and any fractional seconds; the time slider's accessible value includes those

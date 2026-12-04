@@ -2541,3 +2541,20 @@ selected.
   No timeout, durability setting or metrics implementation was changed.
   This local full gate is failed; these results neither establish Docker action
   outcomes nor prove the metrics timeout is a baseline failure.
+
+## Replacement Numeric History (LIVE-011, 2026-12-04)
+
+Branch `fix/observability-continuity-loading`, base `b69eff6`, Linux development
+host. The owner-approved database-backed slice preserves raw physical IDs and
+adds slot metadata within the existing managed sample transaction and budget.
+Selected charts can include proven nonoverlapping replacements as distinct
+physical series; aggregate, state, event and log semantics are unchanged.
+
+Focused metrics tests passed for reopen persistence, physical-ID boundaries,
+missing baselines, engine/project/service/replica isolation, unknown identity,
+conflicting evidence rollback, overlap/active-duplicate isolation, identity
+expiry and pressure eviction. Migration regressions passed in the same metrics
+invocation (204.894 seconds). Docker identity/inventory tests passed separately,
+including malformed/missing identity rejection. Contract structure and
+whitespace checks passed. Broader race suites and completed-app gates remain
+pending; these synthetic fixtures do not establish live-host replacement proof.

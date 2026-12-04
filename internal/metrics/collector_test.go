@@ -73,14 +73,16 @@ func newCollectorDocker(t *testing.T, containers []runtime.Container) *runtime.C
 	started := time.Now().UTC().Add(-time.Minute).Format(time.RFC3339Nano)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/v1.40/info":
+			fmt.Fprint(w, `{"ID":"collector-engine"}`)
 		case "/v1.40/containers/json":
 			fmt.Fprint(w, `[`)
 			for i, container := range containers {
 				if i != 0 {
 					fmt.Fprint(w, `,`)
 				}
-				fmt.Fprintf(w, `{"Id":%q,"Names":[%q],"State":%q,"Labels":{"com.docker.compose.project":%q,"com.docker.compose.service":%q}}`,
-					container.ID, "/"+container.Name, container.State, container.Project, container.Service)
+				fmt.Fprintf(w, `{"Id":%q,"Names":[%q],"State":%q,"Labels":{"com.docker.compose.project":%q,"com.docker.compose.service":%q,"com.docker.compose.container-number":%q,"com.docker.compose.oneoff":%q}}`,
+					container.ID, "/"+container.Name, container.State, container.Project, container.Service, container.Replica, container.OneOff)
 			}
 			fmt.Fprint(w, `]`)
 		default:

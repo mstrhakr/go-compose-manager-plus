@@ -32,6 +32,10 @@ description of every implementation detail or a substitute for tests.
 | [LIVE](live-state.md) | Dashboard home and live delivery | Draft; bounded observability decisions implemented with local regression evidence; LIVE-001/003 resolution-aware following approved on 2026-12-02 and initial presentation amended on 2026-12-03 to require JavaScript and shell-first loading for signed-in pages; implementation/verification tracked separately; LIVE-005/006/007 on-demand logs, separate activity, LIVE-009 last-command output and LIVE-010 read-only resolved configuration diff approved but unimplemented, LIVE-008 future cross-stack logs requested; other delivery and native-platform verification remain unresolved or unverified |
 | [AUTH](authentication.md) | App login and shared authentication boundary | Draft; AUTH-001 through AUTH-006 approved within stated scope; local-auth/dashboard-shell slice partially implemented and verified on `feat/local-auth`; OIDC, recovery, detailed security cases and Compose operations remain deferred or unverified |
 
+The owner also authorized bounded [LIVE-011 replacement numeric history](live-state.md#live-011-numeric-history-across-proven-container-replacements)
+and [granular Observability loading](live-state.md#granular-loading-amendment-2026-12-04)
+on 2026-12-04. Implementation and verification remain separate from approval.
+
 The owner-requested [LIVE-004](live-state.md#live-004-shared-resource-details-drawer)
 adds a shared stack/container overlay-drawer direction. The owner subsequently
 authorized the reusable base and relevant read-only resource information.

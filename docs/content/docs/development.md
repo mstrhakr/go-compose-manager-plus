@@ -272,6 +272,17 @@ interval or dormant-history cleanup policy is exposed.</p>
 <p>The SQLite metrics persistence foundation stores observations in a
 separate <code>metrics.db</code>, preserving unavailable fields as SQL NULL.
 Memory values use decimal text to retain the full unsigned Docker counter range.
+Numeric samples may also retain immutable physical-ID-to-Compose-slot evidence
+in the same managed sample transaction. The collector independently reads
+Docker <code>/info</code> once per numeric cycle containing eligible native
+Compose replica/explicit non-one-off metadata; inventory snapshots still use
+only the container-list endpoint. Identity lookup failure is logged and leaves
+numeric capture available by physical ID. Engine identity is not cached across
+daemon changes. Selected charts include nonoverlapping proven replacements as
+separate series, never cross-ID rate baselines. Observed active duplicates latch
+ambiguity for retained slot evidence. Aggregate charts and state/event/log
+selection remain physical-ID based. Orphan identity rows are pruned in the same
+expiry/pressure-eviction transactions as their last numeric samples.
 It persists observed event and state records but does not infer state between
 snapshots. The collector reconnects the read-only Docker event stream and
 deduplicates exact event replay keys (container, timestamp, kind and health).

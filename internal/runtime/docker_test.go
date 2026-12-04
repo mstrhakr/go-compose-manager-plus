@@ -79,6 +79,7 @@ func TestSnapshotFailureIsNotAnEmptyResult(t *testing.T) {
 				if tt.err != nil {
 					return nil, tt.err
 				}
+
 				return &http.Response{StatusCode: tt.status, Body: io.NopCloser(strings.NewReader(tt.body))}, nil
 			})}}
 			got, err := client.Snapshot(context.Background())
@@ -96,5 +97,27 @@ func TestSnapshotEmptyArray(t *testing.T) {
 	got, err := client.Snapshot(context.Background())
 	if err != nil || len(got.Containers) != 0 || len(got.ByProject) != 0 {
 		t.Fatalf("snapshot = %#v, error = %v", got, err)
+	}
+
+}
+
+func TestEngineIdentityIsIndependentAndRejectsMissingEvidence(t *testing.T) {
+	for _, body := range []string{`{"ID":"engine-one"}`, `{}`, `null`, `{"ID":" "}`, `{"ID":42}`, `{`} {
+		t.Run(body, func(t *testing.T) {
+			client := &Client{http: &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+				if request.Method != http.MethodGet || request.URL.Path != "/v1.40/info" {
+					t.Fatalf("unexpected identity request: %s %s", request.Method, request.URL)
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}}
+			id, err := client.EngineID(context.Background())
+			if body == `{"ID":"engine-one"}` {
+				if id != "engine-one" || err != nil {
+					t.Fatalf("engine identity = %q, %v", id, err)
+				}
+			} else if err == nil || id != "" {
+				t.Fatalf("missing/malformed identity accepted: %q, %v", id, err)
+			}
+		})
 	}
 }

@@ -135,6 +135,8 @@ func (server *authServer) dashboardChartsForRange(ctx context.Context, start, en
 	containerCount := fmt.Sprintf("%d containers", len(series))
 	if len(series) == 1 {
 		containerCount = "1 container"
+	} else if !aggregate {
+		containerCount = fmt.Sprintf("%d replacement instances · separate physical series", len(series))
 	}
 	countStatus := "Last hour · " + containerCount
 	if aggregate {
@@ -663,7 +665,11 @@ func buildDashboardChart(id, title, yLabel string, containers []metrics.Containe
 				series.Color = metric.Color
 			}
 			if len(values) > 1 {
-				series.Label = metric.Label
+				if len(containers) == 1 {
+					series.Label = metric.Label
+				} else {
+					series.Label += " · " + metric.Label
+				}
 			}
 			for _, point := range container.Points {
 				y := metric.Value(point)

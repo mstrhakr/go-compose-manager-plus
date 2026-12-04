@@ -19,7 +19,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 10
+const schemaVersion = 11
 
 // ErrWriteOutcomeUnknown means a database commit failed and its outcome must
 // be reconciled before retrying the same batch.
@@ -28,6 +28,7 @@ var ErrWriteOutcomeUnknown = errors.New("history write commit outcome is unknown
 type Sample struct {
 	ContainerID string
 	Observation runtime.Observations
+	Identity    *ContainerIdentity
 }
 
 type ChartPoint struct {
@@ -364,6 +365,24 @@ func initialize(ctx context.Context, db *sql.DB) error {
 		}
 		version = 10
 	}
+	if version == 10 {
+		for _, statement := range []string{
+			`CREATE TABLE container_identities (
+				container_id TEXT PRIMARY KEY,
+				engine_id TEXT NOT NULL,
+				project TEXT NOT NULL,
+				service TEXT NOT NULL,
+				replica INTEGER NOT NULL CHECK (replica > 0),
+				ambiguous INTEGER NOT NULL CHECK (ambiguous IN (0, 1))
+			) WITHOUT ROWID`,
+			`CREATE INDEX container_identities_slot ON container_identities(engine_id, project, service, replica)`,
+			`PRAGMA user_version = 11`,
+		} {
+			if _, err := tx.ExecContext(ctx, statement); err != nil {
+				return fmt.Errorf("migrate metrics schema to version 11: %w", err)
+			}
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit metrics migration: %w", err)
 	}
@@ -394,6 +413,11 @@ func validateID(id string) error {
 func validate(sample Sample) (int64, error) {
 	if err := validateID(sample.ContainerID); err != nil {
 		return 0, err
+	}
+	if sample.Identity != nil {
+		if err := sample.Identity.validate(); err != nil {
+			return 0, err
+		}
 	}
 	o := sample.Observation
 	for _, value := range []*float64{o.CPUPercent, o.NetworkRxBytesPerSec, o.NetworkTxBytesPerSec, o.BlockReadBytesPerSec, o.BlockWriteBytesPerSec} {
@@ -450,6 +474,11 @@ func (s *Store) insert(ctx context.Context, samples []Sample, pending bool) erro
 	}
 	defer stmt.Close()
 	for i, sample := range samples {
+		if sample.Identity != nil {
+			if err := insertContainerIdentity(ctx, tx, sample.ContainerID, *sample.Identity); err != nil {
+				return fmt.Errorf("persist sample identity %d: %w", i, err)
+			}
+		}
 		o := sample.Observation
 		if _, err := stmt.ExecContext(ctx, sample.ContainerID, times[i], o.CPUPercent, sqliteUint(o.MemoryUsageBytes), sqliteUint(o.MemoryLimitBytes),
 			o.NetworkRxBytesPerSec, o.NetworkTxBytesPerSec, o.BlockReadBytesPerSec, o.BlockWriteBytesPerSec); err != nil {
@@ -509,7 +538,8 @@ func (s *Store) Select(ctx context.Context, id string, start, end time.Time, lim
 // SelectChartSeries returns at most one recorded observation per container and
 // display bucket. It does not combine values across containers; missing buckets
 // remain nil and display selection does not alter retained samples.
-// An empty id selects all containers; a nonempty id scopes the streamed rows.
+// An empty id selects all physical containers. A selected ID also includes
+// proven, nonoverlapping replacement instances, each retaining its own series.
 func (s *Store) SelectChartSeries(ctx context.Context, id string, start, end time.Time, bucket time.Duration) ([]ContainerChartSeries, error) {
 	if id != "" {
 		if err := validateID(id); err != nil {
@@ -537,8 +567,8 @@ func (s *Store) SelectChartSeries(ctx context.Context, id string, start, end tim
 	filter := ""
 	args := []any{bucketCount, from, to}
 	if id != "" {
-		filter = " AND container_id = ?"
-		args = append(args, id)
+		filter = ` AND container_id IN (` + replacementIDsSQL + `)`
+		args = append(args, id, id)
 	}
 	args = append(args, from, bucketNS, from, bucketNS, rangeNS)
 	// Seek the latest sample in each bounded bucket instead of sorting or
@@ -621,13 +651,24 @@ func (s *Store) ExpireBefore(ctx context.Context, cutoff time.Time) (int64, erro
 	if err != nil {
 		return 0, err
 	}
-	result, err := s.db.ExecContext(ctx, `DELETE FROM samples WHERE observed_ns < ?`, ns)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin metrics expiry: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, `DELETE FROM samples WHERE observed_ns < ?`, ns)
 	if err != nil {
 		return 0, fmt.Errorf("expire metrics: %w", err)
 	}
 	count, err := result.RowsAffected()
 	if err != nil {
 		return 0, fmt.Errorf("count expired metrics: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, pruneContainerIdentitiesSQL); err != nil {
+		return 0, fmt.Errorf("prune expired container identities: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit metrics expiry: %w", err)
 	}
 	return count, nil
 }
