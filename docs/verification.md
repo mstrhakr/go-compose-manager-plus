@@ -2691,3 +2691,19 @@ A 90-second Firefox retry was stopped after its browser process blocked in disk
 I/O. The Chromium before/after screenshots were compared with the owner's
 private references and each other; fixture data, viewport and theme differ, and
 this is not a live Docker/browser validation or pixel-equivalence claim.
+
+The first full `make check` after the fix passed vet but failed the Go race
+phase: `TestCollectorChartReadsUseOnlyActiveManagedStore` assumed exactly two
+window-relative points. The active store returned the expected observation
+among three aligned buckets. The test was corrected to assert that observation
+by timestamp and value; the failed run did not reach later gate phases.
+That corrected assertion passed ten consecutive focused race runs. A second
+full gate passed vet, all Go race packages, build and Node unit tests, then
+failed to start HTTP tests because the stopped Firefox retry had left its test
+server on the configured port. That exact orphaned server and its temporary
+data were removed; the gate did not reach browser, asset or contract phases.
+Running the remaining checks separately passed Node unit tests and HTTP tests.
+The browser suite was interrupted after 43 Chromium passes and four Firefox
+component-test setup timeouts; two Firefox tests were interrupted and 123 tests
+did not run. The new chart regression was among the Chromium passes. Asset and
+contract checks passed separately. Neither full `make check` passed.

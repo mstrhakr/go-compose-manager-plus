@@ -630,8 +630,15 @@ func TestCollectorChartReadsUseOnlyActiveManagedStore(t *testing.T) {
 	collector.store = store
 	collector.storeMu.Unlock()
 	got, err = collector.SelectChartSeries(ctx, id, now.Add(-time.Minute), now, 30*time.Second)
-	if err != nil || len(got) != 1 || got[0].ContainerID != id || len(got[0].Points) != 2 ||
-		got[0].Points[1].CPUPercent == nil || *got[0].Points[1].CPUPercent != cpu {
+	found := false
+	if len(got) == 1 {
+		for _, point := range got[0].Points {
+			if point.Time.Equal(now.Add(-20*time.Second)) && point.CPUPercent != nil && *point.CPUPercent == cpu {
+				found = true
+			}
+		}
+	}
+	if err != nil || len(got) != 1 || got[0].ContainerID != id || !found {
 		collector.storeMu.Lock()
 		collector.store = nil
 		collector.storeMu.Unlock()
