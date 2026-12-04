@@ -464,8 +464,12 @@ prepares eligible images and applies only to eligible running copies, preserving
 stopped and missing containers under UPD-007/008/011/014 through UPD-018.
 Unverifiable targets and unsupported build-only cases must be reported explicitly.
 Automatic updates and build-base checking are deferred from this slice.
-Registry authentication and accurate Docker pull-target selection still require
-bounded implementation/support decisions. This changes delivery priority, not
+The owner selected public registries for the first checker, with private-registry
+and authentication failures reported explicitly. A credential manager remains
+a planned deferred feature, not an excluded capability; no access to host Docker
+login files or credential-storage mechanism is approved by this choice.
+Accurate Docker pull-target selection still requires bounded support decisions.
+This changes delivery priority, not
 the existing update safety requirements or proof of implemented behavior.
 
 On 2026-11-22 the owner selected opt-in per-container metrics and historical

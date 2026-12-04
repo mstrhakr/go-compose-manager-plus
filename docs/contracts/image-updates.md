@@ -45,8 +45,12 @@ entire contract or automatic updates.
 - Build-only/unsupported cases require explicit reporting rather than a guessed
   update status or unsafe application. Automatic updates and build-base checking
   are deferred from this first slice.
+- The first checker accesses public registries. Private-registry/authentication
+  failures are explicit, not current-image results. A credential manager is a
+  planned deferred feature, not excluded from the product. No host Docker login
+  file access or credential-storage mechanism is approved by this choice.
 
-Registry authentication, exact supported image/platform arrangements, executor
+Future registry authentication, exact supported image/platform arrangements, executor
 support and end-to-end verification remain separate gates. Approval of this
 delivery scope does not establish that any checker or update executor exists.
 
