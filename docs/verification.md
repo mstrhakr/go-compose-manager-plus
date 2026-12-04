@@ -2707,3 +2707,16 @@ The browser suite was interrupted after 43 Chromium passes and four Firefox
 component-test setup timeouts; two Firefox tests were interrupted and 123 tests
 did not run. The new chart regression was among the Chromium passes. Asset and
 contract checks passed separately. Neither full `make check` passed.
+
+A later isolated Firefox retry of the stored-history chart regression passed
+with a 90-second test budget (35.0 seconds for the test). This confirms that
+focused scenario on Firefox, not the full Firefox suite.
+
+Further full-gate attempts passed vet, all Go race packages, build, Node and
+HTTP tests, but did not pass the default browser gate. With Firefox profiles
+and test data on tmpfs, all Firefox cases passed; two WebKit hover cases exceeded
+the default 30-second budget. A separate serial run of all four browser
+projects with tmpfs profiles and a 90-second test budget passed 163 cases with
+nine configured skips. The two WebKit cases took 42.1 and 34.3 seconds in that
+run. Asset and contract checks passed separately. A full `make check` has not
+passed on this host; tmpfs results do not establish durable disk behavior.
