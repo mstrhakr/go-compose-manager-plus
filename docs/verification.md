@@ -2559,7 +2559,30 @@ including malformed/missing identity rejection. Contract structure and
 whitespace checks passed. Final focused race tests passed for metrics (137.421
 seconds), web (103.760 seconds) and runtime (1.028 seconds), including a denied
 engine-identity lookup that logs a warning while numeric capture succeeds.
-These synthetic fixtures do not establish live-host replacement proof.
+These synthetic fixtures alone do not establish live-host replacement proof;
+the bounded live check below supplies additional evidence.
+
+### Bounded Live Replacement Review
+
+On the shared Linux host, a temporary opt-in test used an isolated, randomly
+named Compose project with the already-local `postgres:16-alpine` image running
+only `sleep`. It had no network, ports or bind mounts, and used a read-only
+filesystem, dropped capabilities, and memory and PID limits. Collection was
+scoped to the temporary activated project. Two real collector cycles were run
+before and after Compose recreated the container. A selected one-hour chart
+query returned both distinct physical IDs as separate series, each with at least
+two retained samples including a numeric memory observation; the first CPU and
+network-rate samples on each ID had no inherited baseline. This exercised the
+real Docker snapshot, inspect, stats, engine identity, managed writes and chart
+query, not the production collector lifecycle, event stream or browser. Event
+continuity was simulated for the test. The temporary test file was removed and
+all three exact disposable project names were checked empty after cleanup.
+
+The first attempt returned only one series using a one-minute chart window after
+a slow recreation; the test did not inspect which samples fell in that window.
+A second attempt hit its test-only 90-second Compose deadline during recreation.
+The successful attempt used a one-hour query window and a four-minute test-only
+Compose deadline; no application timeout or storage policy was changed.
 
 ## Granular Observability Loading (LIVE-001, 2026-12-04)
 
@@ -2602,15 +2625,20 @@ this record, following numeric commits `d414c33` and `261294a`.
   comparison worktree was removed; durability and deadlines were not weakened.
 - The broader browser attempt was stopped after repeated Firefox request/load
   timeouts. A focused Firefox retry also failed before the initial history
-  refresh completed; its trace did not establish the product-side cause.
-  Firefox alignment remains unverified, not passed or declared a baseline.
+  refresh completed; its trace did not establish the product-side cause. A later
+  isolated default-timeout attempt stalled during Firefox page setup while its
+  process was observed blocked in disk I/O. The same selection/retry scenario
+  subsequently passed in Firefox with a 90-second test budget (30.2 seconds
+  reported for the test). This is a focused retry, not a passing full Firefox suite.
 - The full authenticated Chromium scenario exercised the new loading/retry
   stages, then failed at the existing touch discovery `Scan complete`
   notification assertion. An earlier attempt exhausted the scenario's overall
-  deadline. This full scenario remains failed; no discovery behavior was changed.
+  deadline. A subsequent isolated serial Chromium run passed the complete
+  authenticated scenario (21.6 seconds); the earlier failure's cause remains
+  unproven, and no discovery behavior was changed.
 - A final three-engine focused run initially could not start its server within
   60 seconds while Go validation was active. Rerunning after Go completed passed
   all 15 cases above. No browser runners overlapped.
-- No new live Docker replacement, container mutation, image release, native
-  non-Linux test or hosted protected-gate evidence was produced. Delivery remains
-  blocked on the broader validation failures; no protection was bypassed.
+- The bounded live replacement check above did not mutate existing workloads.
+  No image release, native non-Linux test or hosted protected-gate evidence was
+  produced. The full local gate remains failed; no protection was bypassed.

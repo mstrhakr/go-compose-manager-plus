@@ -1007,8 +1007,9 @@ replica and one-off labels are Docker Compose implementation evidence, not
 additional Compose Specification guarantees.
 
 **Enforcement:** The bounded numeric slice is implemented with focused race,
-reopen, isolation, ambiguity, cleanup and identity-failure evidence. It does not
-establish live-host replacement outcomes or whole-contract fulfillment; see
+reopen, isolation, ambiguity, cleanup and identity-failure evidence. A bounded
+live Docker collector-cycle check also exercised replacement; this does not
+establish whole-contract fulfillment or production event-stream behavior. See
 [verification](../verification.md#replacement-numeric-history-live-011-2026-12-04).
 
 ## Dependencies
