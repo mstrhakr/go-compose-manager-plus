@@ -2509,3 +2509,35 @@ threads, but requested scrutiny of the earlier browser failures; this hosted
 matrix supplies the missing passing multi-browser evidence without changing
 timeouts or storage durability. It does not erase the shared-host local limit
 or establish live Docker collection outcomes.
+
+## Internal Action Scheduler
+
+Date: 2026-12-04. Branch: `feat/action-scheduler`, based on `6bca6f2`.
+The owner selected bounded internal orchestration with controlled executors:
+normal queue pause/resume and stopping new starts after authoritative
+coordination/storage failure. Production startup/recovery, public controls and
+real Docker mutations remain unwired; no persistent startup queue policy is
+selected.
+
+- `go test -race -count=1 ./internal/actions` passed in 433.593 seconds.
+  Controlled executors exercise saved-model dispatch after source deletion,
+  shared-runtime ordering, worker bounds, pause and graceful drain, admission
+  wakeups, durable failure/uncertainty pauses, failed reservation without
+  execution, and an outcome-write failure while another job finishes.
+  Recovery of storage does not clear the scheduler's failure latch or
+  automatically retry uncertain work.
+- Scheduling uses coalesced notifications after committed queue/eligibility
+  changes and execution completion, not idle database polling. Future production
+  callers must notify after membership, settings, admission and resume changes.
+  Exclusive manager ownership remains a caller precondition, not an implemented
+  duplicate-process guard.
+- `make docs`, `make check-contracts` and whitespace checks passed.
+- `make check QUIET=1` passed vet and the action race suite again (465.122
+  seconds), along with every other Go package except metrics. The metrics
+  package exceeded its cumulative ten-minute deadline during `fsync` in
+  `TestVersionSevenLogMigrationPreservesExistingHistoryAndPendingWrite`.
+  That test passed alone with race detection in 18.237 seconds.
+  The gate stopped before build, Node/HTTP, browser and asset/contract phases.
+  No timeout, durability setting or metrics implementation was changed.
+  This local full gate is failed; these results neither establish Docker action
+  outcomes nor prove the metrics timeout is a baseline failure.

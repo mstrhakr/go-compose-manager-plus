@@ -60,6 +60,14 @@ initial password setup remain immediate.
 
 ## Initial Action Resolution Implementation
 
+On 2026-12-04, after loading PR #31 merged as `6bca6f2`, the owner selected a
+bounded internal scheduler slice: worker orchestration, queue pause/resume and
+stop-new-starts behavior on authoritative coordination/storage failure, tested
+with controlled executors. Real Docker mutations, public controls and production
+startup/recovery wiring remain disabled. This does not supersede the earlier
+deferral of exclusive-startup enforcement and recovery until executor integration,
+or approve a persisted independent startup queue policy.
+
 2026-11-26, product baseline `211cc7c70fe4d508d75a024118da3d9f93593df8`:
 the owner authorized beginning Up, Down and Update implementation. The worktree
 contained an unrelated workspace-file edit, left untouched. The first slice

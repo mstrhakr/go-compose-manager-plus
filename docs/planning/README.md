@@ -421,8 +421,9 @@ foundation implements confirmation comparison, protected snapshot persistence
 and atomic pending-job admission. It does not enable public actions or implement
 execution or queue pause/resume. The current discovery input limitations remain
 explicit. Internal normal-job reservation and interruption-recovery primitives
-now have focused evidence; scheduler/executor integration and action UI remain
-unfinished.
+now have focused evidence. Internal scheduler orchestration with a controlled
+executor is implemented; production scheduler/executor integration and action UI
+remain unfinished.
 The owner also approved
 [LIVE-010](../contracts/live-state.md#live-010-read-only-resolved-configuration-diff-on-reconfirmation):
 read-only resolved snapshot diffs on reconfirmation, with server-side sensitive
@@ -443,9 +444,12 @@ limits. Persistent jobs/admission now have focused regression evidence before
 public mutations. The reservation primitive serializes the approved single-job
 folder/runtime domains and records unknown interruptions. Failure/uncertainty
 pauses now persist independently of historical jobs, with an internal
-acknowledgement-gated resume primitive; the app does not yet enforce exclusive
-startup, provide a public warned resume or latch authoritative storage failures.
-Next are the remaining scheduler/recovery controls and integration, bounded
+acknowledgement-gated resume primitive. A single-use internal scheduler now
+provides transient global pause/resume, event-driven dispatch and latched
+coordination/storage failure handling while draining reserved work. It is not
+wired into the app and has no Docker executor. The app does not yet enforce
+exclusive startup or provide a public warned resume.
+Next are production scheduler/executor and safe recovery integration, bounded
 output/history with snapshot/deployment protection, actual Up/Down integration
 and disposable outcome checks, manual Update, then action/diff/settings UI and
 explicit Apply configuration as dependencies permit. The owner deferred an

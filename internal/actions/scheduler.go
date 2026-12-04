@@ -1,0 +1,202 @@
+package actions
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+
+	"github.com/compose-spec/compose-go/v2/types"
+)
+
+var (
+	ErrSchedulerStarted     = errors.New("action scheduler has already been started")
+	ErrSchedulerStopped     = errors.New("action scheduler has stopped")
+	ErrSchedulerUnavailable = errors.New("action scheduler halted after a coordination failure")
+	errSchedulerPaused      = errors.New("action scheduler is paused")
+)
+
+// Executor must report an observed outcome, using Unknown when it cannot
+// establish termination. It receives the saved model, not freshly read inputs.
+// Returned errors must be safe for application logs.
+type Executor func(context.Context, Job, *types.Project) (State, error)
+
+// Scheduler is a single-use, internal execution owner. Its caller must establish
+// exclusive manager ownership before running it; application startup is unwired.
+type Scheduler struct {
+	store   *Store
+	execute Executor
+	logger  *slog.Logger
+	wake    chan struct{}
+
+	mu      sync.Mutex
+	started bool
+	stopped bool
+	paused  bool
+	failure error
+}
+
+func NewScheduler(store *Store, execute Executor, logger *slog.Logger) (*Scheduler, error) {
+	if store == nil || execute == nil || logger == nil {
+		return nil, errors.New("action scheduler requires a store, executor and logger")
+	}
+	return &Scheduler{store: store, execute: execute, logger: logger, wake: make(chan struct{}, 1)}, nil
+}
+
+// Notify must follow committed queue or eligibility changes, including admission,
+// membership, settings and domain resume through any handle. Wakes coalesce
+// without idle database polls.
+func (s *Scheduler) Notify() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Pause stops new reservations without canceling already-reserved work.
+// This runtime control does not select a persisted startup queue policy.
+func (s *Scheduler) Pause() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stopped {
+		return ErrSchedulerStopped
+	}
+	s.paused = true
+	return nil
+}
+
+func (s *Scheduler) Resume() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failure != nil {
+		return s.failure
+	}
+	if s.stopped {
+		return ErrSchedulerStopped
+	}
+	s.paused = false
+	s.Notify()
+	return nil
+}
+
+func (s *Scheduler) next(ctx context.Context) (Job, *types.Project, []BlockedJob, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failure != nil {
+		return Job{}, nil, nil, s.failure
+	}
+	if s.paused {
+		return Job{}, nil, nil, errSchedulerPaused
+	}
+	job, project, blocked, err := s.store.ClaimNext(ctx)
+	if err != nil && !errors.Is(err, ErrNoEligibleJob) && !errors.Is(err, ctx.Err()) {
+		s.failure = errors.Join(ErrSchedulerUnavailable, err)
+	}
+	return job, project, blocked, err
+}
+
+func (s *Scheduler) halt(err error) {
+	s.mu.Lock()
+	if s.failure == nil {
+		s.failure = errors.Join(ErrSchedulerUnavailable, err)
+	}
+	s.mu.Unlock()
+	s.logger.Error("action scheduling halted; no new work will start", "error", err)
+}
+
+type executionResult struct {
+	id      string
+	outcome State
+	err     error
+}
+
+// Run must use a server-owned context, never a request/viewer context. Cancellation
+// stops reservations and drains running work without canceling or retrying it.
+// A coordination failure latches the scheduler closed even if storage recovers.
+func (s *Scheduler) Run(ctx context.Context) error {
+	s.mu.Lock()
+	if s.started {
+		s.mu.Unlock()
+		return ErrSchedulerStarted
+	}
+	s.started = true
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.stopped = true
+		s.mu.Unlock()
+	}()
+
+	results := make(chan executionResult, 16)
+	executionContext := context.WithoutCancel(ctx)
+	done := ctx.Done()
+	stopping := false
+	active := 0
+	blockedIDs := make(map[string]bool)
+	for {
+		if ctx.Err() != nil {
+			stopping = true
+			done = nil
+		}
+		for !stopping {
+			job, project, blocked, err := s.next(ctx)
+			if !errors.Is(err, errSchedulerPaused) {
+				current := make(map[string]bool, len(blocked))
+				for _, item := range blocked {
+					current[item.ID] = true
+					if !blockedIDs[item.ID] {
+						s.logger.Warn("pending action blocked", "job_id", item.ID, "error", item.Reason)
+					}
+				}
+				blockedIDs = current
+			}
+			if errors.Is(err, ErrNoEligibleJob) || errors.Is(err, errSchedulerPaused) {
+				break
+			}
+			if err != nil {
+				if !errors.Is(err, ctx.Err()) {
+					s.halt(err)
+				}
+				stopping = true
+				break
+			}
+			active++
+			go func() {
+				outcome, err := s.execute(executionContext, job, project)
+				if (outcome != Succeeded && outcome != Failed && outcome != Unknown) ||
+					(outcome == Succeeded && err != nil) {
+					outcome = Unknown
+					err = errors.Join(err, errors.New("executor did not report a consistent observed outcome"))
+				}
+				results <- executionResult{id: job.ID, outcome: outcome, err: err}
+			}()
+		}
+		if stopping && active == 0 {
+			s.mu.Lock()
+			failure := s.failure
+			s.mu.Unlock()
+			if failure != nil {
+				return failure
+			}
+			return ctx.Err()
+		}
+		select {
+		case <-done:
+			stopping = true
+			done = nil
+		case <-s.wake:
+		case result := <-results:
+			active--
+			if result.err != nil {
+				s.logger.Error("action executor reported an error", "job_id", result.id, "outcome", result.outcome, "error", result.err)
+			}
+			if err := s.store.Finish(executionContext, result.id, result.outcome); err != nil {
+				s.halt(fmt.Errorf("persist action %s outcome: %w", result.id, err))
+				stopping = true
+			} else {
+				s.logger.Info("action outcome recorded", "job_id", result.id, "outcome", result.outcome)
+			}
+		}
+	}
+}
