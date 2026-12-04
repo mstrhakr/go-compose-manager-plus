@@ -70,6 +70,7 @@ type dashboardChartData struct {
 }
 
 type dashboardSeries struct {
+	Key    string               `json:"key,omitempty"`
 	Label  string               `json:"label"`
 	Color  string               `json:"color"`
 	Points []dashboardDataPoint `json:"points"`
@@ -657,6 +658,7 @@ func buildDashboardChart(id, title, yLabel string, containers []metrics.Containe
 	for index, container := range containers {
 		for _, metric := range values {
 			series := dashboardSeries{
+				Key:    container.ContainerID + "/" + metric.Label,
 				Label:  "Container " + shortContainerID(container.ContainerID),
 				Color:  chartColors[index%len(chartColors)],
 				Points: make([]dashboardDataPoint, 0, len(container.Points)),

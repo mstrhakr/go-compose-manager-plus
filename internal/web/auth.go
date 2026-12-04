@@ -78,10 +78,30 @@ func (server *authServer) loadingPage(view, title string, next http.Handler) htt
 			initial = strings.ToUpper(string(runes[0]))
 		}
 		query := r.URL.Query()
-		query.Set("_content", "1")
 		if view == "observability" {
-			query.Set("runtime", "1")
+			query.Del("runtime")
+			query.Del("_content")
+			filters, _, _ := filterInventory("containers", query, nil, nil)
+			filters.Path = "/containers/observability"
+			start, end := dashboardTimeRange()
+			server.render(w, pageData{
+				Title: title, View: view, Username: user.Username, Initial: initial,
+				CSRFToken: nosurf.Token(r), HistoryLoading: true,
+				SelectedContainer: query.Get("container"), Filters: filters,
+				InventoryURL:        "/containers/observability/inventory?" + query.Encode(),
+				InventoryRefreshURL: "/containers/observability?" + query.Encode(),
+				LiveRefreshInterval: int(liveRefreshIntervalMilliseconds(chartBucket)),
+				Charts:              emptyDashboardCharts("Loading", "Loading recorded metrics...", false),
+				MetricsStatus:       "Loading", RuntimeState: "Loading",
+				Timeline: dashboardTimeline{Start: start.UnixMilli(), End: end.UnixMilli(), SelectedTime: end.UnixMilli()},
+				SubviewNav: viewNavigation{Label: "Container views", Tabs: []viewTab{
+					{Label: "Containers", Href: "/containers"},
+					{Label: "Observability", Href: "/containers/observability", Current: true},
+				}},
+			})
+			return
 		}
+		query.Set("_content", "1")
 		server.render(w, pageData{
 			Title: title, View: view, Username: user.Username, Initial: initial,
 			CSRFToken: nosurf.Token(r), LoadingShell: true,
@@ -252,33 +272,43 @@ func (server *authServer) observabilityInventory(w http.ResponseWriter, r *http.
 		http.Error(w, "Invalid container identity.", http.StatusNotFound)
 		return
 	}
-	if server.docker == nil {
-		http.Error(w, "Docker status is unavailable: no socket is configured.", http.StatusServiceUnavailable)
-		return
-	}
-	snapshot, err := server.docker.Snapshot(r.Context())
-	if err != nil {
-		server.logger.WarnContext(r.Context(), "Docker status snapshot failed", "reason", scanFailureReason(err))
-		http.Error(w, "Docker status is unavailable. Check socket permissions and daemon compatibility.", http.StatusServiceUnavailable)
-		return
+	var containers []runtime.Container
+	ready := false
+	runtimeState := "Unavailable"
+	runtimeMessage := "Docker names and filters are unavailable. Retained IDs are historical only."
+	if server.docker != nil {
+		snapshot, err := server.docker.Snapshot(r.Context())
+		if err != nil {
+			server.logger.WarnContext(r.Context(), "Docker status snapshot failed", "reason", scanFailureReason(err))
+		} else {
+			containers, ready = snapshot.Containers, true
+			runtimeState = "Snapshot"
+			runtimeMessage = "Fresh Docker snapshot taken " + time.Now().UTC().Format("2006-01-02 15:04:05 UTC") + "."
+		}
 	}
 	historyCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	start, end := dashboardTimeRange()
 	observed, selected, filters, err := server.observabilityContainers(
-		historyCtx, start, end, snapshot.Containers, r.URL.Query(), true,
+		historyCtx, start, end, containers, r.URL.Query(), ready,
 	)
 	if errors.Is(err, errInvalidObservabilitySnapshot) {
 		server.logger.ErrorContext(r.Context(), "load observability inventory", "error", err)
-		http.Error(w, "Fresh container identity metadata could not be loaded.", http.StatusServiceUnavailable)
-		return
+		ready, runtimeState = false, "Unavailable"
+		runtimeMessage = "Docker names and filters are unavailable: the snapshot contains an invalid container identity. Retained IDs are historical only."
+		observed, selected, filters, err = server.observabilityContainers(historyCtx, start, end, nil, r.URL.Query(), false)
 	}
 	notice := ""
 	if err != nil {
+		if !ready {
+			server.logger.WarnContext(r.Context(), "load fallback observability identities", "error", err)
+			http.Error(w, "Container identities could not be loaded. Retry the container list.", http.StatusServiceUnavailable)
+			return
+		}
 		server.logger.WarnContext(r.Context(), "load observability history identities", "error", err)
 		notice = "The historical container list could not be loaded. Fresh Docker names and filters are available, but history-only identities may be missing."
 	}
-	if requested := r.URL.Query().Get("container"); requested != "" && selected != requested {
+	if requested := r.URL.Query().Get("container"); ready && requested != "" && selected != requested {
 		http.Error(w, "The selected container is unavailable in this filtered view.", http.StatusNotFound)
 		return
 	}
@@ -286,8 +316,8 @@ func (server *authServer) observabilityInventory(w http.ResponseWriter, r *http.
 	refreshQuery.Set("runtime", "1")
 	data := pageData{
 		View: "observability", ObservedContainers: observed, SelectedContainer: selected,
-		Filters: filters, RuntimeState: "Snapshot", RuntimeMessage: "Fresh Docker snapshot taken " + time.Now().UTC().Format("2006-01-02 15:04:05 UTC") + ".",
-		InventoryReady: true, InventoryRefreshURL: "/containers/observability?" + refreshQuery.Encode(),
+		Filters: filters, RuntimeState: runtimeState, RuntimeMessage: runtimeMessage,
+		InventoryReady: ready, InventoryRefreshURL: "/containers/observability?" + refreshQuery.Encode(),
 		Notice: notice,
 		SubviewNav: viewNavigation{Label: "Container views", Tabs: []viewTab{
 			{Label: "Containers", Href: "/containers"},

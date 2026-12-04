@@ -66,7 +66,7 @@
       <button class="rail-toggle" type="button" data-rail-toggle aria-controls="main-navigation" aria-expanded="false" aria-label="Expand navigation" title="Expand navigation" hidden><span aria-hidden="true">&#187;</span><span class="rail-label">Collapse navigation</span></button>
       <span class="rail-notice" data-rail-notice role="status" hidden></span>
     </nav>
-    <div id="workspace-content" class="workspace-content" {{if .LoadingShell}}hx-get="{{.InitialLoadURL}}" hx-trigger="load, click from:#workspace-retry" hx-request='{"timeout":30000}' hx-target="this" hx-select="#workspace-content" hx-select-oob="#resource-details-host:innerHTML" hx-swap="outerHTML"{{end}}>
+    <div id="workspace-content" class="workspace-content" {{if and (eq .View "observability") (not .LoadingShell)}}hx-request='{"timeout":15000}'{{end}} {{if .LoadingShell}}hx-get="{{.InitialLoadURL}}" hx-trigger="load, click from:#workspace-retry" hx-request='{"timeout":30000}' hx-target="this" hx-select="#workspace-content" hx-select-oob="#resource-details-host:innerHTML" hx-swap="outerHTML"{{end}}>
     {{if .LoadingShell}}
     <main class="console-main workspace-loading" tabindex="0" aria-busy="false" data-loading-label="Loading {{.Title}}...">
       <h1>{{.Title}}</h1>
@@ -124,13 +124,13 @@
       </details>
     </aside>
     {{else if eq .View "observability"}}
-    <div id="observability-inventory" class="observability-inventory" {{if and (not .InventoryReady) .InventoryURL}}hx-get="{{.InventoryURL}}" hx-trigger="load" hx-target="this" hx-swap="innerHTML" hx-sync="#observability-inventory:replace"{{end}}>
+    <div id="observability-inventory" class="observability-inventory" hx-request='{"timeout":15000}' hx-sync="#observability-inventory:replace" {{if and (not .InventoryReady) .InventoryURL}}hx-get="{{.InventoryURL}}" hx-trigger="load" hx-target="this" hx-swap="innerHTML"{{end}}>
       {{template "observability-inventory" .}}
     </div>
     {{else if ne .View "settings"}}
     {{template "inventory-filters" .}}
     {{end}}
-    <main class="console-main{{if eq .View "dashboard"}} dashboard-main{{else if eq .View "observability"}} observability-main{{end}}" tabindex="0" {{if and (eq .View "dashboard") (gt .LiveRefreshInterval 0)}}data-live-page data-live-url="/dashboard/history" data-live-interval="{{.LiveRefreshInterval}}" aria-label="Overview history"{{else if and (eq .View "observability") (gt .LiveRefreshInterval 0)}}data-live-page data-live-url="/containers/observability/history?container={{.SelectedContainer}}" data-live-container="{{.SelectedContainer}}" data-live-interval="{{.LiveRefreshInterval}}" aria-label="Container history"{{end}}>
+    <main class="console-main{{if eq .View "dashboard"}} dashboard-main{{else if eq .View "observability"}} observability-main{{end}}" tabindex="0" {{if .HistoryLoading}}data-history-state="loading"{{end}} {{if and (eq .View "dashboard") (gt .LiveRefreshInterval 0)}}data-live-page data-live-url="/dashboard/history" data-live-interval="{{.LiveRefreshInterval}}" aria-label="Overview history"{{else if and (eq .View "observability") (gt .LiveRefreshInterval 0)}}data-live-page data-live-url="/containers/observability/history?container={{.SelectedContainer}}" data-live-container="{{.SelectedContainer}}" data-live-interval="{{.LiveRefreshInterval}}" aria-label="Container history"{{end}}>
       {{if eq .View "dashboard"}}
       <div class="workspace-toolbar">
         <div><h1>System status</h1><p>Local instance / Overview</p></div>
@@ -173,8 +173,8 @@
         <div><h1>Container observability</h1><p><span data-selected-container-label>{{range .ObservedContainers}}{{if .Current}}{{.Label}} · {{end}}{{end}}</span>Last hour · single-container history</p></div>
         <span class="toolbar-pill">Collection <span id="observability-collection-status">{{.MetricsStatus}}</span></span>
       </div>
-      <div class="live-controls"><span data-live-status role="status" aria-live="polite">Stored history · automatic following starts after refresh.</span><button class="quiet-button" type="button" data-live-toggle hidden>Pause following</button></div>
-      <noscript><p class="timeline-hint">Automatic history refresh requires JavaScript. Use the filtered container navigation to choose another history, or request a fresh Docker snapshot from the sidebar.</p></noscript>
+      <div class="live-controls"><span data-live-status role="status" aria-live="polite">Loading selected history...</span><button class="quiet-button" type="button" data-live-toggle hidden>Pause following</button><button class="quiet-button" type="button" data-history-retry hidden>Retry history</button></div>
+      {{if .HistoryLoading}}<p class="form-error" data-javascript-required>JavaScript and application scripts are required to load container lists and history. Enable them and reload.</p>{{end}}
       {{template "observability-live-content" .}}
       {{else if eq .View "settings"}}
       {{template "metrics-settings" .}}
@@ -193,12 +193,14 @@
 {{define "observability-inventory"}}
 {{template "inventory-filters" .}}
 <aside class="host-sidebar observability-sidebar" aria-label="Filtered containers">
-  <div class="filter-heading"><h2>Name</h2><span>{{.Filters.Shown}} / {{.Filters.Total}}</span></div>
+  <div class="filter-heading"><h2>Name</h2><span>{{if .HistoryLoading}}Loading{{else}}{{.Filters.Shown}} / {{.Filters.Total}}{{end}}</span></div>
+  <p class="panel-loading" data-inventory-loading role="status" {{if not .HistoryLoading}}hidden{{end}}><span class="workspace-spinner" aria-hidden="true"></span><span>Loading containers...</span></p>
+  <button class="quiet-button" type="button" data-inventory-retry hidden>Retry container list</button>
   <nav class="observability-container-list" aria-label="Filtered containers">
     {{range .ObservedContainers}}<a href="{{.Href}}" title="{{.Label}} · {{.ID}} · {{.State}}" data-container-id="{{.ID}}" data-container-label="{{.Label}}" {{if .Current}}aria-current="page"{{end}}><span class="state-dot state-dot-{{if eq .State "running"}}running{{else if or (eq .State "created") (eq .State "exited") (eq .State "dead")}}stopped{{else}}unknown{{end}}" aria-hidden="true"></span><span>{{.Label}}</span></a>{{end}}
   </nav>
   {{if .Notice}}<p class="discovery-notice" role="status">{{.Notice}}</p>{{end}}
-  {{if not .ObservedContainers}}<p class="inventory-footnote">{{if and (not .InventoryReady) (or .Filters.Search .Filters.States .Filters.Groups .Filters.Projects)}}Filters are pending fresh Docker metadata. No matches are inferred from incomplete facets; stored history remains available by explicit container identity.{{else if and .InventoryReady (gt .Filters.Total 0)}}No containers match these filters.{{else if .InventoryReady}}No containers available in the snapshot or retained history.{{else if eq .RuntimeState "Unavailable"}}{{.RuntimeMessage}}{{else}}No retained container identities are available yet.{{end}}</p>{{end}}
+  {{if and (not .HistoryLoading) (not .ObservedContainers)}}<p class="inventory-footnote">{{if and (not .InventoryReady) (or .Filters.Search .Filters.States .Filters.Groups .Filters.Projects)}}Filters are pending fresh Docker metadata. No matches are inferred from incomplete facets; stored history remains available by explicit container identity.{{else if and .InventoryReady (gt .Filters.Total 0)}}No containers match these filters.{{else if .InventoryReady}}No containers available in the snapshot or retained history.{{else if eq .RuntimeState "Unavailable"}}{{.RuntimeMessage}}{{else}}No retained container identities are available yet.{{end}}</p>{{end}}
   <a class="quiet-button inventory-refresh-link" href="{{.InventoryRefreshURL}}">Refresh Docker names &amp; filters</a>
 </aside>
 {{end}}
@@ -214,7 +216,7 @@
 {{end}}
 
 {{define "observability-live-content"}}
-<div id="observability-live-content" data-refresh-interval="{{.LiveRefreshInterval}}">
+<div id="observability-live-content" data-refresh-interval="{{.LiveRefreshInterval}}"{{if .HistoryLoading}} aria-busy="true"{{end}}>
   {{template "observability-live-body" .}}
 </div>
 {{end}}

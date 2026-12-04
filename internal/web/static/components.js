@@ -48,6 +48,7 @@
       const samples = [];
       for (const series of input.series) {
         if (typeof series.label !== 'string' || !series.label.trim() ||
+            (series.key !== undefined && (typeof series.key !== 'string' || !series.key)) ||
             !colors.has(series.color) || !Array.isArray(series.points)) {
           throw new Error('Invalid chart series');
         }
@@ -149,6 +150,7 @@
         label.type = 'button';
         label.className = `chart-key chart-${series.color}`;
         label.dataset.seriesIndex = String(seriesIndex);
+        label.dataset.seriesKey = series.key || series.label;
         label.setAttribute('aria-pressed', 'true');
         label.title = series.label;
         label.textContent = series.label;

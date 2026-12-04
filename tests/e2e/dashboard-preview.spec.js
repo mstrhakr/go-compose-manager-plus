@@ -672,7 +672,120 @@ test('single-container navigation and record selectors work without JavaScript',
   }
 });
 
-test('fresh metadata stays pending on failure and preserves selected retained history', async ({ page }) => {
+test('container selection loads only history, preserves chrome, and retries locally', async ({ page }, testInfo) => {
+  let inventoryRequests = 0;
+  let failNextB = true;
+  let holdNextB = false;
+  let releaseStale;
+  let staleFinished;
+  const staleGate = new Promise(resolve => { releaseStale = resolve; });
+  const staleDone = new Promise(resolve => { staleFinished = resolve; });
+  let releaseHistory;
+  const pendingHistory = new Promise(resolve => { releaseHistory = resolve; });
+  await page.route('**/containers/observability**', async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/inventory')) inventoryRequests++;
+    if (url.pathname.endsWith('/history') && url.searchParams.get('container') === 'b'.repeat(64) && holdNextB) {
+      holdNextB = false;
+      await staleGate;
+      await serveObservability(route);
+      staleFinished();
+      return;
+    }
+    if (url.pathname.endsWith('/history') && url.searchParams.get('container') === 'b'.repeat(64) && failNextB) {
+      failNextB = false;
+      await pendingHistory;
+      return route.fulfill({ status: 503, body: 'History temporarily unavailable' });
+    }
+    return serveObservability(route);
+  });
+  await page.goto('/containers/observability');
+  await expect(page.locator('[data-live-status]')).toContainText('Following · updated');
+  const filters = page.locator('#inventory-filters');
+  await filters.evaluate(element => { element.dataset.loadingProbe = 'preserved'; });
+  const axes = await page.locator('.chart-axis').allTextContents();
+  const containers = page.getByRole('navigation', { name: 'Filtered containers' });
+  const second = containers.getByRole('link').nth(1);
+  if (testInfo.project.name === 'mobile-chromium') await second.tap();
+  else {
+    await second.focus();
+    await page.keyboard.press('Enter');
+  }
+  try {
+    await expect(page).toHaveURL(new RegExp(`container=${'b'.repeat(64)}`));
+    await expect(page.locator('.observability-main')).toHaveAttribute('data-history-state', 'loading');
+    await expect(filters).toHaveAttribute('data-loading-probe', 'preserved');
+    await expect(page.getByRole('heading', { name: 'CPU usage', exact: true })).toBeVisible();
+    expect(await page.locator('.chart-axis').allTextContents()).toEqual(axes);
+    await expect(containers.getByRole('link')).toHaveCount(4);
+    expect(inventoryRequests).toBe(0);
+    if (testInfo.project.name === 'chromium') {
+      for (const theme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: theme });
+        for (const [label, width, height] of [['desktop', 1440, 900], ['compact', 390, 844]]) {
+          await page.setViewportSize({ width, height });
+          expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+          await page.screenshot({ path: `test-results/granular-history-${label}-${theme}.png`, fullPage: true });
+        }
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
+  } finally {
+    releaseHistory();
+  }
+  await expect(page.getByRole('button', { name: 'Retry history', exact: true })).toBeVisible();
+  await expect(page.locator('[data-live-status]')).toHaveAttribute('data-live-state', 'stale');
+  await expect(page.getByRole('heading', { name: 'CPU usage', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Retry history', exact: true }).click();
+  await expect(page.locator('[data-timeline]')).toHaveAttribute('data-container', 'b'.repeat(64));
+  await expect(page.locator('.observability-main')).not.toHaveAttribute('data-history-state');
+  await expect(filters).toHaveAttribute('data-loading-probe', 'preserved');
+  expect(inventoryRequests).toBe(0);
+  await page.getByRole('link', { name: 'Refresh Docker names & filters', exact: true }).click();
+  await expect(page.locator('.observability-main')).not.toHaveAttribute('data-history-state');
+  await expect(page.locator('[data-timeline]')).toHaveAttribute('data-container', 'b'.repeat(64));
+  expect(inventoryRequests).toBe(1);
+  await page.goBack();
+  await expect(page.locator('[data-timeline]')).toHaveAttribute('data-container', 'a'.repeat(64));
+  expect(inventoryRequests).toBe(1);
+  holdNextB = true;
+  await containers.getByRole('link').nth(1).click();
+  await expect.poll(() => holdNextB).toBe(false);
+  try {
+    await containers.getByRole('link').nth(2).click();
+    await expect(page.locator('[data-timeline]')).toHaveAttribute('data-container', 'c'.repeat(64));
+  } finally {
+    releaseStale();
+  }
+  await staleDone;
+  await expect(page.locator('[data-timeline]')).toHaveAttribute('data-container', 'c'.repeat(64));
+  expect(inventoryRequests).toBe(1);
+});
+
+test('replacement legend labels preserve hidden metric series', async ({ page }) => {
+  let replacement = false;
+  await page.route('**/containers/observability**', route => {
+    if (new URL(route.request().url()).pathname.endsWith('/history') && replacement) {
+      const body = observabilityHistoryFixtures[0].replaceAll(
+        '&#34;Receive&#34;', '&#34;Container replacement · Receive&#34;');
+      expect(body).not.toBe(observabilityHistoryFixtures[0]);
+      return route.fulfill({ status: 200, contentType: 'text/html', body });
+    }
+    return serveObservability(route);
+  });
+  await page.goto('/containers/observability');
+  await expect(page.locator('[data-live-status]')).toContainText('Following · updated');
+  const series = page.locator('.observability-charts .chart-series-details').nth(2);
+  await series.locator('summary').click();
+  await series.getByRole('button', { name: 'Receive', exact: true }).click();
+  replacement = true;
+  await page.getByRole('button', { name: 'Pause following latest history' }).click();
+  await page.getByRole('button', { name: 'Resume following latest history' }).click();
+  await expect(series.getByRole('button', { name: 'Container replacement · Receive', exact: true }))
+    .toHaveAttribute('aria-pressed', 'false');
+});
+
+test('container-list transport failures keep panel frames and expose a local retry', async ({ page }) => {
   let inventoryRequests = 0;
   await page.route('**/containers/observability**', async route => {
     const url = new URL(route.request().url());
@@ -693,9 +806,10 @@ test('fresh metadata stays pending on failure and preserves selected retained hi
   await expect(timeline).toHaveAttribute('data-container', 'a'.repeat(64));
   await expect(page.locator('.inventory-filter-controls')).toHaveAttribute('disabled', '');
   await expect(page.locator('[data-inventory-status]')).toContainText('Fresh Docker metadata is unavailable');
-  await expect(page.getByRole('navigation', { name: 'Filtered containers' }).getByRole('link')).toHaveCount(4);
-  await expect(page.locator('.timeline-events')).toContainText('Observed healthy on reconnect');
-  await expect(page.locator('[data-live-status]')).toContainText(/Following|Reconnecting/);
+  await expect(page.getByRole('navigation', { name: 'Filtered containers' }).getByRole('link')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Retry container list' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'CPU usage', exact: true })).toBeVisible();
+  await expect(page.locator('.observability-main')).toHaveAttribute('data-history-state', 'error');
 });
 
 test('fresh filters mark an excluded explicit identity unavailable without substituting history', async ({ page }) => {
@@ -738,7 +852,8 @@ test('fresh metadata loading resolves filters without changing the displayed ide
   await expect(filters).toHaveAttribute('disabled', '');
   const timeline = page.locator('[data-timeline]');
   await expect(timeline).toHaveAttribute('data-container', 'a'.repeat(64));
-  expect(await page.locator('.timeline-events').innerText()).toContain('Observed healthy on reconnect');
+  await expect(page.getByRole('heading', { name: 'CPU usage', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Filtered containers' }).getByRole('link')).toHaveCount(0);
   releaseInventory();
   await expect(filters).not.toHaveAttribute('disabled', '');
   await expect(page.locator('[data-inventory-status]')).toContainText('Synthetic read-only snapshot');

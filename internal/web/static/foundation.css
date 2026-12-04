@@ -471,6 +471,20 @@ circle.chart-line { fill: currentColor; stroke: none; }
 .observability-logs, .observability-records:has(input[value="logs"]:checked) .timeline-events { display: none; }
 .observability-records:has(input[value="logs"]:checked) .observability-logs { display: block; }
 .observability-inventory, #dashboard-live-content, .workspace-content { display: contents; }
+.panel-loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px; color: var(--muted); font-size: 12px; }
+.panel-loading[hidden] { display: none; }
+.observability-container-list[hidden] { display: none; }
+.history-panel-message { position: absolute; inset: 0; pointer-events: none; text-align: center; }
+.history-panel-message::before { content: ""; flex: 0 0 12px; height: 12px; border: 2px solid var(--border); border-top-color: var(--blue); border-radius: 50%; animation: workspace-spin .8s linear infinite; }
+[data-history-state="error"] .history-panel-message::before { display: none; }
+[data-history-state] .timeline-events, [data-history-state] .observability-logs { position: relative; min-height: 100px; }
+[data-history-state] .chart-message,
+[data-history-state] .chart-plot,
+[data-history-state] .chart-data > :not(.chart-axis),
+[data-history-state] .timeline-rail > :not(.history-panel-message),
+[data-history-state] .timeline-events > :not(.section-heading):not(.observability-record-columns):not(.history-panel-message),
+[data-history-state] .observability-logs > :not(.section-heading):not(.observability-record-columns):not(.history-panel-message) { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .history-panel-message::before { animation: none; } }
 .workspace-loading { grid-column: 2 / -1; }
 .workspace-loading-state { display: flex; align-items: center; gap: 10px; margin: 20px 0; color: var(--muted); }
 .workspace-loading-state[hidden], .workspace-spinner[hidden] { display: none; }

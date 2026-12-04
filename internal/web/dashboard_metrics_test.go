@@ -541,7 +541,7 @@ func TestSyntheticDashboardPreview(t *testing.T) {
 		}
 	}
 	if directory := os.Getenv("CMP_UI_PREVIEW_DIR"); directory != "" {
-		pendingContainers, pendingSelected, pendingFilters, err := server.observabilityContainers(
+		_, pendingSelected, pendingFilters, err := server.observabilityContainers(
 			ctx, start, end, nil, url.Values{}, false,
 		)
 		if err != nil {
@@ -552,7 +552,7 @@ func TestSyntheticDashboardPreview(t *testing.T) {
 		pending := httptest.NewRecorder()
 		server.render(pending, pageData{
 			Title: "Synthetic pending observability preview", View: "observability",
-			Username: "Preview", Initial: "P", ObservedContainers: pendingContainers,
+			Username: "Preview", Initial: "P", HistoryLoading: true,
 			SelectedContainer: pendingSelected, Filters: pendingFilters, Charts: pendingCharts,
 			MetricsStatus: pendingStatus, Timeline: pendingTimeline,
 			LogHistory:   server.dashboardLogs(ctx, start, end, pendingSelected),

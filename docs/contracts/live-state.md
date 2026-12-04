@@ -140,6 +140,8 @@ reject stale responses after a newer selection.
 
 This is bounded implementation authorization for Observability, not a change to
 collection, retention, authentication, other pages or source enablement.
+The local implementation has focused browser evidence; broader validation
+limits are recorded in [verification](../verification.md#granular-observability-loading-live-001-2026-12-04).
 
 ### LIVE-002: On-Demand Read-Only Runtime Snapshot
 
@@ -1003,6 +1005,11 @@ container recreation, Compose-file rewrites, lifecycle execution or linking
 state/event/log histories. Compose's project/service labels are normative;
 replica and one-off labels are Docker Compose implementation evidence, not
 additional Compose Specification guarantees.
+
+**Enforcement:** The bounded numeric slice is implemented with focused race,
+reopen, isolation, ambiguity, cleanup and identity-failure evidence. It does not
+establish live-host replacement outcomes or whole-contract fulfillment; see
+[verification](../verification.md#replacement-numeric-history-live-011-2026-12-04).
 
 ## Dependencies
 

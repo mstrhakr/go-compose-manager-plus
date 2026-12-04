@@ -132,8 +132,12 @@ These totals cover collected containers, not the Docker host's total usage.
 For individual history, open <strong>Containers &gt; Observability</strong>,
 apply filters in the first sidebar, and select a name in the second sidebar.
 Without an explicit selection, the first available filtered identity is selected
-by default. The page shows a loading indicator while fresh names and stored
-history are loaded. If Docker metadata is unavailable, available history is
+by default. Filters and chart frames appear immediately; the container list and
+selected history load with their own indicators. Switching containers updates
+history only, leaving the filters, list, chart headings and axes in place while
+plots and records load. A failed list or history request offers its own retry.
+Browser back/forward restores the selection without a full page reload.
+If Docker metadata is unavailable, available history is
 shown by retained ID with a warning and a retry link; filters stay disabled and unknown facets
 are not treated as an empty result or applied to a broader list. If the fresh
 result excludes an explicitly selected identity, the view reports it unavailable

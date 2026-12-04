@@ -380,8 +380,18 @@ The bottom arrow selects the fixed window end, not live following. The view
 does not claim Docker event history is complete. Signed-in page requests first
 render a lightweight shell; an authenticated request then loads the workspace
 without replacing the navigation rail. The browser times out the initial
-workspace request after 30 seconds and offers a retry. JavaScript is required. Observability
-loads a fresh snapshot and stored history before showing the content. If Docker
+workspace request after 30 seconds and offers a retry. JavaScript is required.
+Observability instead renders filter controls and stable history frames in its
+initial shell without reading Docker or stored history. Its inventory request
+loads fresh names and filter facets, then selected history loads separately.
+Container selection and same-filter browser back/forward navigation request only
+history, preserving the filter/list DOM and visible chart headings/axes.
+Pending plots and records are masked with local indicators; failures expose
+local retries. Selection invalidation rejects obsolete responses, and a failed
+request is not reported as a successful refresh merely because it completed.
+Selected chart-series controls use physical-ID/metric keys so replacement
+legend-label changes do not reset existing visibility choices.
+Observability display requests time out after 15 seconds. If Docker
 is unavailable, retained identities are shown with a warning and pending
 filters do not apply incomplete metadata. Overview and selected-container history use separate GET
 fragments to refresh stored records; they do not call Docker or start collectors.

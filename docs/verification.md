@@ -2556,5 +2556,61 @@ conflicting evidence rollback, overlap/active-duplicate isolation, identity
 expiry and pressure eviction. Migration regressions passed in the same metrics
 invocation (204.894 seconds). Docker identity/inventory tests passed separately,
 including malformed/missing identity rejection. Contract structure and
-whitespace checks passed. Broader race suites and completed-app gates remain
-pending; these synthetic fixtures do not establish live-host replacement proof.
+whitespace checks passed. Final focused race tests passed for metrics (137.421
+seconds), web (103.760 seconds) and runtime (1.028 seconds), including a denied
+engine-identity lookup that logs a warning while numeric capture succeeds.
+These synthetic fixtures do not establish live-host replacement proof.
+
+## Granular Observability Loading (LIVE-001, 2026-12-04)
+
+Same branch/base as LIVE-011 above; evidence applies to the UI commit containing
+this record, following numeric commits `d414c33` and `261294a`.
+
+- The authenticated initial shell renders filters and history frames without a
+  Docker or stored-history read. Inventory and selected history load separately.
+  Selection changes only history; filter/list DOM, headings and axes remain
+  visible. Plot/record loading and retry states remain local.
+- Final browser selection: **15 passed in 58.4 seconds**, covering Chromium,
+  WebKit and touch/mobile Chromium. Cases exercise keyboard/touch selection,
+  delayed and failed history, local retry, refresh preserving selection,
+  same-filter back navigation without inventory reload, late response rejection,
+  replacement legend changes preserving hidden series, metadata loading/errors
+  and excluded explicit selections without substituted history.
+- Real templates/assets and the production CSP were used with explicitly
+  synthetic data. Desktop (1440 x 900) and compact (390 x 844), light/dark
+  screenshots were captured and opened against the private owner references.
+  The former whole-workspace spinner is deliberately replaced by retained
+  filters, list, chart frames/labels and local indicators. A second comparison
+  removed stale record counts during loading. No pixel-equivalence claim or
+  private reference publication.
+- `go vet ./...`, `go build ./...`, `make docs`, `make check-contracts`,
+  Node unit tests (17), HTTP tests (7), embedded asset checks, script syntax and
+  whitespace checks passed separately after implementation.
+
+### Broader Gate Failures And Limits
+
+- `make check QUIET=1` **failed** in the metrics race suite (611.533 seconds).
+  Other Go packages passed, including web (211.036 seconds). Metrics reported
+  timed state/log capture failures and quiet-stream flush failures, then reached
+  its cumulative ten-minute deadline during a reconnect test. The gate stopped
+  before build, Node, browser, asset and contract phases; separately executed
+  checks above do not turn this full gate into a pass.
+- The same three timed collector/event/log tests failed on untouched base
+  `b69eff6` in a detached worktree (29.924 seconds), as well as on the changed
+  tree (27.601 seconds). This establishes those specific baseline failures on
+  this host, not a baseline classification for every metrics failure. The
+  comparison worktree was removed; durability and deadlines were not weakened.
+- The broader browser attempt was stopped after repeated Firefox request/load
+  timeouts. A focused Firefox retry also failed before the initial history
+  refresh completed; its trace did not establish the product-side cause.
+  Firefox alignment remains unverified, not passed or declared a baseline.
+- The full authenticated Chromium scenario exercised the new loading/retry
+  stages, then failed at the existing touch discovery `Scan complete`
+  notification assertion. An earlier attempt exhausted the scenario's overall
+  deadline. This full scenario remains failed; no discovery behavior was changed.
+- A final three-engine focused run initially could not start its server within
+  60 seconds while Go validation was active. Rerunning after Go completed passed
+  all 15 cases above. No browser runners overlapped.
+- No new live Docker replacement, container mutation, image release, native
+  non-Linux test or hosted protected-gate evidence was produced. Delivery remains
+  blocked on the broader validation failures; no protection was bypassed.

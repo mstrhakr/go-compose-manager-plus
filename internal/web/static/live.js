@@ -6,6 +6,9 @@ function initializeLive(root) {
 
   const status = page.querySelector('[data-live-status]');
   const toggle = page.querySelector('[data-live-toggle]');
+  const historyRetry = page.querySelector('[data-history-retry]');
+  const inventory = page.classList.contains('observability-main')
+    ? document.getElementById('observability-inventory') : null;
   const targetID = page.classList.contains('dashboard-main')
     ? 'dashboard-live-content'
     : 'observability-live-content';
@@ -21,6 +24,108 @@ function initializeLive(root) {
   let refreshTimer;
   let pendingView;
   let requestContainer = '';
+  let inventoryPending = Boolean(inventory?.hasAttribute('hx-get'));
+  const requestTokens = new WeakMap();
+  function inventoryScope(url) {
+    const query = new URL(url, window.location.href).searchParams;
+    query.delete('container');
+    query.delete('runtime');
+    query.sort();
+    return query.toString();
+  }
+  let currentInventoryScope = inventoryScope(window.location.href);
+
+  function showHistoryState(state, message = '') {
+    if (!inventory) return;
+    if (state) page.dataset.historyState = state;
+    else delete page.dataset.historyState;
+    const target = currentTarget();
+    if (!target) return;
+    target.setAttribute('aria-busy', String(state === 'loading'));
+    for (const controls of target.querySelectorAll('.timeline-zoom, .timeline-latest')) {
+      controls.inert = Boolean(state);
+    }
+    if (historyRetry) historyRetry.hidden = state !== 'error';
+    for (const panel of target.querySelectorAll('.chart, .timeline-rail, .timeline-events, .observability-logs')) {
+      let note = panel.querySelector(':scope > .history-panel-message');
+      if (!state) {
+        note?.remove();
+        continue;
+      }
+      if (!note) {
+        note = document.createElement('div');
+        note.className = 'history-panel-message panel-loading';
+        panel.append(note);
+      }
+      note.textContent = message || (state === 'loading' ? 'Loading history...' : 'History unavailable. Use Retry history.');
+    }
+    if (state) {
+      for (const label of target.querySelectorAll('.section-heading > span')) {
+        label.textContent = state === 'loading' ? 'Loading' : 'Unavailable';
+      }
+      const heading = target.querySelector('#observability-timeline-title');
+      if (heading) heading.textContent = 'Last hour';
+    }
+  }
+
+  function syncSelection(id) {
+    page.dataset.liveContainer = id;
+    let selected;
+    for (const link of inventory.querySelectorAll('[data-container-id]')) {
+      if (link.dataset.containerId === id) {
+        link.setAttribute('aria-current', 'page');
+        selected = link;
+      } else link.removeAttribute('aria-current');
+    }
+    const label = page.querySelector('[data-selected-container-label]');
+    if (label) label.textContent = selected ? `${selected.dataset.containerLabel} · ` : '';
+    const input = inventory.querySelector('input[name="container"]');
+    if (input) input.value = id;
+    const refresh = inventory.querySelector('.inventory-refresh-link');
+    if (refresh) {
+      const url = new URL(refresh.href, window.location.href);
+      if (id) url.searchParams.set('container', id);
+      else url.searchParams.delete('container');
+      refresh.href = url.pathname + url.search;
+    }
+  }
+
+  function selectContainer(id, href, push = true) {
+    cancelTimer();
+    invalidateRequest();
+    syncSelection(id);
+    following = true;
+    failed = false;
+    lastUpdated = undefined;
+    showHistoryState('loading');
+    if (href && push) window.history.pushState(null, '', href);
+    renderFollowingStatus();
+    refreshRequested = true;
+    schedule(0);
+  }
+
+  function refreshInventory(url, push = false) {
+    cancelTimer();
+    invalidateRequest();
+    following = true;
+    inventoryPending = true;
+    failed = false;
+    showHistoryState('loading', 'Waiting for container selection...');
+    const requestURL = new URL(url, window.location.href);
+    if (push) window.history.pushState(null, '', requestURL.pathname + requestURL.search);
+    syncSelection(requestURL.searchParams.get('container') || '');
+    renderFollowingStatus();
+    requestURL.pathname = '/containers/observability/inventory';
+    requestURL.searchParams.delete('runtime');
+    window.htmx.ajax('GET', requestURL.pathname + requestURL.search, {
+      source: inventory, target: inventory, swap: 'innerHTML',
+    }).catch(error => {
+      console.error('Unable to refresh container inventory:', error);
+      renderStatus('Container list could not be loaded. Retry the container list.', 'stale');
+      const retry = inventory.querySelector('[data-inventory-retry]');
+      if (retry) retry.hidden = false;
+    });
+  }
 
   function displayTime(value) {
     return value?.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' }) || '';
@@ -37,6 +142,8 @@ function initializeLive(root) {
       renderStatus(`Paused · showing history through ${displayTime(lastUpdated) || 'the last successful refresh'}${failed ? ' · last refresh failed; history is stale.' : ''}.`, failed ? 'stale' : 'paused');
     } else if (!visible) {
       renderStatus(`Following paused while this tab is hidden · last update ${displayTime(lastUpdated) || 'not yet confirmed'}${failed ? ' · history is stale' : ''}.`, failed ? 'stale' : 'paused');
+    } else if (inventoryPending && page.dataset.historyState) {
+      renderStatus('Loading container list and filter metadata before selected history.', 'loading');
     } else if (inFlight) {
       renderStatus(failed
         ? `Reconnecting · history is stale; retrying stored history · last successful update ${displayTime(lastUpdated) || 'not yet confirmed'}.`
@@ -72,7 +179,7 @@ function initializeLive(root) {
 
   function schedule(delay = interval) {
     cancelTimer();
-    if (!following || !visible) return;
+    if (!following || !visible || inventoryPending) return;
     if (inFlight) {
       refreshRequested = true;
       return;
@@ -86,7 +193,7 @@ function initializeLive(root) {
     for (const chart of target.querySelectorAll('[data-chart]')) {
       const key = chart.closest('.chart-panel')?.getAttribute('aria-labelledby') || '';
       const labels = [...chart.querySelectorAll('.chart-series-list button[aria-pressed="false"]')]
-        .map(button => button.textContent);
+        .map(button => button.dataset.seriesKey || button.textContent);
       const details = [...chart.querySelectorAll('details')].map(item => item.open);
       charts.set(key, { labels, details });
     }
@@ -119,7 +226,8 @@ function initializeLive(root) {
       const state = saved.charts.get(key);
       if (!state) continue;
       for (const label of state.labels) {
-        const button = [...chart.querySelectorAll('.chart-series-list button')].find(item => item.textContent === label);
+        const button = [...chart.querySelectorAll('.chart-series-list button')]
+          .find(item => (item.dataset.seriesKey || item.textContent) === label);
         if (button?.getAttribute('aria-pressed') === 'true') button.click();
       }
       const details = chart.querySelectorAll('details');
@@ -191,10 +299,6 @@ function initializeLive(root) {
       if (token !== generation) return;
       if (xhr?.status >= 400) {
         markFailure(token);
-      } else if (!lastUpdated) {
-        lastUpdated = new Date();
-        failed = false;
-        renderFollowingStatus();
       }
     }).catch(() => markFailure(token)).finally(() => {
       inFlight = false;
@@ -212,6 +316,7 @@ function initializeLive(root) {
   function markFailure(token) {
     if (token !== generation) return;
     failed = true;
+    if (page.dataset.historyState) showHistoryState('error');
     const previous = displayTime(lastUpdated);
     renderStatus(`Reconnecting · history is stale${previous ? `; last successful update ${previous}` : ''}.`, 'stale');
   }
@@ -220,7 +325,7 @@ function initializeLive(root) {
     const target = event.detail?.target;
     if (target?.id !== targetID) return;
     const xhr = event.detail.xhr;
-    const stale = activeGeneration !== generation ||
+    const stale = (requestTokens.get(xhr) ?? activeGeneration) !== generation ||
       !following || !visible || requestContainer !== (page.dataset.liveContainer || '');
     if (stale || xhr?.status >= 400) {
       event.detail.shouldSwap = false;
@@ -233,6 +338,7 @@ function initializeLive(root) {
   document.addEventListener('htmx:afterSwap', event => {
     const target = event.detail?.target;
     if (target?.id === targetID) {
+      showHistoryState('');
       restoreView(currentTarget(), pendingView);
       pendingView = undefined;
       interval = Number(currentTarget()?.dataset.refreshInterval) || interval;
@@ -242,26 +348,35 @@ function initializeLive(root) {
       return;
     }
     if (target?.id !== 'observability-inventory') return;
+    inventoryPending = false;
+    currentInventoryScope = inventoryScope(window.location.href);
+    if (toggle) toggle.disabled = false;
     const selected = target.querySelector('[data-container-id][aria-current="page"]');
-    const label = selected?.dataset.containerLabel || '';
-    const labelTarget = document.querySelector('[data-selected-container-label]');
-    if (labelTarget) labelTarget.textContent = label ? `${label} · ` : '';
-    if (selected && !page.dataset.liveContainer) {
-      page.dataset.liveContainer = selected.dataset.containerId;
+    if (inventory) syncSelection(page.dataset.liveContainer || selected?.dataset.containerId || '');
+    if (page.dataset.liveContainer) {
       const url = new URL(window.location.href);
       url.searchParams.set('container', page.dataset.liveContainer);
       window.history.replaceState(null, '', `${url.pathname}${url.search}`);
-      generation++;
-      refreshRequested = true;
-      if (inFlight) window.htmx.trigger(page, 'htmx:abort');
-      schedule(0);
     }
+    invalidateRequest();
+    refreshRequested = true;
+    schedule(0);
   });
 
   for (const eventName of ['htmx:responseError', 'htmx:sendError', 'htmx:timeout']) {
     document.addEventListener(eventName, event => {
       const requestTarget = event.detail?.target;
       if (requestTarget?.id === 'observability-inventory') {
+        inventoryPending = true;
+        const loading = requestTarget.querySelector('[data-inventory-loading]');
+        if (loading) loading.hidden = true;
+        const retry = requestTarget.querySelector('[data-inventory-retry]');
+        if (retry) retry.hidden = false;
+        const list = requestTarget.querySelector('.observability-container-list');
+        if (list) {
+          list.replaceChildren();
+          list.hidden = false;
+        }
         const note = requestTarget.querySelector('[data-inventory-status]');
         if (note && event.detail?.xhr?.status === 404) {
           following = false;
@@ -269,14 +384,18 @@ function initializeLive(root) {
           invalidateRequest();
           const message = 'The selected container is unavailable in this filtered view. Clear filters or choose another container; no other history was substituted.';
           note.textContent = message;
-          currentTarget()?.replaceChildren(document.createTextNode(message));
+          showHistoryState('error', 'Selection unavailable in these filters.');
+          for (const chart of currentTarget()?.querySelectorAll('[data-chart]') || []) {
+            delete chart.dataset.chartSeries;
+          }
           renderStatus(message, 'stale');
           if (toggle) toggle.disabled = true;
         } else if (note) {
-          note.textContent = 'Fresh Docker metadata is unavailable. Retained IDs remain historical only; filters are still pending. Use Refresh Docker names & filters to retry synchronously.';
+          note.textContent = 'Fresh Docker metadata is unavailable. Retry the container list or refresh Docker names & filters.';
+          showHistoryState('error', 'Waiting for an available container list.');
         }
       }
-      if (requestTarget?.id === targetID) markFailure(activeGeneration);
+      if (requestTarget?.id === targetID) markFailure(requestTokens.get(event.detail.xhr) ?? activeGeneration);
     });
   }
 
@@ -315,13 +434,56 @@ function initializeLive(root) {
   });
 
   if (page.classList.contains('observability-main')) {
-    const inventory = document.getElementById('observability-inventory');
+    document.addEventListener('htmx:beforeRequest', event => {
+      if (event.detail?.target?.id === targetID) requestTokens.set(event.detail.xhr, generation);
+      if (event.detail?.target?.id !== 'observability-inventory') return;
+      inventoryPending = true;
+      const loading = inventory.querySelector('[data-inventory-loading]');
+      if (loading) loading.hidden = false;
+      const retry = inventory.querySelector('[data-inventory-retry]');
+      if (retry) retry.hidden = true;
+      const list = inventory.querySelector('.observability-container-list');
+      if (list) list.hidden = true;
+    });
     inventory?.addEventListener('htmx:beforeSwap', event => {
       if (event.detail?.target?.id === 'observability-inventory') {
         const xhr = event.detail.xhr;
         if (xhr?.status >= 400) event.detail.shouldSwap = false;
       }
     });
+    inventory?.addEventListener('click', event => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target.closest('a');
+      if (link?.matches('[data-container-id]')) {
+        event.preventDefault();
+        selectContainer(link.dataset.containerId, link.getAttribute('href'));
+      } else if (link?.matches('.inventory-refresh-link, .filter-heading a')) {
+        event.preventDefault();
+        refreshInventory(link.href, link.matches('.filter-heading a'));
+      } else if (event.target.closest('[data-inventory-retry]')) {
+        refreshInventory(window.location.href);
+      }
+    });
+    inventory?.addEventListener('submit', event => {
+      const form = event.target;
+      if (!(form instanceof HTMLFormElement)) return;
+      event.preventDefault();
+      const url = new URL(form.action, window.location.href);
+      url.search = new URLSearchParams(new FormData(form)).toString();
+      refreshInventory(url, true);
+    });
+    window.addEventListener('popstate', () => {
+      if (!inventoryPending && inventoryScope(window.location.href) === currentInventoryScope) {
+        const id = new URL(window.location.href).searchParams.get('container') ||
+          inventory.querySelector('[data-container-id]')?.dataset.containerId || '';
+        selectContainer(id);
+      } else refreshInventory(window.location.href);
+    });
+    historyRetry?.addEventListener('click', () => {
+      if (inventoryPending) refreshInventory(window.location.href);
+      else selectContainer(page.dataset.liveContainer || '');
+    });
+    if (page.dataset.historyState) showHistoryState('loading');
   }
 
   renderFollowingStatus();

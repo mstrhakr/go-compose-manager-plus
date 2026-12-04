@@ -20,7 +20,7 @@
   <summary class="sidebar-toggle" id="inventory-filter-toggle"><span class="sidebar-collapse-label">Collapse filters</span><span class="sidebar-expand-label">Expand filters</span></summary>
   <div class="sidebar-content" tabindex="0" role="region" aria-label="Inventory filter content">
   {{template "view-navigation" .SubviewNav}}
-  {{if eq .View "observability"}}<p class="inventory-metadata-status" data-inventory-status role="status" aria-live="polite">{{if .InventoryReady}}{{.RuntimeMessage}}{{else if eq .RuntimeState "Unavailable"}}{{.RuntimeMessage}} Retained IDs are historical only; filters remain unavailable.{{else}}Loading fresh Docker names and filter metadata. Retained IDs are historical only.{{end}}</p>{{end}}
+  {{if eq .View "observability"}}<p class="inventory-metadata-status" data-inventory-status role="{{if eq .RuntimeState "Unavailable"}}alert{{else}}status{{end}}" aria-live="polite">{{if .InventoryReady}}{{.RuntimeMessage}}{{else if eq .RuntimeState "Unavailable"}}{{.RuntimeMessage}} Filters remain unavailable; retry Docker names and filters below.{{else}}Loading fresh Docker names and filter metadata.{{end}}</p>{{end}}
   <div class="filter-heading"><h2 id="filter-title">Filters</h2><a href="{{.Filters.Path}}">Clear filters</a></div>
   <form action="{{.Filters.Path}}" method="get">
     {{if eq .View "observability"}}<input type="hidden" name="container" value="{{.SelectedContainer}}">{{end}}
