@@ -47,7 +47,7 @@ func TestMetricsSettingsAuthenticatedConfiguration(t *testing.T) {
 	}
 	handler := Handler(manager, discovery.NewStore(db.SQL), store, collector, origin, nil, logger, nil)
 	cookies := map[string]*http.Cookie{}
-	response := perform(handler, http.MethodGet, "/settings", nil, cookies, "")
+	response := performLoaded(handler, http.MethodGet, "/settings", nil, cookies, "")
 	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/login" {
 		t.Fatalf("anonymous settings = %d %q", response.Code, response.Header().Get("Location"))
 	}
@@ -57,7 +57,7 @@ func TestMetricsSettingsAuthenticatedConfiguration(t *testing.T) {
 	if response.Code != http.StatusSeeOther {
 		t.Fatalf("login = %d", response.Code)
 	}
-	response = perform(handler, http.MethodGet, "/settings", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/settings", nil, cookies, "")
 	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/setup/password" {
 		t.Fatalf("password gate = %d %q", response.Code, response.Header().Get("Location"))
 	}
@@ -67,7 +67,7 @@ func TestMetricsSettingsAuthenticatedConfiguration(t *testing.T) {
 	if response.Code != http.StatusSeeOther {
 		t.Fatalf("password change = %d", response.Code)
 	}
-	response = perform(handler, http.MethodGet, "/settings", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/settings", nil, cookies, "")
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Disabled; no background metrics collection") ||
 		!strings.Contains(response.Body.String(), `aria-label="Settings categories"`) {
 		t.Fatalf("settings page = %d %q", response.Code, response.Body.String())
@@ -112,7 +112,7 @@ func TestMetricsSettingsAuthenticatedConfiguration(t *testing.T) {
 	if err != nil || saved.Enabled || saved.Profile != metrics.ProfileCustom || saved.Scope != metrics.ScopeActivated || saved.Interval != 250*time.Millisecond || saved.Revision != 2 {
 		t.Fatalf("custom settings = %#v, %v", saved, err)
 	}
-	response = perform(handler, http.MethodGet, "/settings", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/settings", nil, cookies, "")
 	if !strings.Contains(response.Body.String(), `value="250ms"`) || !strings.Contains(response.Body.String(), `value="20"`) ||
 		!strings.Contains(response.Body.String(), `value="MB" selected`) || !strings.Contains(response.Body.String(), `value="2"`) {
 		t.Fatalf("settings reload = %d %q", response.Code, response.Body.String())

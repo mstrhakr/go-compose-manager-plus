@@ -99,6 +99,34 @@ endpoint, heartbeat or fallback protocol. Concrete adaptive limits and
 implementation mechanisms require executed evidence, not an assumed freshness
 SLA or a claim that the collector achieves its nominal target interval.
 
+#### Observability Initial Loading Amendment (2026-12-03)
+
+The owner replaced the history-first *presentation* above for the initial
+Observability view: return the page shell promptly, display an accessible
+loading indicator, and load names, filters and stored history asynchronously.
+Do not flash an interim ID-only container list while the fresh view is loading.
+Once the initial load succeeds, present the completed view and retain existing
+live-following behavior and explicit selection/filter scope.
+
+If fresh Docker names cannot be obtained, automatically show available stored
+history by retained identity instead of blocking the user. Prominently warn
+that names and filter metadata are unavailable and offer a retry. A failed
+history read must likewise be visible rather than an indefinite spinner or a
+success-shaped empty result. Disabled sources and genuinely empty results are
+valid ready states. The initial approval did not change Overview, collection, retention or
+aggregate semantics.
+
+The owner subsequently clarified on 2026-12-03 that the shell-first loading
+pattern should apply across all signed-in pages, with loading indicators until
+their content is ready. Login and initial password setup remain immediate.
+This extends the presentation change to Overview, projects, containers and
+settings; it does not change their underlying operations or data semantics.
+The owner further chose to require JavaScript for signed-in pages rather than
+maintain a no-JavaScript navigation fallback. Clearly communicate the
+requirement when JavaScript is disabled. Login and initial password setup
+remain immediate. This supersedes the earlier manual-load fallback for
+Observability.
+
 ### LIVE-002: On-Demand Read-Only Runtime Snapshot
 
 On explicit request, show the current Docker container states for each discovered

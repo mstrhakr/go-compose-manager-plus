@@ -33,6 +33,8 @@ type pageData struct {
 	RuntimeMessage       string
 	RuntimeState         string
 	InventoryReady       bool
+	LoadingShell         bool
+	InitialLoadURL       string
 	InventoryURL         string
 	InventoryRefreshURL  string
 	LiveRefreshInterval  int

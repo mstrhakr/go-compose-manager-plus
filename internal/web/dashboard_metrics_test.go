@@ -161,6 +161,20 @@ func TestObservabilityPendingMetadataDoesNotApplyUnknownFiltersOrChangeSelection
 		available[0].Label != "Container "+first[:12] {
 		t.Fatalf("retained-ID fallback = %#v, selected %q, error %v", available, selected, err)
 	}
+	server.pages = template.Must(template.ParseFS(content, "templates/*.html", "templates/partials/*.html"))
+	response := httptest.NewRecorder()
+	server.render(response, pageData{
+		View: "observability", ObservedContainers: available, SelectedContainer: selected,
+		RuntimeState: "Unavailable", RuntimeMessage: "Docker status unavailable.",
+		InventoryRefreshURL: "/containers/observability?runtime=1",
+	})
+	body := response.Body.String()
+	if !strings.Contains(body, `role="alert">Docker status unavailable.`) ||
+		!strings.Contains(body, "Retained history, if available, is shown by ID") ||
+		!strings.Contains(body, `data-container-id="`+first+`"`) ||
+		!strings.Contains(body, "Retry Docker names and filters") {
+		t.Fatalf("retained history lacks a visible Docker failure warning: %s", body)
+	}
 	filtered, pendingSelection, filters, err := server.observabilityContainers(
 		ctx, start, end, nil, url.Values{"state": {"running"}}, false,
 	)

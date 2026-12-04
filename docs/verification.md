@@ -94,6 +94,7 @@ pending `feat/local-auth` work before delivery.
   bridge port from this development environment, so no additional HTTP
   authentication result is claimed beyond the container verification recorded
   above.
+
 - Initial PR CI found that the Windows test incorrectly expected POSIX mode
   bits, and the container smoke job omitted the required bootstrap credentials.
   The test now checks POSIX mode only on applicable systems; both validation
@@ -2447,3 +2448,64 @@ reached cumulative test deadlines. This action failure was not independently
 reproduced on the unchanged baseline and is not classified as such. The scoped
 web and collector results above do not turn that local full gate green.
 The branch must still pass protected hosted validation on its final revision.
+
+## Signed-In Workspace Loading
+
+Date: 2026-12-03. Branch: `fix/observability-initial-loading`, based on
+`ac11fc8`. The owner approved shell-first loading for signed-in pages,
+automatic warned history-by-ID fallback when Docker names fail, and a
+JavaScript requirement for signed-in pages. Login and initial password setup
+remain immediate.
+
+- `go test -race -count=1 ./internal/web`, `make check-assets`,
+  `make check-contracts`, and `make docs` passed after the final changes.
+- The authenticated Chromium workflow passed with a delayed initial response,
+  failure and retry, unavailable identity, a missing Docker socket, disabled
+  JavaScript, responsive interaction and a deep-linked resource drawer.
+  Handler and synthetic-history tests separately exercise retained IDs,
+  unavailable metadata, filtered scope and the visible warning.
+- Nineteen synthetic production-template Chromium preview cases passed.
+  Desktop and compact captures in both themes were compared with earlier
+  private captures; the initial compact loading layout was corrected and
+  recaptured. These fixtures do not establish live Docker collection behavior.
+- `make check` during implementation passed vet, all Go race packages, build,
+  Node tests and HTTP tests, but failed the browser matrix. An overlapping local Playwright run
+  removed two Firefox trace files; the affected Firefox cases passed in
+  isolated reruns. Two WebKit layering tests exceeded their deadlines.
+  One affected WebKit case also timed out in an isolated copy of unchanged
+  `ac11fc8` on this host. The full local gate is not green; hosted browser
+  checks and sustained slow-host behavior remain unverified.
+
+### Loading Review Follow-Up
+
+Review of `7218337` found that a deep-linked resource drawer was visible after
+the workspace's out-of-band insertion but never initialized. Its tabs and focus
+handling were absent, and narrow-screen content was not modal. The drawer now
+initializes after the workspace swap as well as a direct details swap.
+
+The strengthened authenticated Chromium workflow failed on the missing Overview
+tab before the fix and passed afterward. It verifies tab selection, hidden
+inactive panels, selected-row highlighting, heading focus and modal behavior
+after a compact reload. Desktop and compact screenshots were inspected; this
+is synthetic discovery data without a Docker connection. `make docs` and
+`git diff --check` passed. The first browser attempt timed out starting the
+server under host contention; a separate server build and subsequent runs
+completed. These focused results do not replace the full-gate qualifications
+above.
+
+On 2026-12-04 the review rerun of local `make check` passed vet and every Go
+race package except metrics, whose cumulative ten-minute deadline expired in
+`fsync` during `TestManagedCommittedWriteReportsMaintenanceFailure`. The same
+test passed alone with race detection in 19.873 seconds; the full local gate
+remains failed, not reclassified as a proven baseline failure. Web race tests
+passed in 123.097 seconds. Asset and contract checks also passed.
+
+[PR #31 hosted CI](https://github.com/mstrhakr/go-compose-manager-plus/actions/runs/47349391028)
+passed at `1dd07b1`: native Linux, Windows, Apple Silicon macOS and Intel macOS
+Go checks; browser matrix (151 passed, 9 expected skips); Node/HTTP, docs,
+contracts, container and security checks; and the required CI gate. Workflow
+validation was path-skipped. Copilot review raised no code findings or inline
+threads, but requested scrutiny of the earlier browser failures; this hosted
+matrix supplies the missing passing multi-browser evidence without changing
+timeouts or storage durability. It does not erase the shared-host local limit
+or establish live Docker collection outcomes.

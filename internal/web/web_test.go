@@ -106,7 +106,7 @@ func TestAuthenticationSetupAndDashboardFlow(t *testing.T) {
 	}
 	collectCookies(cookies, response)
 	for _, path := range []string{"/", "/projects", "/containers", "/containers/observability"} {
-		response = perform(handler, http.MethodGet, path, nil, cookies, "")
+		response = performLoaded(handler, http.MethodGet, path, nil, cookies, "")
 		if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/setup/password" {
 			t.Fatalf("forced-change gate %s = %d, location %q", path, response.Code, response.Header().Get("Location"))
 		}
@@ -123,7 +123,7 @@ func TestAuthenticationSetupAndDashboardFlow(t *testing.T) {
 		t.Fatalf("password change = %d, location %q, body %q", response.Code, response.Header().Get("Location"), response.Body.String())
 	}
 	collectCookies(cookies, response)
-	response = perform(handler, http.MethodGet, "/", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/", nil, cookies, "")
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Compose projects") || !strings.Contains(response.Body.String(), "Docker integration pending") {
 		t.Fatalf("dashboard = %d %q", response.Code, response.Body.String())
 	}
@@ -131,30 +131,30 @@ func TestAuthenticationSetupAndDashboardFlow(t *testing.T) {
 		t.Fatal("template greeting is still exposed as the application home")
 	}
 	for _, path := range []string{"/projects", "/containers"} {
-		response = perform(handler, http.MethodGet, path, nil, cookies, "")
+		response = performLoaded(handler, http.MethodGet, path, nil, cookies, "")
 		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Docker status unavailable: no socket configured.") {
 			t.Fatalf("unconfigured %s = %d %q", path, response.Code, response.Body.String())
 		}
 	}
-	response = perform(handler, http.MethodGet, "/containers/observability", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/containers/observability?runtime=1", nil, cookies, "")
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "data-timeline-vertical") ||
 		!strings.Contains(response.Body.String(), "Observability") || !strings.Contains(response.Body.String(), `id="observability-collection-status">Disabled`) ||
 		!strings.Contains(response.Body.String(), "Docker status unavailable: no socket configured.") ||
 		strings.Contains(response.Body.String(), "No containers available in the snapshot") {
 		t.Fatalf("observability page = %d %q", response.Code, response.Body.String())
 	}
-	response = perform(handler, http.MethodGet, "/containers/observability?container=all", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/containers/observability?container=all", nil, cookies, "")
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("all-container observability request = %d, want 404", response.Code)
 	}
-	response = perform(handler, http.MethodGet, "/containers/observability", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/containers/observability", nil, cookies, "")
 	csrfToken = tokenFromBody(t, response.Body.String())
 	response = perform(handler, http.MethodPost, "/logout", url.Values{}, cookies, csrfToken)
 	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/login" {
 		t.Fatalf("logout = %d, location %q", response.Code, response.Header().Get("Location"))
 	}
 	collectCookies(cookies, response)
-	response = perform(handler, http.MethodGet, "/", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/", nil, cookies, "")
 	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/login" {
 		t.Fatalf("dashboard after logout = %d, location %q", response.Code, response.Header().Get("Location"))
 	}
@@ -189,13 +189,13 @@ func TestDiscoveryAuthenticatedFlow(t *testing.T) {
 	if response.Code != http.StatusSeeOther {
 		t.Fatalf("setup = %d", response.Code)
 	}
-	response = perform(handler, http.MethodGet, "/", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/", nil, cookies, "")
 	token = tokenFromBody(t, response.Body.String())
 	response = perform(handler, http.MethodPost, "/discovery/root", url.Values{"root": {"relative"}, "return_to": {"/projects"}}, cookies, token)
 	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/projects" {
 		t.Fatalf("inventory form return = %d, location %q", response.Code, response.Header().Get("Location"))
 	}
-	response = perform(handler, http.MethodGet, "/projects", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/projects", nil, cookies, "")
 	if !strings.Contains(response.Body.String(), "Enter an absolute") {
 		t.Fatalf("inventory form error missing: %s", response.Body.String())
 	}
@@ -204,7 +204,7 @@ func TestDiscoveryAuthenticatedFlow(t *testing.T) {
 	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/containers" {
 		t.Fatalf("containers form return = %d, location %q", response.Code, response.Header().Get("Location"))
 	}
-	response = perform(handler, http.MethodGet, "/containers", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/containers", nil, cookies, "")
 	if !strings.Contains(response.Body.String(), `role="alert">Enter an absolute`) {
 		t.Fatalf("containers form error missing: %s", response.Body.String())
 	}
@@ -213,7 +213,7 @@ func TestDiscoveryAuthenticatedFlow(t *testing.T) {
 	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/containers" {
 		t.Fatalf("containers notice return = %d, location %q", response.Code, response.Header().Get("Location"))
 	}
-	response = perform(handler, http.MethodGet, "/containers", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/containers", nil, cookies, "")
 	if !strings.Contains(response.Body.String(), `role="status">Discovery root saved.`) {
 		t.Fatalf("containers notice missing: %s", response.Body.String())
 	}
@@ -222,23 +222,23 @@ func TestDiscoveryAuthenticatedFlow(t *testing.T) {
 	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/" {
 		t.Fatalf("untrusted form return = %d, location %q", response.Code, response.Header().Get("Location"))
 	}
-	response = perform(handler, http.MethodGet, "/", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/", nil, cookies, "")
 	token = tokenFromBody(t, response.Body.String())
 	response = perform(handler, http.MethodPost, "/discovery/root", url.Values{"root": {root}}, cookies, token)
 	if response.Code != http.StatusSeeOther {
 		t.Fatalf("save root = %d", response.Code)
 	}
-	response = perform(handler, http.MethodGet, "/", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/", nil, cookies, "")
 	token = tokenFromBody(t, response.Body.String())
 	response = perform(handler, http.MethodPost, "/discovery/scan", url.Values{}, cookies, token)
 	if response.Code != http.StatusSeeOther {
 		t.Fatalf("scan = %d", response.Code)
 	}
-	response = perform(handler, http.MethodGet, "/projects", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/projects", nil, cookies, "")
 	if !strings.Contains(response.Body.String(), "Inactive") || !strings.Contains(response.Body.String(), "details="+url.QueryEscape(project)) {
 		t.Fatalf("discovered project missing: %s", response.Body.String())
 	}
-	response = perform(handler, http.MethodGet, "/projects?details="+url.QueryEscape(project), nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/projects?details="+url.QueryEscape(project), nil, cookies, "")
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), html.EscapeString(project)) ||
 		!strings.Contains(response.Body.String(), `action="/discovery/activate"`) {
 		t.Fatalf("stack details or existing activation missing: %d %s", response.Code, response.Body.String())
@@ -255,7 +255,7 @@ func TestDiscoveryAuthenticatedFlow(t *testing.T) {
 	if response.Code != http.StatusSeeOther {
 		t.Fatalf("activation = %d", response.Code)
 	}
-	response = perform(handler, http.MethodGet, "/projects", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/projects", nil, cookies, "")
 	if !strings.Contains(response.Body.String(), "Active") || !strings.Contains(response.Body.String(), "No Compose operation was performed") {
 		t.Fatalf("activation not reflected: %s", response.Body.String())
 	}
@@ -267,7 +267,7 @@ func TestDiscoveryAuthenticatedFlow(t *testing.T) {
 	}
 	token = tokenFromBody(t, response.Body.String())
 	perform(handler, http.MethodPost, "/discovery/scan", url.Values{}, cookies, token)
-	response = perform(handler, http.MethodGet, "/projects", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/projects", nil, cookies, "")
 	if !strings.Contains(response.Body.String(), "unable to scan") || !strings.Contains(response.Body.String(), "Available") || !strings.Contains(response.Body.String(), "Active") {
 		t.Fatalf("failed scan did not preserve state: %s", response.Body.String())
 	}
@@ -285,7 +285,7 @@ func TestDiscoveryAuthenticatedFlow(t *testing.T) {
 	}
 	token = tokenFromBody(t, response.Body.String())
 	perform(handler, http.MethodPost, "/discovery/scan", url.Values{}, cookies, token)
-	response = perform(handler, http.MethodGet, "/projects", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/projects", nil, cookies, "")
 	if !strings.Contains(response.Body.String(), "Unavailable") || !strings.Contains(response.Body.String(), "Active") {
 		t.Fatalf("missing project not retained: %s", response.Body.String())
 	}
@@ -294,13 +294,13 @@ func TestDiscoveryAuthenticatedFlow(t *testing.T) {
 	}
 	token = tokenFromBody(t, response.Body.String())
 	perform(handler, http.MethodPost, "/discovery/scan", url.Values{}, cookies, token)
-	response = perform(handler, http.MethodGet, "/projects", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/projects", nil, cookies, "")
 	if !strings.Contains(response.Body.String(), "Available") || !strings.Contains(response.Body.String(), "Active") {
 		t.Fatalf("restored project not active: %s", response.Body.String())
 	}
 	laterToken := tokenFromBody(t, response.Body.String())
 	perform(handler, http.MethodPost, "/discovery/root", url.Values{"root": {t.TempDir()}}, cookies, laterToken)
-	response = perform(handler, http.MethodGet, "/projects?details="+url.QueryEscape(later), nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/projects?details="+url.QueryEscape(later), nil, cookies, "")
 	if !strings.Contains(response.Body.String(), "Outside the current discovery root") || !strings.Contains(response.Body.String(), `disabled>Activate</button>`) {
 		t.Fatalf("previous-root activation should be disabled: %s", response.Body.String())
 	}
@@ -327,6 +327,7 @@ func TestRuntimeSnapshotIsAuthenticatedOnDemandAndNameScoped(t *testing.T) {
 	var calls atomic.Int32
 	var failure atomic.Bool
 	var empty atomic.Bool
+	var invalid atomic.Bool
 	dockerServer := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		if r.Method != http.MethodGet || r.URL.Path != "/v1.40/containers/json" || r.URL.Query().Get("all") != "1" {
@@ -340,6 +341,10 @@ func TestRuntimeSnapshotIsAuthenticatedOnDemandAndNameScoped(t *testing.T) {
 		}
 		if empty.Load() {
 			_, _ = io.WriteString(w, `[]`)
+			return
+		}
+		if invalid.Load() {
+			_, _ = io.WriteString(w, `[{"Id":"","Names":["/invalid"],"State":"running"}]`)
 			return
 		}
 		_, _ = io.WriteString(w, `[{"Id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","Names":["/<script>"],"State":"running","Labels":{"com.docker.compose.project":"shared","com.docker.compose.service":"app"}},{"Id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","Names":["/unmanaged"],"State":"exited","Labels":{}}]`)
@@ -386,7 +391,7 @@ func TestRuntimeSnapshotIsAuthenticatedOnDemandAndNameScoped(t *testing.T) {
 		}
 	}
 	for _, path := range []string{"/?runtime=1", "/projects", "/containers", "/containers/observability"} {
-		perform(handler, http.MethodGet, path, nil, cookies, "")
+		performLoaded(handler, http.MethodGet, path, nil, cookies, "")
 	}
 	if calls.Load() != 0 {
 		t.Fatal("anonymous request reached Docker")
@@ -401,17 +406,17 @@ func TestRuntimeSnapshotIsAuthenticatedOnDemandAndNameScoped(t *testing.T) {
 	response = perform(handler, http.MethodGet, "/setup/password", nil, cookies, "")
 	token = tokenFromBody(t, response.Body.String())
 	perform(handler, http.MethodPost, "/setup/password", url.Values{"password": {"new-local-password-456"}, "confirm_password": {"new-local-password-456"}}, cookies, token)
-	response = perform(handler, http.MethodGet, "/", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/", nil, cookies, "")
 	token = tokenFromBody(t, response.Body.String())
 	perform(handler, http.MethodPost, "/discovery/root", url.Values{"root": {root}}, cookies, token)
-	response = perform(handler, http.MethodGet, "/", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/", nil, cookies, "")
 	token = tokenFromBody(t, response.Body.String())
 	perform(handler, http.MethodPost, "/discovery/scan", url.Values{}, cookies, token)
 	restored := filepath.Join(root, "two", "compose.yaml")
 	if err := os.Remove(restored); err != nil {
 		t.Fatal(err)
 	}
-	response = perform(handler, http.MethodGet, "/", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/", nil, cookies, "")
 	token = tokenFromBody(t, response.Body.String())
 	perform(handler, http.MethodPost, "/discovery/scan", url.Values{}, cookies, token)
 	if err := os.WriteFile(restored, []byte("name: shared\nservices:\n  app:\n    image: example\n"), 0o600); err != nil {
@@ -420,25 +425,25 @@ func TestRuntimeSnapshotIsAuthenticatedOnDemandAndNameScoped(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "broken", "compose.yaml"), []byte("services: [\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	perform(handler, http.MethodGet, "/", nil, cookies, "")
+	performLoaded(handler, http.MethodGet, "/", nil, cookies, "")
 	if calls.Load() != 0 {
 		t.Fatal("normal dashboard or discovery reached Docker")
 	}
-	response = perform(handler, http.MethodGet, "/projects?runtime=1", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/projects?runtime=1", nil, cookies, "")
 	body := response.Body.String()
 	if response.Code != http.StatusOK || strings.Count(body, `data-resource-row`) != 4 ||
 		strings.Contains(body, "Docker project:") || strings.Contains(body, `class="inventory-item"`) ||
 		!strings.Contains(body, ">Unavailable</td>") || !strings.Contains(body, ">Inactive</td>") || calls.Load() != 1 {
 		t.Fatalf("snapshot: code=%d calls=%d body=%s", response.Code, calls.Load(), body)
 	}
-	response = perform(handler, http.MethodGet, "/projects", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/projects", nil, cookies, "")
 	body = response.Body.String()
 	if response.Code != http.StatusOK || calls.Load() != 2 ||
 		strings.Count(body, `data-resource-row`) != 4 ||
 		!strings.Contains(body, `data-column-manager="projects-title"`) || strings.Contains(body, "unmanaged") {
 		t.Fatalf("project inventory: code=%d calls=%d body=%s", response.Code, calls.Load(), body)
 	}
-	response = perform(handler, http.MethodGet, "/containers", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/containers", nil, cookies, "")
 	body = response.Body.String()
 	if response.Code != http.StatusOK || calls.Load() != 3 ||
 		!strings.Contains(body, "&lt;script&gt;") || !strings.Contains(body, "unmanaged") ||
@@ -446,37 +451,45 @@ func TestRuntimeSnapshotIsAuthenticatedOnDemandAndNameScoped(t *testing.T) {
 		!strings.Contains(body, "Docker snapshot taken") || strings.Contains(body, "<script>") {
 		t.Fatalf("container inventory: code=%d calls=%d body=%s", response.Code, calls.Load(), body)
 	}
-	response = perform(handler, http.MethodGet, "/containers?state=exited&group=No+Compose+project+label&q=UNMANAGED&sort=name-desc", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/containers?state=exited&group=No+Compose+project+label&q=UNMANAGED&sort=name-desc", nil, cookies, "")
 	body = response.Body.String()
 	if response.Code != http.StatusOK || !strings.Contains(body, "1 of 2 containers") ||
 		!strings.Contains(body, "unmanaged") || strings.Contains(body, "&lt;script&gt;") ||
 		!strings.Contains(body, `value="exited" checked`) {
 		t.Fatalf("filtered containers: %d %s", response.Code, body)
 	}
-	response = perform(handler, http.MethodGet, "/containers?project=shared&state=running&state=exited", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/containers?project=shared&state=running&state=exited", nil, cookies, "")
 	body = response.Body.String()
 	if response.Code != http.StatusOK || !strings.Contains(body, "1 of 2 containers") ||
 		!strings.Contains(body, "&lt;script&gt;") || strings.Contains(body, ">unmanaged<") {
 		t.Fatalf("project-filtered containers: %d %s", response.Code, body)
 	}
-	response = perform(handler, http.MethodGet, "/projects?q=one&group=Inactive", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/projects?q=one&group=Inactive", nil, cookies, "")
 	body = response.Body.String()
 	if response.Code != http.StatusOK || !strings.Contains(body, "1 of 4 projects") ||
 		!strings.Contains(body, ">one</a>") || strings.Contains(body, ">two</a>") {
 		t.Fatalf("filtered projects: %d %s", response.Code, body)
 	}
-	response = perform(handler, http.MethodGet, "/containers?q=does-not-exist", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/containers?q=does-not-exist", nil, cookies, "")
 	if !strings.Contains(response.Body.String(), "No containers match these filters.") {
 		t.Fatalf("filtered empty inventory: %s", response.Body.String())
 	}
 	before := calls.Load()
+	for _, path := range []string{"/", "/projects?q=one", "/containers?state=running", "/containers/observability", "/settings"} {
+		shell := perform(handler, http.MethodGet, path, nil, cookies, "")
+		if shell.Code != http.StatusOK || calls.Load() != before ||
+			!strings.Contains(shell.Body.String(), `class="console-main workspace-loading"`) ||
+			!strings.Contains(shell.Body.String(), `id="workspace-content"`) ||
+			strings.Contains(shell.Body.String(), `data-live-page`) {
+			t.Fatalf("initial shell %s: code=%d calls=%d", path, shell.Code, calls.Load())
+		}
+	}
 	response = perform(handler, http.MethodGet, "/containers/observability", nil, cookies, "")
 	body = response.Body.String()
 	if response.Code != http.StatusOK || calls.Load() != before ||
-		!strings.Contains(body, `data-live-page`) ||
-		!strings.Contains(body, "Loading fresh Docker names and filter metadata") ||
-		!strings.Contains(body, `data-timeline-vertical`) {
-		t.Fatalf("history-first observability page: code=%d calls=%d body=%s", response.Code, calls.Load(), body)
+		!strings.Contains(body, "Loading Container observability") ||
+		strings.Contains(body, `data-timeline-vertical`) {
+		t.Fatalf("initial observability shell: code=%d calls=%d body=%s", response.Code, calls.Load(), body)
 	}
 	response = detailFragment("/containers/observability/inventory")
 	body = response.Body.String()
@@ -509,7 +522,7 @@ func TestRuntimeSnapshotIsAuthenticatedOnDemandAndNameScoped(t *testing.T) {
 				path, response.Code, calls.Load(), response.Body.String())
 		}
 	}
-	response = perform(handler, http.MethodGet, "/containers/observability?container=all", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/containers/observability?container=all", nil, cookies, "")
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("all-container view was available: %d", response.Code)
 	}
@@ -545,7 +558,7 @@ func TestRuntimeSnapshotIsAuthenticatedOnDemandAndNameScoped(t *testing.T) {
 			t.Fatalf("unknown identity %s = %d", path, response.Code)
 		}
 	}
-	response = perform(handler, http.MethodGet, "/projects?q=one&details="+url.QueryEscape(filepath.Join(root, "one")), nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/projects?q=one&details="+url.QueryEscape(filepath.Join(root, "one")), nil, cookies, "")
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "<!doctype") ||
 		!strings.Contains(response.Body.String(), `id="resource-details"`) {
 		t.Fatalf("non-JavaScript details: %d %s", response.Code, response.Body.String())
@@ -554,7 +567,7 @@ func TestRuntimeSnapshotIsAuthenticatedOnDemandAndNameScoped(t *testing.T) {
 	if response := detailFragment("/containers?details=" + strings.Repeat("a", 64)); response.Code != http.StatusNotFound {
 		t.Fatalf("removed container = %d", response.Code)
 	}
-	response = perform(handler, http.MethodGet, "/containers", nil, cookies, "")
+	response = performLoaded(handler, http.MethodGet, "/containers", nil, cookies, "")
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "No containers found in this snapshot.") {
 		t.Fatalf("empty inventory = %d %s", response.Code, response.Body.String())
 	}
@@ -578,7 +591,7 @@ func TestRuntimeSnapshotIsAuthenticatedOnDemandAndNameScoped(t *testing.T) {
 		t.Fatalf("registered stack without Docker: %d %s", response.Code, response.Body.String())
 	}
 	for _, path := range []string{"/?runtime=1", "/projects", "/containers"} {
-		response = perform(handler, http.MethodGet, path, nil, cookies, "")
+		response = performLoaded(handler, http.MethodGet, path, nil, cookies, "")
 		body = response.Body.String()
 		if !strings.Contains(body, "Docker status unavailable") || strings.Contains(body, "No matching containers") ||
 			strings.Contains(body, "No containers found") || strings.Contains(body, "No containers available in the snapshot") {
@@ -589,9 +602,18 @@ func TestRuntimeSnapshotIsAuthenticatedOnDemandAndNameScoped(t *testing.T) {
 	if response.Code != http.StatusServiceUnavailable || !strings.Contains(response.Body.String(), "Docker status is unavailable") {
 		t.Fatalf("failed asynchronous observability inventory = %d %s", response.Code, response.Body.String())
 	}
+	failure.Store(false)
+	invalid.Store(true)
+	response = performLoaded(handler, http.MethodGet, "/containers/observability?runtime=1", nil, cookies, "")
+	if response.Code != http.StatusOK ||
+		!strings.Contains(response.Body.String(), "snapshot contains an invalid container identity") ||
+		!strings.Contains(response.Body.String(), "Retained history, if available, is shown by ID") ||
+		strings.Contains(response.Body.String(), ">invalid</span>") {
+		t.Fatalf("invalid Docker snapshot was not treated as unavailable: %d %s", response.Code, response.Body.String())
+	}
 }
 
-func TestObservabilityHistoryRendersBeforeDockerInventoryCompletes(t *testing.T) {
+func TestObservabilityShellRendersBeforeDockerInventoryCompletes(t *testing.T) {
 	if goruntime.GOOS == "windows" {
 		t.Skip("Unix socket integration is exercised on Unix")
 	}
@@ -661,8 +683,9 @@ func TestObservabilityHistoryRendersBeforeDockerInventoryCompletes(t *testing.T)
 	select {
 	case page := <-pageDone:
 		if page.response.Code != http.StatusOK || calls.Load() != 0 ||
-			!strings.Contains(page.response.Body.String(), `data-timeline-vertical`) {
-			t.Fatalf("history-first response = %d, Docker calls %d", page.response.Code, calls.Load())
+			!strings.Contains(page.response.Body.String(), `workspace-loading`) ||
+			strings.Contains(page.response.Body.String(), `data-timeline-vertical`) {
+			t.Fatalf("shell response = %d, Docker calls %d", page.response.Code, calls.Load())
 		}
 	case <-started:
 		close(release)
@@ -852,6 +875,20 @@ func testHandlerWithDocker(t *testing.T, trustedProxies []netip.Prefix, logger *
 		t.Fatal(err)
 	}
 	return Handler(manager, discovery.NewStore(database.SQL), settings, collector, publicURL, trustedProxies, logger, docker)
+}
+
+func performLoaded(handler http.Handler, method, path string, values url.Values, cookies map[string]*http.Cookie, csrfToken string) *httptest.ResponseRecorder {
+	target, err := url.Parse(path)
+	if err != nil {
+		panic(err)
+	}
+	switch target.Path {
+	case "/", "/projects", "/containers", "/containers/observability", "/settings":
+		query := target.Query()
+		query.Set("_content", "1")
+		target.RawQuery = query.Encode()
+	}
+	return perform(handler, method, target.String(), values, cookies, csrfToken)
 }
 
 func perform(handler http.Handler, method, path string, values url.Values, cookies map[string]*http.Cookie, csrfToken string) *httptest.ResponseRecorder {

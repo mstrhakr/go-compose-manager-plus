@@ -65,7 +65,7 @@ test('first login forces password setup before protected dashboard and works on 
   const compose = join(project, 'compose.yaml');
   await mkdir(project);
   await writeFile(compose, 'services:\n  web:\n    image: example\n');
-  const context = await browser.newContext({ javaScriptEnabled: false, baseURL, viewport: { width: 1440, height: 900 } });
+  const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
   try {
     const page = await context.newPage();
     let loginOrigin = '';
@@ -100,10 +100,66 @@ test('first login forces password setup before protected dashboard and works on 
     await expect(page.getByText('Host-level resource metrics are not collected', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'CPU by container', exact: true })).toHaveCount(0);
     await expect(page.getByText('No metrics are being collected.', { exact: false }).first()).toBeVisible();
+    let releaseInitialLoad;
+    const initialLoadGate = new Promise(resolve => { releaseInitialLoad = resolve; });
+    await page.route('**/containers/observability?**', async route => {
+      if (new URL(route.request().url()).searchParams.get('_content') !== '1') return route.continue();
+      const response = await route.fetch();
+      await initialLoadGate;
+      await route.fulfill({ response });
+    });
+    try {
+      await page.goto('/containers/observability');
+      await expect(page.getByText('Loading Container observability...')).toBeVisible();
+      await expect(page.locator('[data-live-page]')).toHaveCount(0);
+      await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
+      for (const theme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: theme });
+        for (const [label, width, height] of [['desktop', 1366, 900], ['compact', 390, 844]]) {
+          await page.setViewportSize({ width, height });
+          if (label === 'compact') {
+            const heading = await page.getByRole('heading', { name: 'Container observability' }).boundingBox();
+            expect(heading.y).toBeLessThan(200);
+          }
+          await page.screenshot({ path: `test-results/workspace-loading-${label}-${theme}.png` });
+        }
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.emulateMedia({ colorScheme: 'light' });
+    } finally {
+      releaseInitialLoad();
+    }
+    await expect(page.locator('[data-live-page]')).toBeVisible();
+    await page.unroute('**/containers/observability?**');
+    await expect(page.locator('[data-live-toggle]')).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText('Retained history, if available, is shown by ID');
+
+    let initialFailures = 0;
+    await page.route('**/containers/observability?**', route => {
+      if (new URL(route.request().url()).searchParams.get('_content') === '1' && initialFailures++ === 0) {
+        return route.fulfill({ status: 503, body: 'Temporarily unavailable' });
+      }
+      return route.continue();
+    });
+    await page.goto('/containers/observability');
+    await expect(page.getByText('Unable to load this page. Check the connection and retry.')).toBeVisible();
+    await page.getByRole('button', { name: 'Retry', exact: true }).click();
+    await expect(page.locator('[data-live-page]')).toBeVisible();
+    await page.unroute('**/containers/observability?**');
+    await page.route('**/containers/observability?**', route => {
+      if (new URL(route.request().url()).searchParams.get('_content') === '1') {
+        return route.fulfill({ status: 404, body: 'Container unavailable' });
+      }
+      return route.continue();
+    });
+    await page.goto(`/containers/observability?container=${'f'.repeat(64)}`);
+    await expect(page.getByText('The requested page or selected resource is unavailable. Check your selection and retry.')).toBeVisible();
+    await expect(page.locator('[data-live-page]')).toHaveCount(0);
+    await page.unroute('**/containers/observability?**');
     await page.goto('/containers/observability');
     await expect(page.getByRole('heading', { level: 1, name: 'Container observability' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Container views' }).getByRole('link', { name: 'Observability' })).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByRole('slider', { name: 'Selected time in the last hour' })).toBeDisabled();
+    await expect(page.getByRole('slider', { name: 'Selected time in the last hour' })).toBeEnabled();
     await expect(page.locator('[data-timeline-message]')).toContainText('State and event history is Off');
     for (const name of ['CPU usage', 'Memory usage (Docker raw)', 'Network throughput']) {
       await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
@@ -239,6 +295,25 @@ test('first login forces password setup before protected dashboard and works on 
     await expect(page.getByText('No projects match these filters.')).toBeVisible();
     await page.getByRole('link', { name: 'Clear filters' }).click();
     const projectRow = page.getByRole('row').filter({ hasText: basename(project) });
+    const detailsURL = await projectRow.getByRole('link', { name: basename(project), exact: true }).getAttribute('href');
+    await page.goto(detailsURL);
+    await expect(page.getByRole('dialog', { name: basename(project), exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Overview', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#resource-details-title')).toBeFocused();
+    await expect(projectRow.getByRole('link', { name: basename(project), exact: true })).toHaveAttribute('aria-current', 'true');
+    await page.getByRole('tab', { name: 'Configuration', exact: true }).click();
+    await expect(page.locator('#resource-panel-overview')).toBeHidden();
+    await page.screenshot({ path: 'test-results/workspace-details-desktop.png' });
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await expect(page.getByRole('dialog', { name: basename(project), exact: true })).toBeVisible();
+    await expect(page.locator('#resource-details')).toHaveJSProperty('open', true);
+    expect(await page.locator('#resource-details').evaluate(dialog => dialog.matches(':modal'))).toBe(true);
+    await expect(page.locator('#resource-details-title')).toBeFocused();
+    await page.screenshot({ path: 'test-results/workspace-details-compact.png' });
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1440, height: 900 });
     await projectRow.getByRole('link', { name: basename(project), exact: true }).focus();
     await page.keyboard.press('Enter');
     const projectDetails = page.getByRole('dialog', { name: basename(project), exact: true });
@@ -470,7 +545,6 @@ test('first login forces password setup before protected dashboard and works on 
 
     const mobile = await browser.newContext({
       baseURL,
-      javaScriptEnabled: false,
       isMobile: true,
       hasTouch: true,
       viewport: { width: 390, height: 844 },
@@ -482,7 +556,7 @@ test('first login forces password setup before protected dashboard and works on 
       await expect(mobilePage.getByRole('heading', { name: 'System status' })).toBeVisible();
       await expect(mobilePage.getByText('1 project discovered')).toBeVisible();
       await expect(mobilePage.getByLabel('Discovery root (application-visible path)')).toBeVisible();
-      await expect(mobilePage.locator('[data-theme-toggle]')).toBeHidden();
+      await expect(mobilePage.locator('[data-theme-toggle]')).toBeVisible();
       await mobilePage.getByText('Collapse host panel', { exact: true }).tap();
       await expect(mobilePage.getByLabel('Discovery root (application-visible path)')).toBeHidden();
       await mobilePage.getByText('Expand host panel', { exact: true }).tap();
@@ -495,6 +569,15 @@ test('first login forces password setup before protected dashboard and works on 
       await mobilePage.screenshot({ path: 'test-results/auth-dashboard-mobile.png', fullPage: true });
     } finally {
       await mobile.close();
+    }
+    const noJavaScript = await browser.newContext({ baseURL, javaScriptEnabled: false });
+    try {
+      await noJavaScript.addCookies(await context.cookies());
+      const noJavaScriptPage = await noJavaScript.newPage();
+      await noJavaScriptPage.goto('/');
+      await expect(noJavaScriptPage.getByText('JavaScript and application scripts are required to use signed-in pages. Enable them and reload.')).toBeVisible();
+    } finally {
+      await noJavaScript.close();
     }
   } finally {
     await context.close();

@@ -470,7 +470,13 @@ circle.chart-line { fill: currentColor; stroke: none; }
 .observability-records .timeline-event-container { display: none; }
 .observability-logs, .observability-records:has(input[value="logs"]:checked) .timeline-events { display: none; }
 .observability-records:has(input[value="logs"]:checked) .observability-logs { display: block; }
-.observability-inventory, #dashboard-live-content { display: contents; }
+.observability-inventory, #dashboard-live-content, .workspace-content { display: contents; }
+.workspace-loading { grid-column: 2 / -1; }
+.workspace-loading-state { display: flex; align-items: center; gap: 10px; margin: 20px 0; color: var(--muted); }
+.workspace-loading-state[hidden], .workspace-spinner[hidden] { display: none; }
+.workspace-spinner { width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--blue); border-radius: 50%; animation: workspace-spin 1s linear infinite; }
+@keyframes workspace-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .workspace-spinner { animation: none; } }
 .inventory-metadata-status { margin: 0 0 10px; padding: 7px 8px; color: var(--muted); background: var(--raised); border-left: 2px solid var(--blue); font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
 .inventory-refresh-link { display: inline-flex; min-height: 34px; align-items: center; margin-top: 10px; }
 .inventory-filter-controls { min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -596,6 +602,8 @@ circle.chart-line { fill: currentColor; stroke: none; }
   .observability-layout .inventory-sidebar { grid-column: 1; grid-row: 2; }
   .observability-layout .observability-sidebar { grid-column: 1; grid-row: 3; }
   .observability-layout .console-main { grid-column: 1; grid-row: 4; }
+  .console-body.workspace-loading-shell { align-content: start; }
+  .workspace-loading, .observability-layout .workspace-loading { grid-column: 1; grid-row: 2; }
   .inventory-panel .list-panel .data-table { min-width: 600px; }
   .inventory-filter-group label { min-height: 40px; }
   .inventory-scroll-hint { display: inline; }
