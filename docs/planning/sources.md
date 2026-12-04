@@ -50,6 +50,11 @@ from the earlier history-first presentation are recorded in
 [LIVE-001](../contracts/live-state.md#observability-initial-loading-amendment-2026-12-03).
 This decision does not itself verify the implementation.
 
+The owner then clarified that all signed-in pages should use the shell-first
+pattern, while login and initial password setup remain immediate. This expands
+the presentation scope; it does not change the separate Observability
+Docker-name failure choice or establish verification.
+
 ## Initial Action Resolution Implementation
 
 2026-11-26, product baseline `211cc7c70fe4d508d75a024118da3d9f93593df8`:

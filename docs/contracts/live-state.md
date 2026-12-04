@@ -114,8 +114,14 @@ that names and filter metadata are unavailable and offer a retry. A failed
 history read must likewise be visible rather than an indefinite spinner or a
 success-shaped empty result. Disabled sources and genuinely empty results are
 valid ready states. The no-JavaScript path must remain usable with an explicit
-manual load. This is a bounded change to initial Observability loading, not a
-change to Overview, collection, retention or aggregate semantics.
+manual load. The initial approval did not change Overview, collection, retention or
+aggregate semantics.
+
+The owner subsequently clarified on 2026-12-03 that the shell-first loading
+pattern should apply across all signed-in pages, with loading indicators until
+their content is ready. Login and initial password setup remain immediate.
+This extends the presentation change to Overview, projects, containers and
+settings; it does not change their underlying operations or data semantics.
 
 ### LIVE-002: On-Demand Read-Only Runtime Snapshot
 
