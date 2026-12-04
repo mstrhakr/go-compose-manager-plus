@@ -80,6 +80,25 @@ The owner's three latest references were copied byte-for-byte into ignored
 `scratch/ui-references/observability-{replacement-history,panel-loading,selection-loading}.png`;
 SHA-256 hashes matched the original attachments. They remain private.
 
+## Published Image Check Foundation (2026-12-04)
+
+On branch `feat/image-update-checks`, following scope commits `6b9ace9` and
+`25b7e75`, the owner explicitly requested implementation of public-registry
+checks followed by safe manual Update. Credential management remains planned
+but deferred. The first internal checker uses `go-containerregistry` v0.22.1
+with explicit anonymous authentication, not its default credential keychain.
+Its Docker access is limited to container listing, engine platform and immutable
+image inspection; registry access reads manifests and image configuration, not
+image layers. This does not implement public controls or manual Update.
+
+Compose Specification revision `6b3a2a93e77c30ded1aa8264307e74d1208a6eae`,
+`container_spec.md` lines 1179–1217, was consulted for `platform` and
+`pull_policy`. The first checker conservatively supports Linux/amd64 without
+variant fallback, returning inconclusive for other or ambiguous selections.
+It excludes build-based and non-pullable services rather than overriding
+Compose policies. These are bounded support limits, not specification changes
+or proof of Docker-selected fallback behavior on every Engine/image store.
+
 ## Initial Action Resolution Implementation
 
 On 2026-12-04, after loading PR #31 merged as `6bca6f2`, the owner selected a

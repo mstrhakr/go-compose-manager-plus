@@ -87,9 +87,16 @@ UPD-CHECK rows remain separately qualified; source approvals are not wholesale
 adoption. The Compose Specification defines build and pull-policy behavior, not
 a manager's update checker.
 
-**Enforcement:** Not implemented or verified. The exact pull invocation and
-policy context, supported platforms, build-only detection and check scope remain
-open; no universal accuracy or SDK/CLI compatibility is claimed.
+**Enforcement:** An internal read-only checker has focused fixture coverage for
+configured published-image references and each observed physical container's
+immutable Docker image ID. It fetches public registry manifests/configuration
+without downloading layers or invoking Docker writes. Initial platform support
+is Linux/amd64 without variant or OS-feature selection; ambiguous indexes,
+variant alternatives, other platforms and registry failures are inconclusive.
+Build-based and non-pullable services are explicitly unsupported.
+No public check control, persisted check status or update executor is enabled.
+Live registry/Docker parity, exact future pull invocation and broader platform
+support remain unverified; no universal SDK/CLI compatibility is claimed.
 
 ### UPD-002: Pull-On-Check Prepares Without Applying
 

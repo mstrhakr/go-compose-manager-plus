@@ -2720,3 +2720,33 @@ projects with tmpfs profiles and a 90-second test budget passed 163 cases with
 nine configured skips. The two WebKit cases took 42.1 and 34.3 seconds in that
 run. Asset and contract checks passed separately. A full `make check` has not
 passed on this host; tmpfs results do not establish durable disk behavior.
+
+## Internal Published Image Checker (UPD-001, 2026-12-04)
+
+On `feat/image-update-checks`, following scope commits `6b9ace9` and `25b7e75`,
+the first internal checker compares registry image configuration digests with
+each observed physical container's immutable Docker image ID. It includes
+defined inactive-profile services without deploying them. Missing baselines,
+unsupported build/pull policies, registry failures and uncertain platform
+selection remain explicit rather than becoming current/available results.
+Result reuse is confined to one check; results are not persisted or interpreted
+as download readiness or applied updates.
+
+Focused race tests for `internal/updates` and `internal/runtime` passed.
+Fixtures cover single and multi-platform manifests, pinned references,
+anonymous bearer-token access, physical current/older/stopped copies, inactive
+and undeployed services, private-registry failure, ambiguous variants and
+duplicate/unknown platforms, mismatched config digests, cancellation, immutable
+Docker image inspection, metadata size limits and read-only HTTPS requests.
+No layer-download or Docker mutation endpoint is used in these checks.
+
+`go vet ./...`, `go build ./...`, documentation build and contract structure
+checks passed. The first security scan found GO-2026-6865 in the registry
+client's introduced compression dependency; upgrading it to v1.20.2 resolved
+the report. The subsequent npm audit and govulncheck passed.
+
+There is no public check control or manual Update executor yet. Initial remote
+platform support is Linux/amd64 without CPU-variant or OS-feature selection.
+No live registry/Docker pull-equivalence, native non-Linux, browser or container
+validation is claimed. Metrics tests and the full local gate were not rerun,
+per the owner's request to use focused local checks and CI for the full suite.

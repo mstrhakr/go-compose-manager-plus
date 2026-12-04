@@ -34,6 +34,19 @@ needed: a wrapper would only delegate to Make, never maintain a second test list
 to reuse an unrelated existing listener. Two workers bound memory use; tests
 do not retry failures. Reports and failure traces are local ignored artifacts.
 Node unit tests use the built-in runner; HTTP and browser tests use Playwright.</p>
+<p>The internal <code>updates.Check</code> foundation compares configured published
+images with each observed container's immutable Docker image ID. It reads public
+registry manifests and image configuration through the pinned
+<code>go-containerregistry</code> client with anonymous authentication, bounded
+HTTPS responses and no layer downloads. It does not use Docker credential
+files, pull images, change containers or persist results. Matching configuration
+digests describe observed image identity, not pull readiness or deployment.
+Initial support is Linux/amd64 without CPU-variant or OS-feature selection;
+ambiguous indexes, other platforms, missing baselines and registry failures are
+explicitly inconclusive. Build-based/non-pullable services are unsupported.
+No user-facing check or Update control is implemented yet. Run
+<code>go test -race ./internal/updates ./internal/runtime -run 'TestRegistry|TestMetadataTransport|TestCheck|TestImageCheck|TestSnapshot'</code>
+for focused fixture checks. These do not establish live Docker pull parity.</p>
 <p>For populated dashboard screenshots without a Docker connection, run
 <code>npx playwright test tests/e2e/dashboard-preview.spec.js --project=chromium</code>.
 This test renders the real dashboard templates and aggregate-chart builders

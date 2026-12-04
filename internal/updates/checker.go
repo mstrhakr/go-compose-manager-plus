@@ -1,0 +1,168 @@
+package updates
+
+import (
+	"context"
+	"errors"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/compose-spec/compose-go/v2/types"
+	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
+)
+
+type Status string
+
+const (
+	Current      Status = "current"
+	Available    Status = "available"
+	Inconclusive Status = "inconclusive"
+	Unsupported  Status = "unsupported"
+)
+
+type Result struct {
+	Service       string
+	Image         string
+	ContainerID   string
+	ObservedImage string
+	RegistryImage string
+	Platform      string
+	Status        Status
+	Problem       error
+}
+
+type Runtime interface {
+	Snapshot(context.Context) (*runtime.Snapshot, error)
+	EnginePlatform(context.Context) (runtime.ImagePlatform, error)
+	InspectImage(context.Context, string) (runtime.ImageIdentity, error)
+}
+
+type ImageRegistry interface {
+	ConfigDigest(context.Context, string, v1.Platform) (string, error)
+}
+
+// Check compares each observed physical copy with the configured published image.
+// Results are ephemeral evidence, not pull readiness or an applied update.
+func Check(ctx context.Context, project *types.Project, docker Runtime, registry ImageRegistry) ([]Result, error) {
+	if project == nil || project.Name == "" || docker == nil || registry == nil {
+		return nil, errors.New("image check requires a resolved project, Docker and a registry")
+	}
+	services := make(map[string]types.ServiceConfig, len(project.Services)+len(project.DisabledServices))
+	for name, service := range project.DisabledServices {
+		services[name] = service
+	}
+	for name, service := range project.Services {
+		services[name] = service
+	}
+	if len(services) > 128 {
+		return nil, errors.New("image check exceeds 128 services")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	snapshot, err := docker.Snapshot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if snapshot == nil {
+		return nil, errors.New("Docker snapshot is unavailable")
+	}
+	byService := make(map[string][]runtime.Container)
+	copies := snapshot.ByProject[project.Name]
+	if len(copies) > 4096 {
+		return nil, errors.New("image check exceeds 4096 container copies")
+	}
+	for _, container := range copies {
+		if container.OneOff == "False" {
+			byService[container.Service] = append(byService[container.Service], container)
+		}
+	}
+	engine, err := docker.EnginePlatform(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(services))
+	for name := range services {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	type registryEvidence struct {
+		digest string
+		err    error
+	}
+	type localEvidence struct {
+		image runtime.ImageIdentity
+		err   error
+	}
+	registryCache := make(map[string]registryEvidence)
+	localCache := make(map[string]localEvidence)
+	var results []Result
+	for _, name := range names {
+		if err := ctx.Err(); err != nil {
+			return results, err
+		}
+		service := services[name]
+		base := Result{Service: name, Image: service.Image, Status: Inconclusive}
+		if service.Image == "" || service.Build != nil || service.PullPolicy == "build" || service.PullPolicy == "never" {
+			base.Status = Unsupported
+			base.Problem = errors.New("build-based or non-pullable service is outside published-image check support")
+			results = append(results, base)
+			continue
+		}
+		platform := v1.Platform{OS: engine.OS, Architecture: engine.Architecture, Variant: engine.Variant}
+		if service.Platform != "" {
+			parts := strings.Split(service.Platform, "/")
+			if len(parts) != 2 {
+				base.Problem = ErrPlatformUncertain
+				results = append(results, base)
+				continue
+			}
+			platform = v1.Platform{OS: parts[0], Architecture: parts[1]}
+		}
+		base.Platform = platform.String()
+		key := service.Image + "\n" + platform.String()
+		remote, checked := registryCache[key]
+		if !checked {
+			remote.digest, remote.err = registry.ConfigDigest(ctx, service.Image, platform)
+			registryCache[key] = remote
+		}
+		digest, registryErr := remote.digest, remote.err
+		copies := byService[name]
+		sort.Slice(copies, func(i, j int) bool { return copies[i].ID < copies[j].ID })
+		if len(copies) == 0 {
+			base.Problem = errors.New("no observed container image baseline; preparation and deployment are separate actions")
+			if registryErr != nil {
+				base.Problem = registryErr
+			}
+			base.RegistryImage = digest
+			results = append(results, base)
+			continue
+		}
+		for _, container := range copies {
+			row := base
+			row.ContainerID = container.ID
+			row.ObservedImage = container.ImageID
+			row.RegistryImage = digest
+			if registryErr != nil {
+				row.Problem = registryErr
+			} else {
+				local, checked := localCache[container.ImageID]
+				if !checked {
+					local.image, local.err = docker.InspectImage(ctx, container.ImageID)
+					localCache[container.ImageID] = local
+				}
+				if local.err != nil {
+					row.Problem = local.err
+				} else if local.image.OS != platform.OS || local.image.Architecture != platform.Architecture || local.image.Variant != platform.Variant {
+					row.Problem = ErrPlatformUncertain
+				} else if local.image.ID == digest {
+					row.Status = Current
+				} else {
+					row.Status = Available
+				}
+			}
+			results = append(results, row)
+		}
+	}
+	return results, ctx.Err()
+}
