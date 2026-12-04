@@ -94,6 +94,7 @@ pending `feat/local-auth` work before delivery.
   bridge port from this development environment, so no additional HTTP
   authentication result is claimed beyond the container verification recorded
   above.
+
 - Initial PR CI found that the Windows test incorrectly expected POSIX mode
   bits, and the container smoke job omitted the required bootstrap credentials.
   The test now checks POSIX mode only on applicable systems; both validation
@@ -2491,3 +2492,20 @@ is synthetic discovery data without a Docker connection. `make docs` and
 server under host contention; a separate server build and subsequent runs
 completed. These focused results do not replace the full-gate qualifications
 above.
+
+On 2026-12-04 the review rerun of local `make check` passed vet and every Go
+race package except metrics, whose cumulative ten-minute deadline expired in
+`fsync` during `TestManagedCommittedWriteReportsMaintenanceFailure`. The same
+test passed alone with race detection in 19.873 seconds; the full local gate
+remains failed, not reclassified as a proven baseline failure. Web race tests
+passed in 123.097 seconds. Asset and contract checks also passed.
+
+[PR #31 hosted CI](https://github.com/mstrhakr/go-compose-manager-plus/actions/runs/47349391028)
+passed at `1dd07b1`: native Linux, Windows, Apple Silicon macOS and Intel macOS
+Go checks; browser matrix (151 passed, 9 expected skips); Node/HTTP, docs,
+contracts, container and security checks; and the required CI gate. Workflow
+validation was path-skipped. Copilot review raised no code findings or inline
+threads, but requested scrutiny of the earlier browser failures; this hosted
+matrix supplies the missing passing multi-browser evidence without changing
+timeouts or storage durability. It does not erase the shared-host local limit
+or establish live Docker collection outcomes.
