@@ -54,6 +54,9 @@ The owner then clarified that all signed-in pages should use the shell-first
 pattern, while login and initial password setup remain immediate. This expands
 the presentation scope; it does not change the separate Observability
 Docker-name failure choice or establish verification.
+The owner subsequently chose to require JavaScript for signed-in pages,
+superseding the earlier manual no-JavaScript loading fallback. Login and
+initial password setup remain immediate.
 
 ## Initial Action Resolution Implementation
 
