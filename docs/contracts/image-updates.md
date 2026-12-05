@@ -7,8 +7,8 @@ weight = 7
 **Status:** Draft / bounded default check behavior, pull-target accuracy,
 pull-on-check scenarios and setting inheritance, rebuild-on-update default and
 inheritance, bounded manual Update scenarios, regular-check project scope and
-initial interval/settings-home decisions approved; other update execution,
-scheduling and settings details awaiting review
+initial interval/settings-home and new-install enablement decisions approved;
+other update execution, scheduling and settings details awaiting review
 
 **Baseline:** Owner refinement on 2026-11-24, informed by the local source
 plugin and Compose Specification revisions in the
@@ -522,8 +522,8 @@ and accurate-target boundaries remain applicable. Regular checking does not
 authorize image preparation, container application or automatic updates; manual
 Update retains its independent activation, eligibility and safety requirements.
 
-UPD-020 records the initial interval and its Settings home. Enablement/default
-settings, restart behavior, concurrency,
+UPD-020 records the initial interval and its Settings home; UPD-021 records
+new-install enablement. Upgrade behavior, restart behavior, concurrency,
 retained evidence, freshness/invalidation and exact inline presentation remain
 to refine. This scope decision does not authorize scheduler implementation.
 
@@ -551,7 +551,8 @@ owns the shared categorized Settings presentation.
 This is a starting default, not a fixed permanent cadence. UPD-019 owns project
 scope and UPD-001 owns check-only effects. Selecting or saving the interval does
 not authorize image preparation, container application or automatic updates.
-Initial enablement, interval bounds, first-run/restart timing, concurrency,
+UPD-021 records initial new-install enablement. Upgrade behavior, interval bounds,
+first-run/restart timing, concurrency,
 retained evidence and exact Settings navigation/controls remain to refine.
 
 **Approval:** On 2026-12-04 the owner accepted six hours as a starting interval,
@@ -564,6 +565,34 @@ defaults or Settings implementation is adopted by this decision.
 
 **Enforcement:** Not implemented or verified. The current Settings page contains
 Containers/Observability only; regular checks and their configuration are absent.
+
+### UPD-021: Regular Checks Enabled By Default On New Installations
+
+On a new installation, regular read-only image checks are enabled by default
+once a discovery root and available registered stacks exist. UPD-019 owns the
+in-root project scope, including inactive stacks; UPD-020 sets the initial
+six-hour interval and its Settings home. Settings must offer an Off control
+for regular checking.
+
+This does not request a discovery scan, activate projects or apply updates.
+Check-only effects and explicit unsupported/inconclusive results remain under
+UPD-001. Automatic application is not enabled by this preference.
+
+Existing-install upgrade behavior, initial dispatch timing, restart/catch-up
+policy, concurrency and the effect of setting changes on in-flight checks remain
+to refine. Do not infer an immediate first check, an upgrade opt-in or a
+background-scanning policy from the new-install default.
+
+**Approval:** On 2026-12-04 the owner selected On for regular image checks on new
+installations, with a six-hour default and an Off control in Settings, after
+the new-install scope and separate upgrade/first-run timing decisions were
+explicitly stated.
+
+**Source provenance:** Direct standalone owner selection; no plugin default or
+automatic-update policy is adopted.
+
+**Enforcement:** Not implemented or verified. No regular-check scheduler or
+enablement preference is wired into production.
 
 ## Dependencies
 
@@ -586,6 +615,9 @@ Containers/Observability only; regular checks and their configuration are absent
 
 ## Acceptance Cases
 
+- A newly installed app defaults regular image checking to On at the initial
+  six-hour interval, configurable in Settings. This does not discover, activate
+  or update projects, and does not establish existing-install upgrade behavior.
 - The initial regular-check interval is six hours and is adjustable from
   Settings. Manual checks remain possible between runs; saving configuration
   does not apply updates.

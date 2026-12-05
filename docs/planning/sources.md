@@ -131,7 +131,12 @@ Settings direction without changing discovery behavior. Automatic discovery and
 Docker-environment root configuration were explicitly deferred; variable naming,
 saved-setting precedence and automatic triggers remain undecided.
 
-Enablement and scheduling lifecycle, evidence retention/freshness, scheduler
+The owner then selected regular checks On by default for new installations,
+once a root and available registered stacks exist, with an Off control in
+Settings. UPD-021 records this bounded default; existing-install upgrades and
+initial/restart dispatch timing were explicitly left separate.
+
+Upgrade and scheduling lifecycle, evidence retention/freshness, scheduler
 coordination and exact list presentation remain undecided. No runtime implementation was
 authorized or changed during this refinement. The existing check-only and
 manual Update protections remain; automatic checking does not approve automatic
