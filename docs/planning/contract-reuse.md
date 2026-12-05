@@ -138,8 +138,9 @@ adopting plugin scheduling or lifecycle behavior.
 UPD-021 selects regular checks On by default for new installations, with an Off
 control. UPD-022 extends the On default to existing installations without a
 preference.
-UPD-023 selects an immediate first check when enabled stacks become eligible;
-restart/catch-up behavior remains open.
+UPD-023 selects an immediate first check when enabled stacks become eligible,
+including newly found stacks before they join the bulk schedule. UPD-024
+preserves the schedule across restarts and checks promptly if overdue.
 [RES-009](../contracts/project-resolution.md#res-009-retain-configurations-for-potentially-unreclaimed-deployments)
 and [ACT-008](../contracts/stack-actions.md#act-008-explicit-apply-configuration)
 retain potentially unreclaimed configurations and authorize explicit

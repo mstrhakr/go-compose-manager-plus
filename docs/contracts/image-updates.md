@@ -7,7 +7,7 @@ weight = 7
 **Status:** Draft / bounded default check behavior, pull-target accuracy,
 pull-on-check scenarios and setting inheritance, rebuild-on-update default and
 inheritance, bounded manual Update scenarios, regular-check project scope and
-initial interval/settings-home, enablement and first-dispatch decisions approved;
+initial interval/settings-home, enablement, first-dispatch and restart decisions approved;
 other update execution, scheduling and settings details awaiting review
 
 **Baseline:** Owner refinement on 2026-11-24, informed by the local source
@@ -524,7 +524,7 @@ Update retains its independent activation, eligibility and safety requirements.
 
 UPD-020 records the initial interval and its Settings home; UPD-021 records
 new-install enablement, UPD-022 existing-install enablement and UPD-023 first
-dispatch. Restart behavior, concurrency,
+dispatch and UPD-024 restart timing. Concurrency,
 retained evidence, freshness/invalidation and exact inline presentation remain
 to refine. This scope decision does not authorize scheduler implementation.
 
@@ -552,8 +552,8 @@ owns the shared categorized Settings presentation.
 This is a starting default, not a fixed permanent cadence. UPD-019 owns project
 scope and UPD-001 owns check-only effects. Selecting or saving the interval does
 not authorize image preparation, container application or automatic updates.
-UPD-021 and UPD-022 record initial enablement; UPD-023 records first dispatch.
-Interval bounds, restart timing, concurrency,
+UPD-021 and UPD-022 record initial enablement; UPD-023 and UPD-024 record
+first dispatch and restart timing. Interval bounds, concurrency,
 retained evidence and exact Settings navigation/controls remain to refine.
 
 **Approval:** On 2026-12-04 the owner accepted six hours as a starting interval,
@@ -579,9 +579,9 @@ This does not request a discovery scan, activate projects or apply updates.
 Check-only effects and explicit unsupported/inconclusive results remain under
 UPD-001. Automatic application is not enabled by this preference.
 
-UPD-022 separately records existing-install behavior and UPD-023 records first
-dispatch. Restart/catch-up policy, concurrency and the effect of setting changes
-on in-flight checks remain to refine. Enablement does not imply a
+UPD-022 separately records existing-install behavior, UPD-023 first dispatch and
+UPD-024 restart timing. Concurrency and the effect of setting changes on
+in-flight checks remain to refine. Enablement does not imply a
 background-scanning policy.
 
 **Approval:** On 2026-12-04 the owner selected On for regular image checks on new
@@ -605,7 +605,7 @@ authorize discovery scans, image application or automatic updates.
 **Approval:** On 2026-12-04 the owner chose On rather than Off or a prompt for
 existing installations without a setting, noting that this is a pre-0.1.0
 prototype with no stable release and only one current user. This does not settle
-restart/catch-up, concurrency or evidence freshness.
+concurrency or evidence freshness.
 
 **Source provenance:** Direct standalone owner selection, not an adoption of
 plugin upgrade behavior.
@@ -617,16 +617,36 @@ scheduling are not yet wired into production.
 
 When regular checks are enabled and available registered stacks first become
 eligible under UPD-019, initiate their first regular check immediately rather
-than waiting the configured interval. This does not scan for projects, activate
-stacks or apply updates. Check failures and unsupported targets remain explicit.
+than waiting the configured interval. Newly found eligible stacks are also
+checked right away and then join the other stacks in the bulk scheduled check.
+This does not scan for projects, activate stacks or apply updates. Check failures
+and unsupported targets remain explicit.
 
 **Approval:** On 2026-12-04 the owner chose an immediate first check when stacks
 first become eligible, rather than waiting six hours, to make evidence available
-sooner. Restart/catch-up, concurrency and evidence freshness remain separate
-decisions.
+sooner. The owner clarified that newly found stacks are checked immediately and
+then join the bulk schedule. UPD-024 records restart timing; concurrency and
+evidence freshness remain separate decisions.
 
 **Source provenance:** Direct standalone owner selection; no plugin scheduler
 or lifecycle implementation is adopted.
+
+**Enforcement:** Not implemented or verified. No regular-check scheduler exists.
+
+### UPD-024: Preserve The Regular Check Schedule Across Restart
+
+Preserve the regular-check schedule across app restarts. If the next check is not
+yet due, wait the remaining time; if it is overdue, check promptly rather than
+waiting a fresh interval. Restart alone does not require an immediate check
+when the scheduled time has not arrived.
+
+**Approval:** On 2026-12-04 the owner chose preserving the schedule and checking
+promptly if overdue over checking on every restart or restarting the interval.
+The decision does not specify concurrency, missed-run replay, evidence freshness
+or behavior when schedule state cannot be recovered.
+
+**Source provenance:** Direct standalone owner selection, not an adoption of
+plugin restart behavior.
 
 **Enforcement:** Not implemented or verified. No regular-check scheduler exists.
 
@@ -659,6 +679,9 @@ or lifecycle implementation is adopted.
   does not apply updates.
 - When enabled stacks first become eligible for regular checking, their first
   check starts immediately without scanning, activating or updating them.
+  Newly found eligible stacks then join the bulk schedule.
+- Restart preserves the schedule: wait the remaining time if not due, and check
+  promptly if overdue.
 - Regular-check scope includes available active and inactive registered stacks
   in the current root, excludes unavailable/old-root stacks, and does not change
   activation or apply updates. Uncheckable inputs remain explicit.
