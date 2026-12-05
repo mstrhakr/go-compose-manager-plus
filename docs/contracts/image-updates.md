@@ -7,7 +7,8 @@ weight = 7
 **Status:** Draft / bounded default check behavior, pull-target accuracy,
 pull-on-check scenarios and setting inheritance, rebuild-on-update default and
 inheritance, bounded manual Update scenarios, regular-check project scope and
-initial interval/settings-home, enablement, first-dispatch and restart decisions approved;
+initial interval/settings-home, enablement, first-dispatch, restart and
+same-stack check-overlap decisions approved;
 other update execution, scheduling and settings details awaiting review
 
 **Baseline:** Owner refinement on 2026-11-24, informed by the local source
@@ -524,7 +525,7 @@ Update retains its independent activation, eligibility and safety requirements.
 
 UPD-020 records the initial interval and its Settings home; UPD-021 records
 new-install enablement, UPD-022 existing-install enablement and UPD-023 first
-dispatch and UPD-024 restart timing. Concurrency,
+dispatch, UPD-024 restart timing and UPD-025 same-stack overlap. Other concurrency,
 retained evidence, freshness/invalidation and exact inline presentation remain
 to refine. This scope decision does not authorize scheduler implementation.
 
@@ -581,7 +582,8 @@ UPD-001. Automatic application is not enabled by this preference.
 
 UPD-022 separately records existing-install behavior, UPD-023 first dispatch and
 UPD-024 restart timing. Concurrency and the effect of setting changes on
-in-flight checks remain to refine. Enablement does not imply a
+in-flight checks remain to refine except for UPD-025's same-stack duplicate
+request boundary. Enablement does not imply a
 background-scanning policy.
 
 **Approval:** On 2026-12-04 the owner selected On for regular image checks on new
@@ -650,6 +652,26 @@ plugin restart behavior.
 
 **Enforcement:** Not implemented or verified. No regular-check scheduler exists.
 
+### UPD-025: Show Shared Checking Status And Refuse Stale Duplicate Requests
+
+While a regular check is running for a stack, its manual Check control shows a
+non-actionable checking status in all open browsers and stays synchronized with
+the shared check state. If a stale page nevertheless sends a manual request for
+that same stack, the server refuses the duplicate, warns that a check is
+already running and synchronizes that browser to the running status. The
+original check continues; the duplicate does not start another check.
+
+**Approval:** On 2026-12-04 the owner clarified that the Check button should
+become a checking indicator across browsers, and accepted refusal and warning
+for a stale duplicate request rather than joining it silently. This does not
+settle transport, result retention, other concurrency or scheduler policy.
+
+**Source provenance:** Direct standalone owner decision, not an adoption of
+plugin coordination behavior.
+
+**Enforcement:** Not implemented or verified. Existing on-demand checks are
+request-local; shared background check status and duplicate admission are absent.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted identity and Compose
@@ -682,6 +704,9 @@ plugin restart behavior.
   Newly found eligible stacks then join the bulk schedule.
 - Restart preserves the schedule: wait the remaining time if not due, and check
   promptly if overdue.
+- While a stack's regular check is running, browsers show a non-actionable
+  checking status. A stale manual duplicate is refused with a warning and
+  synchronized to that status; the original check continues.
 - Regular-check scope includes available active and inactive registered stacks
   in the current root, excludes unavailable/old-root stacks, and does not change
   activation or apply updates. Uncheckable inputs remain explicit.
