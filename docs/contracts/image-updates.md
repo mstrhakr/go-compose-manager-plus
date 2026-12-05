@@ -8,7 +8,8 @@ weight = 7
 pull-on-check scenarios and setting inheritance, rebuild-on-update default and
 inheritance, bounded manual Update scenarios, regular-check project scope and
 initial interval/settings-home, enablement, first-dispatch, restart,
-same-stack check-overlap and failed-check presentation decisions approved;
+same-stack check-overlap, failed-check presentation and stale-evidence action
+decisions approved;
 other update execution, scheduling and settings details awaiting review
 
 **Baseline:** Owner refinement on 2026-11-24, informed by the local source
@@ -526,7 +527,7 @@ Update retains its independent activation, eligibility and safety requirements.
 UPD-020 records the initial interval and its Settings home; UPD-021 records
 new-install enablement, UPD-022 existing-install enablement and UPD-023 first
 dispatch, UPD-024 restart timing, UPD-025 same-stack overlap and UPD-026
-failed-check presentation. Other concurrency, evidence retention and
+failed-check presentation and UPD-027 stale-evidence action availability. Other concurrency, evidence retention and
 freshness/invalidation and exact inline presentation remain to refine. This
 scope decision does not authorize scheduler implementation.
 
@@ -682,13 +683,34 @@ earlier result as a fresh successful check.
 
 **Approval:** On 2026-12-04 the owner chose retaining the earlier result as
 stale rather than clearing it when the subsequent automatic check fails.
-Whether Update may use stale evidence, other invalidation cases, partial
-results and retention limits remain undecided.
+UPD-027 records the availability of Update in this scenario; other invalidation
+cases, partial results and retention limits remain undecided.
 
 **Source provenance:** Direct standalone owner selection, not an adoption of
 plugin result-retention policy.
 
 **Enforcement:** Not implemented or verified. Regular checks and retained list
+evidence do not yet exist.
+
+### UPD-027: Allow Update From A Prior Positive Result After Check Failure
+
+When a subsequent regular check fails and UPD-026 retains an earlier result
+showing an available update, the inline Update action may remain available.
+The earlier result must still show its original checked time and stale/failure
+indication. A failed check without that prior positive result does not itself
+establish update availability.
+
+**Approval:** On 2026-12-04 the owner chose to allow Update when a previous check
+found an available update, even after a later check fails, rather than disable it
+until refreshed. The owner noted that an update may find nothing to change.
+This does not override existing confirmation, targeting, eligibility, execution
+safety or failure rules, or establish that arbitrary Compose operations are
+always harmless.
+
+**Source provenance:** Direct standalone owner decision, not an adoption of
+plugin action or stale-evidence behavior.
+
+**Enforcement:** Not implemented or verified. Inline Update and regular-check
 evidence do not yet exist.
 
 ## Dependencies
@@ -729,6 +751,8 @@ evidence do not yet exist.
 - A failed regular check after a published-image difference retains that
   earlier list result with its original checked time and clear stale/failure
   indications, not as a fresh success.
+- In that scenario, Update may remain available based on the prior positive
+  result; failure alone does not establish an available update.
 - Regular-check scope includes available active and inactive registered stacks
   in the current root, excludes unavailable/old-root stacks, and does not change
   activation or apply updates. Uncheckable inputs remain explicit.
