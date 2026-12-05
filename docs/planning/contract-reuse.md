@@ -156,6 +156,8 @@ OPS-025 continues eligible queued work after a known read-only image check
 failure while showing that failure.
 OPS-026 prioritizes a manual action on another stack over pending bulk checks,
 without interrupting running checks.
+OPS-027 resolves the current Compose configuration when a queued image check
+starts instead of using a queued snapshot.
 [RES-009](../contracts/project-resolution.md#res-009-retain-configurations-for-potentially-unreclaimed-deployments)
 and [ACT-008](../contracts/stack-actions.md#act-008-explicit-apply-configuration)
 retain potentially unreclaimed configurations and authorize explicit

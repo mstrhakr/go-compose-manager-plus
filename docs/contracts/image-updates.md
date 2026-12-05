@@ -736,6 +736,7 @@ evidence do not yet exist.
   OPS-024 for manual Update waiting behind a running check. OPS-025 governs
   queue continuation after a known read-only check failure, and OPS-026
   prioritizes manual actions over pending bulk checks on other stacks.
+  OPS-027 specifies current configuration resolution when a queued check starts.
 - Shares a boundary with [ACT-001](stack-actions.md#act-001-selected-deployment-scope-for-pull-and-up)
   for stack Pull & Up deployment scope versus manual Update and service actions.
 

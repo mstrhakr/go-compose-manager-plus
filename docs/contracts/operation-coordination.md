@@ -1003,6 +1003,24 @@ source-plugin queue behavior.
 **Enforcement:** Not implemented or verified. Scheduled image checks are not
 integrated with the action queue.
 
+### OPS-027: Resolve Image Check Configuration At Execution
+
+A queued image check resolves the stack's current Compose configuration when
+the check starts, rather than using a snapshot captured when it was queued.
+Unavailable or invalid inputs are reported explicitly. This does not change
+OPS-017's saved confirmed snapshots for initial manual mutation jobs.
+
+**Approval:** On 2026-12-05 the owner selected execution-start resolution for
+queued image checks so their evidence describes the current configuration.
+Runtime identity coordination, evidence invalidation during or after a check,
+and recovery of unavailable inputs remain separately scoped.
+
+**Source provenance:** Direct standalone owner selection, not an adoption of
+source-plugin queue behavior.
+
+**Enforcement:** Not implemented or verified. Image checks are not integrated
+with the action queue.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -1036,7 +1054,8 @@ integrated with the action queue.
   owns the stale manual duplicate warning and shared checking presentation.
   OPS-023 and OPS-024 define the reviewed same-stack waiting scenarios; OPS-025
   defines continuation after a known read-only check failure and OPS-026
-  prioritizes manual actions over pending bulk checks on other stacks.
+  prioritizes manual actions over pending bulk checks on other stacks. OPS-027
+  selects execution-start configuration for image checks.
 - Consumed by [GIT-002/003/005](git-stacks.md): CI deployment is unattended after
   explicit enablement/request and retains its selected Git commit while waiting.
   Queue policy cannot silently replace the commit within an accepted request.
@@ -1057,6 +1076,8 @@ integrated with the action queue.
   stack's lane or prevent eligible queued work from continuing.
 - A manual action on another stack takes priority over pending scheduled bulk
   checks without interrupting running checks.
+- A queued image check resolves current configuration when it starts; invalid
+  or unavailable inputs are reported rather than silently substituted.
 
 Owner-approved outcome scenarios, not implemented or executed tests:
 
