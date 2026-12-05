@@ -147,6 +147,8 @@ UPD-026 retains an earlier published-image difference as stale with its checked
 time and failure indication after a subsequent regular check fails.
 UPD-027 allows the inline Update action in that prior-positive scenario without
 changing existing action safety, confirmation or eligibility rules.
+OPS-022 directs scheduled and manual image checks through the shared action
+queue and its worker limit; it does not adopt plugin coordination behavior.
 [RES-009](../contracts/project-resolution.md#res-009-retain-configurations-for-potentially-unreclaimed-deployments)
 and [ACT-008](../contracts/stack-actions.md#act-008-explicit-apply-configuration)
 retain potentially unreclaimed configurations and authorize explicit

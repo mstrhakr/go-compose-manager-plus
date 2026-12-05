@@ -424,10 +424,10 @@ standalone Force stop behavior. Exact presentation remains to be refined.
 
 Design the shared queue to accommodate future background jobs, including
 update checks and background updates. Lightweight status refreshes remain
-outside this direction. Background checks are read-only and updates mutate
-containers; their scheduling, priority, coordination, resource limits and
-worker-concurrency accounting require separate decisions. This does not
-authorize implementing background jobs in the initial action slice.
+outside this direction. Background checks are read-only and updates mutate containers; OPS-022 now
+places image checks in the shared queue and worker limit. Other scheduling,
+priority, coordination and resource limits require separate decisions. This
+does not authorize implementing background jobs in the initial action slice.
 
 The Custom control may be a slider; its allowed range and whether an
 unlimited choice is offered were initially undecided. On 2026-11-26 the owner
@@ -909,6 +909,26 @@ See the [verification record](../verification.md#one-hour-action-confirmation-an
 for executed checks and browser/native qualifications. No public action
 confirmation surface or executor is authorized by this decision.
 
+### OPS-022: Image Checks Use The Shared Action Queue
+
+Scheduled and manual image-update checks are stack actions and use the shared
+action queue and its global worker-concurrency limit, even though checking is
+read-only. OPS-011's bounded duplicate-pending scheduled-work rule applies;
+UPD-025 separately refuses a stale manual duplicate of a running regular check.
+UPD owns checking effects and eligibility, including inspection of inactive
+stacks. This decision does not add activation requirements or permit mutation.
+
+**Approval:** On 2026-12-04 the owner chose one queue and the existing shared
+worker limit, explaining that image checks are stack actions even when nothing
+changes. Background priority, interaction with mutations, admission details,
+failure handling and other action types remain separately scoped.
+
+**Source provenance:** Direct standalone owner decision, not an adoption of
+source-plugin queue behavior.
+
+**Enforcement:** Not implemented or verified. The internal action scheduler is
+not wired into production and does not dispatch scheduled image checks.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -938,6 +958,8 @@ confirmation surface or executor is authorized by this decision.
   initial manual job configuration snapshots; action effects and Update runtime
   eligibility remain with those contracts.
   ACT-008 also consumes OPS-018's multi-identity execution coordination.
+- UPD consumes OPS-022's shared queue and worker limit for image checks; UPD-025
+  owns the stale manual duplicate warning and shared checking presentation.
 - Consumed by [GIT-002/003/005](git-stacks.md): CI deployment is unattended after
   explicit enablement/request and retains its selected Git commit while waiting.
   Queue policy cannot silently replace the commit within an accepted request.
@@ -947,6 +969,9 @@ confirmation surface or executor is authorized by this decision.
   analysis; this is not a whole-host or every-path coordination guarantee.
 
 ## Acceptance Cases
+
+- Scheduled and manual image checks use the shared action queue and global
+  worker limit without requiring stack activation or authorizing mutation.
 
 Owner-approved outcome scenarios, not implemented or executed tests:
 

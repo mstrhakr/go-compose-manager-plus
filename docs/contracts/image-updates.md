@@ -526,8 +526,9 @@ Update retains its independent activation, eligibility and safety requirements.
 
 UPD-020 records the initial interval and its Settings home; UPD-021 records
 new-install enablement, UPD-022 existing-install enablement and UPD-023 first
-dispatch, UPD-024 restart timing, UPD-025 same-stack overlap and UPD-026
-failed-check presentation and UPD-027 stale-evidence action availability. Other concurrency, evidence retention and
+dispatch, UPD-024 restart timing, UPD-025 same-stack overlap, UPD-026
+failed-check presentation and UPD-027 stale-evidence action availability.
+OPS-022 places image checks in the shared action queue and worker limit. Other concurrency, evidence retention and
 freshness/invalidation and exact inline presentation remain to refine. This
 scope decision does not authorize scheduler implementation.
 
@@ -729,6 +730,8 @@ evidence do not yet exist.
   and evidence invalidation remain open. OPS-017 owns saved confirmed resolved
   configuration for initial manual Update jobs; UPD continues to own runtime
   eligibility and preparation/application effects, not a frozen Docker state.
+- Consumes [OPS-022](operation-coordination.md#ops-022-image-checks-use-the-shared-action-queue)
+  for shared queue and worker accounting for manual and scheduled checks.
 - Shares a boundary with [ACT-001](stack-actions.md#act-001-selected-deployment-scope-for-pull-and-up)
   for stack Pull & Up deployment scope versus manual Update and service actions.
 
