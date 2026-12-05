@@ -7,7 +7,7 @@ weight = 7
 **Status:** Draft / bounded default check behavior, pull-target accuracy,
 pull-on-check scenarios and setting inheritance, rebuild-on-update default and
 inheritance, bounded manual Update scenarios, regular-check project scope and
-initial interval/settings-home and new-install enablement decisions approved;
+initial interval/settings-home and new- and existing-install enablement decisions approved;
 other update execution, scheduling and settings details awaiting review
 
 **Baseline:** Owner refinement on 2026-11-24, informed by the local source
@@ -523,7 +523,7 @@ authorize image preparation, container application or automatic updates; manual
 Update retains its independent activation, eligibility and safety requirements.
 
 UPD-020 records the initial interval and its Settings home; UPD-021 records
-new-install enablement. Upgrade behavior, restart behavior, concurrency,
+new-install enablement and UPD-022 existing-install enablement. Restart behavior, concurrency,
 retained evidence, freshness/invalidation and exact inline presentation remain
 to refine. This scope decision does not authorize scheduler implementation.
 
@@ -551,8 +551,7 @@ owns the shared categorized Settings presentation.
 This is a starting default, not a fixed permanent cadence. UPD-019 owns project
 scope and UPD-001 owns check-only effects. Selecting or saving the interval does
 not authorize image preparation, container application or automatic updates.
-UPD-021 records initial new-install enablement. Upgrade behavior, interval bounds,
-first-run/restart timing, concurrency,
+UPD-021 and UPD-022 record initial enablement. Interval bounds, first-run/restart timing, concurrency,
 retained evidence and exact Settings navigation/controls remain to refine.
 
 **Approval:** On 2026-12-04 the owner accepted six hours as a starting interval,
@@ -563,8 +562,8 @@ This does not approve unspecified scheduling lifecycle or execution behavior.
 **Source provenance:** Direct standalone owner response. No plugin schedule,
 defaults or Settings implementation is adopted by this decision.
 
-**Enforcement:** Not implemented or verified. The current Settings page contains
-Containers/Observability only; regular checks and their configuration are absent.
+**Enforcement:** Not implemented or verified. Regular checks and their
+configuration are absent.
 
 ### UPD-021: Regular Checks Enabled By Default On New Installations
 
@@ -578,9 +577,9 @@ This does not request a discovery scan, activate projects or apply updates.
 Check-only effects and explicit unsupported/inconclusive results remain under
 UPD-001. Automatic application is not enabled by this preference.
 
-Existing-install upgrade behavior, initial dispatch timing, restart/catch-up
-policy, concurrency and the effect of setting changes on in-flight checks remain
-to refine. Do not infer an immediate first check, an upgrade opt-in or a
+UPD-022 separately records existing-install behavior. Initial dispatch timing,
+restart/catch-up policy, concurrency and the effect of setting changes on
+in-flight checks remain to refine. Do not infer an immediate first check or a
 background-scanning policy from the new-install default.
 
 **Approval:** On 2026-12-04 the owner selected On for regular image checks on new
@@ -593,6 +592,24 @@ automatic-update policy is adopted.
 
 **Enforcement:** Not implemented or verified. No regular-check scheduler or
 enablement preference is wired into production.
+
+### UPD-022: Existing Prototype Installations Default Regular Checks On
+
+When an existing installation upgrades without a regular-check preference, it
+defaults to On, like a new installation under UPD-021. The Settings Off control,
+six-hour initial interval and read-only scope remain the same. This does not
+authorize discovery scans, image application or automatic updates.
+
+**Approval:** On 2026-12-04 the owner chose On rather than Off or a prompt for
+existing installations without a setting, noting that this is a pre-0.1.0
+prototype with no stable release and only one current user. This does not settle
+first dispatch, restart/catch-up, concurrency or evidence freshness.
+
+**Source provenance:** Direct standalone owner selection, not an adoption of
+plugin upgrade behavior.
+
+**Enforcement:** Not implemented or verified. Regular-check preferences and
+scheduling are not yet wired into production.
 
 ## Dependencies
 
@@ -615,9 +632,9 @@ enablement preference is wired into production.
 
 ## Acceptance Cases
 
-- A newly installed app defaults regular image checking to On at the initial
-  six-hour interval, configurable in Settings. This does not discover, activate
-  or update projects, and does not establish existing-install upgrade behavior.
+- A newly installed app, or an existing installation without a regular-check
+  preference, defaults regular checking to On at the initial six-hour interval,
+  configurable in Settings. This does not discover, activate or update projects.
 - The initial regular-check interval is six hours and is adjustable from
   Settings. Manual checks remain possible between runs; saving configuration
   does not apply updates.
