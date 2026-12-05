@@ -143,6 +143,8 @@ including newly found stacks before they join the bulk schedule. UPD-024
 preserves the schedule across restarts and checks promptly if overdue.
 UPD-025 requires shared checking status and refusal with a warning for stale
 manual duplicates of a running regular check; other concurrency remains open.
+UPD-026 retains an earlier published-image difference as stale with its checked
+time and failure indication after a subsequent regular check fails.
 [RES-009](../contracts/project-resolution.md#res-009-retain-configurations-for-potentially-unreclaimed-deployments)
 and [ACT-008](../contracts/stack-actions.md#act-008-explicit-apply-configuration)
 retain potentially unreclaimed configurations and authorize explicit

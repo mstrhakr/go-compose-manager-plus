@@ -7,8 +7,8 @@ weight = 7
 **Status:** Draft / bounded default check behavior, pull-target accuracy,
 pull-on-check scenarios and setting inheritance, rebuild-on-update default and
 inheritance, bounded manual Update scenarios, regular-check project scope and
-initial interval/settings-home, enablement, first-dispatch, restart and
-same-stack check-overlap decisions approved;
+initial interval/settings-home, enablement, first-dispatch, restart,
+same-stack check-overlap and failed-check presentation decisions approved;
 other update execution, scheduling and settings details awaiting review
 
 **Baseline:** Owner refinement on 2026-11-24, informed by the local source
@@ -525,9 +525,10 @@ Update retains its independent activation, eligibility and safety requirements.
 
 UPD-020 records the initial interval and its Settings home; UPD-021 records
 new-install enablement, UPD-022 existing-install enablement and UPD-023 first
-dispatch, UPD-024 restart timing and UPD-025 same-stack overlap. Other concurrency,
-retained evidence, freshness/invalidation and exact inline presentation remain
-to refine. This scope decision does not authorize scheduler implementation.
+dispatch, UPD-024 restart timing, UPD-025 same-stack overlap and UPD-026
+failed-check presentation. Other concurrency, evidence retention and
+freshness/invalidation and exact inline presentation remain to refine. This
+scope decision does not authorize scheduler implementation.
 
 **Approval:** On 2026-12-04 the owner selected all available stacks in the current
 discovery root rather than activated-only or per-stack opt-in checking, after
@@ -672,6 +673,24 @@ plugin coordination behavior.
 **Enforcement:** Not implemented or verified. Existing on-demand checks are
 request-local; shared background check status and duplicate admission are absent.
 
+### UPD-026: Retain Earlier Evidence When A Regular Check Fails
+
+If a regular check fails after an earlier check reported that a stack's
+published image differs, retain the earlier result in the list with its original
+checked time and a clear stale and failure indication. Do not present the
+earlier result as a fresh successful check.
+
+**Approval:** On 2026-12-04 the owner chose retaining the earlier result as
+stale rather than clearing it when the subsequent automatic check fails.
+Whether Update may use stale evidence, other invalidation cases, partial
+results and retention limits remain undecided.
+
+**Source provenance:** Direct standalone owner selection, not an adoption of
+plugin result-retention policy.
+
+**Enforcement:** Not implemented or verified. Regular checks and retained list
+evidence do not yet exist.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted identity and Compose
@@ -707,6 +726,9 @@ request-local; shared background check status and duplicate admission are absent
 - While a stack's regular check is running, browsers show a non-actionable
   checking status. A stale manual duplicate is refused with a warning and
   synchronized to that status; the original check continues.
+- A failed regular check after a published-image difference retains that
+  earlier list result with its original checked time and clear stale/failure
+  indications, not as a fresh success.
 - Regular-check scope includes available active and inactive registered stacks
   in the current root, excludes unavailable/old-root stacks, and does not change
   activation or apply updates. Uncheckable inputs remain explicit.
