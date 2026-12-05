@@ -986,6 +986,23 @@ source-plugin queue behavior.
 **Enforcement:** Not implemented or verified. Image checks are not integrated
 with the action queue.
 
+### OPS-026: Manual Action Priority Over Pending Bulk Checks
+
+When a bulk image check is queued and a manual action is requested on a
+different stack, prioritize that manual action over scheduled checks that have
+not started. Do not interrupt running checks. Applicable same-stack ordering
+and the shared worker limit remain in force.
+
+**Approval:** On 2026-12-05 the owner selected manual-action priority rather
+than ordinary queue order for this cross-stack scenario. Priority interactions
+for other background jobs and other same-stack cases remain separate.
+
+**Source provenance:** Direct standalone owner selection, not an adoption of
+source-plugin queue behavior.
+
+**Enforcement:** Not implemented or verified. Scheduled image checks are not
+integrated with the action queue.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -1018,7 +1035,8 @@ with the action queue.
 - UPD consumes OPS-022's shared queue and worker limit for image checks; UPD-025
   owns the stale manual duplicate warning and shared checking presentation.
   OPS-023 and OPS-024 define the reviewed same-stack waiting scenarios; OPS-025
-  defines continuation after a known read-only check failure.
+  defines continuation after a known read-only check failure and OPS-026
+  prioritizes manual actions over pending bulk checks on other stacks.
 - Consumed by [GIT-002/003/005](git-stacks.md): CI deployment is unattended after
   explicit enablement/request and retains its selected Git commit while waiting.
   Queue policy cannot silently replace the commit within an accepted request.
@@ -1037,6 +1055,8 @@ with the action queue.
   rather than canceling it or starting concurrently.
 - A known read-only image check failure is shown and does not alone pause the
   stack's lane or prevent eligible queued work from continuing.
+- A manual action on another stack takes priority over pending scheduled bulk
+  checks without interrupting running checks.
 
 Owner-approved outcome scenarios, not implemented or executed tests:
 
