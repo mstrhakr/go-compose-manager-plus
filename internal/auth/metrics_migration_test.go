@@ -14,6 +14,7 @@ func TestOpenDatabaseMigratesV3MetricsSettings(t *testing.T) {
 	}
 	for _, query := range []string{
 		`INSERT INTO discovered_projects(path, root, active, available, resolution_error) VALUES ('/root/a', '/root', 1, 1, '')`,
+		`DROP TABLE image_check_settings`,
 		`DROP TABLE action_pauses`,
 		`DROP TABLE action_jobs`,
 		`DROP TABLE action_snapshots`,
@@ -62,6 +63,7 @@ func TestOpenDatabasePreservesLegacyCaptureEnablementWithoutEnablingLogs(t *test
 		t.Fatal(err)
 	}
 	for _, statement := range []string{
+		`DROP TABLE image_check_settings`,
 		`DROP TABLE action_pauses`,
 		`DROP TABLE action_jobs`,
 		`DROP TABLE action_snapshots`,

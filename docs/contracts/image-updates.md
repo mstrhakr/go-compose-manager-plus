@@ -568,8 +568,9 @@ This does not approve unspecified scheduling lifecycle or execution behavior.
 **Source provenance:** Direct standalone owner response. No plugin schedule,
 defaults or Settings implementation is adopted by this decision.
 
-**Enforcement:** Not implemented or verified. Regular checks and their
-configuration are absent.
+**Enforcement:** The internal preference store initializes a six-hour interval
+for new and upgraded databases and persists changes. It is not connected to
+Settings or a scheduler; regular checks are not implemented.
 
 ### UPD-021: Regular Checks Enabled By Default On New Installations
 
@@ -597,8 +598,9 @@ explicitly stated.
 **Source provenance:** Direct standalone owner selection; no plugin default or
 automatic-update policy is adopted.
 
-**Enforcement:** Not implemented or verified. No regular-check scheduler or
-enablement preference is wired into production.
+**Enforcement:** The internal preference store defaults to On and persists the
+preference. It is not wired to Settings or a scheduler, and does not start
+checks.
 
 ### UPD-022: Existing Prototype Installations Default Regular Checks On
 
@@ -615,8 +617,8 @@ concurrency or evidence freshness.
 **Source provenance:** Direct standalone owner selection, not an adoption of
 plugin upgrade behavior.
 
-**Enforcement:** Not implemented or verified. Regular-check preferences and
-scheduling are not yet wired into production.
+**Enforcement:** Database migration initializes the internal preference to On
+for installations without it. It is not wired to Settings or a scheduler.
 
 ### UPD-023: Check When Stacks First Become Eligible
 

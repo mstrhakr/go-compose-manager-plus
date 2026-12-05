@@ -14,7 +14,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 9
+const schemaVersion = 10
 
 var (
 	ErrBootstrapComplete = errors.New("initial administrator is already provisioned")
@@ -203,6 +203,23 @@ func migrate(ctx context.Context, db *sql.DB) error {
 			return fmt.Errorf("apply database migration v9: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version) VALUES (9)`); err != nil {
+			return fmt.Errorf("record database schema version: %w", err)
+		}
+		currentVersion = 9
+	}
+	if currentVersion == 9 {
+		if _, err := tx.ExecContext(ctx, `CREATE TABLE image_check_settings (
+			id INTEGER PRIMARY KEY CHECK (id = 1),
+			enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+			interval_ns INTEGER NOT NULL CHECK (interval_ns > 0),
+			revision INTEGER NOT NULL CHECK (revision > 0)
+		)`); err != nil {
+			return fmt.Errorf("apply database migration v10: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO image_check_settings VALUES (1, 1, 21600000000000, 1)`); err != nil {
+			return fmt.Errorf("initialize image check settings: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version) VALUES (10)`); err != nil {
 			return fmt.Errorf("record database schema version: %w", err)
 		}
 	}

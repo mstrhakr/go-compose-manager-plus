@@ -2815,3 +2815,18 @@ passed. Synthetic previews are not live Docker validation.
 `git diff --check` passed. The full local gate and metrics suite were not rerun
 per owner direction; hosted CI and native/container checks remain pending.
 Automatic discovery, scheduled image checks and manual Update are not included.
+
+## Image Check Preference Storage (2026-12-05)
+
+The internal image-check preference store initializes On and a six-hour
+interval for new databases and upgrades from schema 9. Focused tests cover
+upgrade preservation, restart persistence, invalid intervals and stale saves.
+The store is not connected to a Settings control or scheduler; it does not
+perform checks or change existing on-demand behavior.
+
+`go test -race -count=1 ./internal/updates ./internal/auth` passed (as part of
+a combined run). Focused action queue race tests, existing on-demand web flow,
+`go vet ./...`, `go build ./...` and `make check-contracts` passed. The combined
+full actions-package run was stopped after exceeding five minutes; focused
+action tests passed separately. The full `make check`, metrics suite and hosted
+CI were not run for this slice.
