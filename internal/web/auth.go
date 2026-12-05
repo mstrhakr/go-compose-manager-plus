@@ -52,6 +52,7 @@ func (server *authServer) registerRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /containers/observability/history", server.requireUser(false, http.HandlerFunc(server.observabilityHistory)))
 	mux.Handle("GET /dashboard/history", server.requireUser(false, http.HandlerFunc(server.dashboardHistory)))
 	mux.Handle("GET /settings", server.requireUser(false, server.loadingPage("settings", "Settings", http.HandlerFunc(server.metricsSettingsPage))))
+	mux.Handle("GET /settings/projects", server.requireUser(false, server.loadingPage("settings", "Project settings", http.HandlerFunc(server.projectSettingsPage))))
 	mux.Handle("POST /settings/metrics", server.requireUser(false, http.HandlerFunc(server.saveMetricsSettings)))
 	mux.Handle("POST /discovery/root", server.requireUser(false, http.HandlerFunc(server.saveRoot)))
 	mux.Handle("POST /discovery/scan", server.requireUser(false, http.HandlerFunc(server.scanProjects)))

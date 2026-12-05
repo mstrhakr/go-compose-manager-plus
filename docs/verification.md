@@ -2794,3 +2794,24 @@ Manual Update, background checks and persisted check status are not implemented.
 `npm run assets:check` and `make check-security` passed after the UI integration.
 The full local gate/metrics suite remains deferred per owner direction; hosted
 CI and container/native-platform evidence for this branch are still pending.
+
+## Project Discovery Settings (LIVE-012, 2026-12-04)
+
+On `feat/image-update-checks`, based on `3345717`, discovery-root editing and
+requested scanning moved to Settings > Projects. Focused web race tests passed
+for authentication, redirects, validation, scanning, inactive projects, failed
+scan state preservation and existing Observability settings. Saving the root
+does not scan.
+
+Synthetic production-template previews passed in Chromium, Firefox, WebKit and
+mobile Chromium, including category navigation and desktop/compact overflow.
+Desktop and compact screenshots in light and dark themes were compared with
+existing Settings captures. The authenticated Chromium flow passed with keyboard,
+touch, errors, shell loading and the already-loaded no-JavaScript fallback.
+One run hit the default 30-second test timeout; a retry with a 90-second limit
+passed. Synthetic previews are not live Docker validation.
+
+`go vet ./...`, `go build ./...`, `make docs check-assets check-contracts` and
+`git diff --check` passed. The full local gate and metrics suite were not rerun
+per owner direction; hosted CI and native/container checks remain pending.
+Automatic discovery, scheduled image checks and manual Update are not included.

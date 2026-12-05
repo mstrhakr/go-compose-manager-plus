@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/justinas/nosurf"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
 )
 
@@ -38,10 +39,34 @@ func scanFailureReason(err error) string {
 func (server *authServer) discoveryMessage(w http.ResponseWriter, r *http.Request, key, message string) {
 	server.manager.SessionManager().Put(r.Context(), key, message)
 	destination := "/"
-	if target := r.FormValue("return_to"); target == "/projects" || target == "/containers" {
+	if target := r.FormValue("return_to"); target == "/projects" || target == "/containers" || target == "/settings/projects" {
 		destination = target
 	}
 	http.Redirect(w, r, destination, http.StatusSeeOther)
+}
+
+func (server *authServer) projectSettingsPage(w http.ResponseWriter, r *http.Request) {
+	settings, err := server.discovery.Settings(r.Context())
+	if err != nil {
+		server.logger.ErrorContext(r.Context(), "read project settings", "reason", scanFailureReason(err))
+		http.Error(w, "Unable to read discovery settings", http.StatusInternalServerError)
+		return
+	}
+	user, _, err := server.manager.CurrentUser(r.Context())
+	if err != nil {
+		http.Error(w, "Unable to verify session", http.StatusInternalServerError)
+		return
+	}
+	initial := "?"
+	if runes := []rune(user.Username); len(runes) != 0 {
+		initial = strings.ToUpper(string(runes[0]))
+	}
+	server.render(w, pageData{
+		Title: "Project settings", View: "settings", SettingsCategory: "projects",
+		Username: user.Username, Initial: initial, CSRFToken: nosurf.Token(r),
+		Root: settings.Root, Error: server.manager.SessionManager().PopString(r.Context(), "discovery_error"),
+		Notice: server.manager.SessionManager().PopString(r.Context(), "discovery_notice"),
+	})
 }
 
 func (server *authServer) saveRoot(w http.ResponseWriter, r *http.Request) {

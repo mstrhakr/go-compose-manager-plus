@@ -417,6 +417,18 @@ func TestSyntheticDashboardPreview(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(directory, "settings.html"), settingsResponse.Body.Bytes(), 0o600); err != nil {
 			t.Fatal(err)
 		}
+		projectSettings := httptest.NewRecorder()
+		server.render(projectSettings, pageData{
+			Title: "Synthetic project settings preview", View: "settings", SettingsCategory: "projects",
+			Username: "Preview", Initial: "P", Root: "/projects",
+			Notice: "Synthetic preview data only. No production preferences are changed.",
+		})
+		if projectSettings.Code != http.StatusOK {
+			t.Fatalf("project settings preview rendering failed: %s", projectSettings.Body.String())
+		}
+		if err := os.WriteFile(filepath.Join(directory, "project-settings.html"), projectSettings.Body.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	snapshot := []runtime.Container{
 		{ID: containers[0].ContainerID, Name: "api", State: "running", Project: "demo", Service: "api"},

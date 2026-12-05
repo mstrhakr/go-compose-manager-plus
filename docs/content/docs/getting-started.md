@@ -48,12 +48,14 @@ by default; management actions are not connected.</p>
 
 ## Discovery and Docker inventory
 
-<p>Mount a trusted project root into the container and save its in-container
-path as the discovery root. Requested scans examine direct-child directories.
-Discovered projects begin inactive; activation grants permission only and does
-not start or modify containers. Project paths shown in the app are container
-paths. A read-only project mount prevents writes but is not a read-access
-sandbox for Compose references outside the project directory.</p>
+<p>Mount a trusted project root into the container. Open <strong>Settings &gt;
+Projects</strong>, save its in-container path as the discovery root, then choose
+<strong>Scan for projects</strong>. Saving the root does not scan. Requested
+scans examine direct-child directories. Discovered projects begin inactive;
+activation grants permission only and does not start or modify containers.
+Project paths shown in the app are container paths. A read-only project mount
+prevents writes but is not a read-access sandbox for Compose references outside
+the project directory.</p>
 <p>Docker inventory requires both <code>APP_DOCKER_SOCKET</code> and a socket
 mount. The app user must have permission to connect: inspect the host socket's
 numeric group with <code>stat -Lc '%g' /var/run/docker.sock</code> and, if its

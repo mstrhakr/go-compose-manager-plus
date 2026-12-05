@@ -1,0 +1,38 @@
+{{define "settings-navigation"}}
+<nav class="settings-navigation" aria-label="Settings categories">
+  <h2>Settings</h2>
+  <a href="/settings/projects" {{if eq .SettingsCategory "projects"}}aria-current="page"{{end}}>Projects</a>
+  <a href="/settings" {{if ne .SettingsCategory "projects"}}aria-current="page"{{end}}>Containers</a>
+</nav>
+{{end}}
+
+{{define "project-settings"}}
+<div class="settings-page">
+  {{template "settings-navigation" .}}
+  <section class="workspace-panel project-settings" aria-labelledby="project-settings-title">
+    <div class="panel-heading"><div><h1 id="project-settings-title">Project settings</h1><p>Projects &gt; Discovery · Configure the project root and scan for stacks.</p></div></div>
+    <div class="discovery-content">
+      {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+      {{if .Notice}}<p class="discovery-notice" role="status">{{.Notice}}</p>{{end}}
+      <section class="metrics-source-card" aria-labelledby="discovery-settings-title">
+        <h2 id="discovery-settings-title">Project discovery</h2>
+        <p>Availability reflects the last successful scan. Discovered stacks are inactive until explicitly activated.</p>
+        <form action="/discovery/root" method="post" class="auth-form">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="return_to" value="/settings/projects">
+          <label for="discovery-root">Discovery root (application-visible path)</label>
+          <input id="discovery-root" name="root" value="{{.Root}}" placeholder="/projects" required>
+          <p class="metrics-help">Mount the projects directory read-only. Resolution uses the project-local .env, not the manager's environment, and may differ from an external Compose invocation.</p>
+          <button class="primary-button" type="submit">Save root</button>
+        </form>
+        <form action="/discovery/scan" method="post">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="return_to" value="/settings/projects">
+          <button class="quiet-button" type="submit" {{if not .Root}}disabled{{end}}>Scan for projects</button>
+        </form>
+        <p class="metrics-help">Saving the root does not scan. A scan does not activate or change stacks.</p>
+      </section>
+    </div>
+  </section>
+</div>
+{{end}}

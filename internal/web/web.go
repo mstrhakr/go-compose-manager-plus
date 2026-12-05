@@ -57,6 +57,7 @@ type pageData struct {
 	CollectionStatusText string
 	CollectionWarning    string
 	ResourceDetails      *resourceDetails
+	SettingsCategory     string
 }
 
 type projectView struct {

@@ -1048,8 +1048,12 @@ deferred automatic discovery and Docker-environment root support.
 **Source provenance:** Direct standalone owner decision. No plugin Settings,
 environment precedence or automatic-scanning implementation is adopted.
 
-**Enforcement:** Not implemented or verified. Discovery controls remain on the
-dashboard; the current Settings page contains Containers/Observability only.
+**Enforcement:** Implemented for this move: Settings > Projects hosts both
+controls, dashboard and inventory links point there, and existing
+Containers/Observability settings remain available. Focused authenticated Go
+and browser tests cover saving, scanning, failure preservation, navigation and
+responsive interaction; see [verification](../verification.md) for checks and
+limits. This does not implement automatic discovery or update-check scheduling.
 
 ## Dependencies
 

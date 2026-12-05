@@ -12,6 +12,7 @@ let observabilityAdvancedHistoryFixture;
 let observabilityStableHistoryFixtures;
 let dashboardHistoryFixture;
 let settingsFixture;
+let projectSettingsFixture;
 let fixtureStartedAt;
 let fixtureFinishedAt;
 const previewCSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
@@ -29,6 +30,7 @@ test.beforeAll(() => {
     fixture = readFileSync(join(directory, 'dashboard.html'), 'utf8');
     dashboardHistoryFixture = readFileSync(join(directory, 'dashboard-history.html'), 'utf8');
     settingsFixture = readFileSync(join(directory, 'settings.html'), 'utf8');
+    projectSettingsFixture = readFileSync(join(directory, 'project-settings.html'), 'utf8');
     observabilityFixtures = Array.from({ length: 7 }, (_, index) =>
       readFileSync(join(directory, `observability-${index}.html`), 'utf8'));
     observabilityHistoryFixtures = Array.from({ length: 7 }, (_, index) =>
@@ -541,6 +543,32 @@ test('single-container observability has a vertical synchronized timeline and st
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: 'test-results/observability-single-container-mobile.png', fullPage: true });
   }
+});
+
+test('project settings reuse category navigation across desktop and compact views', async ({ page }, testInfo) => {
+  await page.route(/\/settings(?:\/projects)?(?:\?.*)?$/, route => route.fulfill({
+    contentType: 'text/html', headers: { 'Content-Security-Policy': previewCSP },
+    body: new URL(route.request().url()).pathname === '/settings/projects' ? projectSettingsFixture : settingsFixture,
+  }));
+  await page.goto('/settings/projects');
+  const nav = page.getByRole('navigation', { name: 'Settings categories' });
+  await expect(nav.getByRole('link', { name: 'Projects' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByLabel('Discovery root (application-visible path)')).toHaveValue('/projects');
+  await expect(page.getByRole('button', { name: 'Scan for projects' })).toBeEnabled();
+  for (const width of [1256, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: theme });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      if (testInfo.project.name === 'chromium') {
+        await page.screenshot({ path: `test-results/project-settings-${theme}-${width}.png` });
+      }
+    }
+  }
+  await nav.getByRole('link', { name: 'Containers' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Observability settings' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Containers' })).toHaveAttribute('aria-current', 'page');
 });
 
 test('collection errors retain complete Docker identities without overflowing narrow settings', async ({ page }, testInfo) => {

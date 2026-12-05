@@ -114,6 +114,11 @@ tr[data-resource-row] { cursor: pointer; }
 .settings-navigation a { display: block; padding: 8px 10px; color: var(--muted); border-radius: 4px; font-weight: 600; }
 .settings-navigation a[aria-current="page"] { color: var(--blue); background: var(--blue-soft); }
 .settings-navigation a:hover { color: var(--blue); }
+.project-settings { min-width: 0; }
+.project-settings .metrics-source-card { max-width: 60rem; }
+.project-settings .metrics-source-card h2, .project-settings .metrics-source-card p { margin: 0; }
+.project-settings .auth-form { max-width: 40rem; margin-top: 0; }
+.project-settings button { min-height: 44px; width: fit-content; }
 .metrics-settings { min-width: 0; }
 .metrics-settings [role="status"], .metrics-settings [role="alert"] { overflow-wrap: anywhere; }
 .metrics-settings .auth-form { max-width: 60rem; }
@@ -591,7 +596,7 @@ circle.chart-line { fill: currentColor; stroke: none; }
   .settings-page { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .settings-navigation { position: static; max-height: none; display: flex; align-items: center; gap: 4px; padding: 6px; }
   .settings-navigation h2 { flex: none; margin: 0 8px 0 4px; }
-  .settings-navigation a { min-width: 96px; text-align: center; }
+  .settings-navigation a { min-width: 0; min-height: 44px; display: grid; place-items: center; flex: 1; text-align: center; }
 }
 @media (max-width: 620px) {
   .telemetry-section { grid-template-columns: minmax(0, 1fr); }
