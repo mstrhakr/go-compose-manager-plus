@@ -938,15 +938,33 @@ worker limit. OPS-011 prevents duplicate pending instances of the same
 scheduled task for the target.
 
 **Approval:** On 2026-12-04 the owner chose waiting behind the running mutation
-rather than checking concurrently against a changing stack. This does not
-settle the reverse ordering, mutation failure handling, priority or Force start
-behavior for checks.
+rather than checking concurrently against a changing stack. OPS-024 records
+the reverse Update/check scenario. Mutation failure handling, priority and
+Force start behavior for checks remain separate.
 
 **Source provenance:** Direct standalone owner decision, not an adoption of
 source-plugin queue behavior.
 
 **Enforcement:** Not implemented or verified. Scheduled image checks are not
 integrated with the action queue.
+
+### OPS-024: Manual Update Waits For A Same-Stack Check
+
+When an image check is running for a stack and a manual Update is requested
+for that stack, queue the confirmed Update behind the check. Do not cancel
+the check or start the Update concurrently merely to bypass it. Other eligible
+stacks may use available workers. Update retains its existing confirmation,
+eligibility and safety rules.
+
+**Approval:** On 2026-12-04 the owner considered canceling the check for an
+Update, then chose ordinary queue ordering rather than a special exception.
+Check failure handling and Force start behavior for checks remain separate.
+
+**Source provenance:** Direct standalone owner decision, not an adoption of
+source-plugin queue behavior.
+
+**Enforcement:** Not implemented or verified. Image checks and manual Update
+are not integrated with the action queue.
 
 ## Dependencies
 
@@ -979,7 +997,7 @@ integrated with the action queue.
   ACT-008 also consumes OPS-018's multi-identity execution coordination.
 - UPD consumes OPS-022's shared queue and worker limit for image checks; UPD-025
   owns the stale manual duplicate warning and shared checking presentation.
-  OPS-023 defines waiting when a mutation is running for the same stack.
+  OPS-023 and OPS-024 define the reviewed same-stack waiting scenarios.
 - Consumed by [GIT-002/003/005](git-stacks.md): CI deployment is unattended after
   explicit enablement/request and retains its selected Git commit while waiting.
   Queue policy cannot silently replace the commit within an accepted request.
@@ -994,6 +1012,8 @@ integrated with the action queue.
   worker limit without requiring stack activation or authorizing mutation.
 - A scheduled image check waits behind a running mutation on the same stack;
   other eligible stacks can use available workers.
+- A confirmed manual Update waits behind a running check on the same stack,
+  rather than canceling it or starting concurrently.
 
 Owner-approved outcome scenarios, not implemented or executed tests:
 
