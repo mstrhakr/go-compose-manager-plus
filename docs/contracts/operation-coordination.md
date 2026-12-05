@@ -989,8 +989,10 @@ unknown check termination or other background-job failures.
 **Source provenance:** Direct standalone owner decision, not an adoption of
 source-plugin queue behavior.
 
-**Enforcement:** Not implemented or verified. Image checks are not integrated
-with the action queue.
+**Enforcement:** The internal outcome store records known check failures
+without creating a lane pause; mutation failures and unknown outcomes retain
+their existing pause behavior. Focused tests cover a queued mutation following
+a failed check. Check execution and public failure presentation are not wired.
 
 ### OPS-026: Manual Action Priority Over Pending Bulk Checks
 

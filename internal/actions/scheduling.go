@@ -140,7 +140,8 @@ func (s *Store) Finish(ctx context.Context, id string, outcome State) error {
 	}
 	if outcome != Succeeded {
 		_, err := tx.ExecContext(ctx, `INSERT INTO action_pauses(job_id, path, engine_id, project_name, reason)
-			SELECT id, path, engine_id, project_name, state FROM action_jobs WHERE id = ?`, id)
+			SELECT id, path, engine_id, project_name, state FROM action_jobs
+			WHERE id = ? AND (action != 'check' OR state = 'unknown')`, id)
 		if err != nil {
 			return fmt.Errorf("pause action domain: %w", err)
 		}

@@ -82,6 +82,7 @@ func TestScheduledCheckRespectsGlobalQueueCeiling(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if _, err := f.db.SQL.ExecContext(f.ctx, `WITH RECURSIVE sequence(n) AS (
 		VALUES(1) UNION ALL SELECT n + 1 FROM sequence WHERE n < 62
 	) INSERT INTO action_jobs
@@ -91,6 +92,7 @@ func TestScheduledCheckRespectsGlobalQueueCeiling(t *testing.T) {
 		FROM sequence`, f.root); err != nil {
 		t.Fatal(err)
 	}
+
 	warning, created, err := f.store.EnqueueScheduledCheck(f.ctx, other, "engine")
 	if err != nil || !created || !warning.WarnPending || warning.PendingCount != PendingWarning {
 		t.Fatalf("warning threshold = %+v, created=%v err=%v", warning, created, err)
@@ -110,5 +112,50 @@ func TestScheduledCheckRespectsGlobalQueueCeiling(t *testing.T) {
 	duplicate, created, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "engine")
 	if err != nil || created || duplicate.Job.ID != check.Job.ID || duplicate.PendingCount != MaxPending {
 		t.Fatalf("duplicate at capacity = %+v, created=%v err=%v", duplicate, created, err)
+	}
+}
+
+func TestFailedReadOnlyCheckDoesNotPauseQueuedMutation(t *testing.T) {
+	f := newFixture(t)
+	check, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mutation := f.confirm(t, f.prepare(t, f.path, Update), "").Job
+	if _, err := f.db.SQL.ExecContext(f.ctx, `UPDATE action_jobs SET state = 'running', project_name = ?
+		WHERE id = ?`, mutation.ProjectName, check.Job.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.Finish(f.ctx, check.Job.ID, Failed); err != nil {
+		t.Fatal(err)
+	}
+	failed, err := f.store.Job(f.ctx, check.Job.ID)
+	if err != nil || failed.State != Failed || failed.CompletedAt == nil {
+		t.Fatalf("check failure was not recorded: %+v, %v", failed, err)
+	}
+	pauses, err := f.store.Pauses(f.ctx)
+	if err != nil || len(pauses) != 0 {
+		t.Fatalf("read-only failure paused action lane: %+v, %v", pauses, err)
+	}
+	job, _, _, err := f.store.ClaimNext(f.ctx)
+	if err != nil || job.ID != mutation.ID {
+		t.Fatalf("queued mutation did not continue: %+v, %v", job, err)
+	}
+}
+
+func TestUnknownCheckOutcomeStillRequiresAcknowledgement(t *testing.T) {
+	f := newFixture(t)
+	check, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `UPDATE action_jobs SET state = 'running', project_name = 'example' WHERE id = ?`, check.Job.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.Finish(f.ctx, check.Job.ID, Unknown); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.ResumePause(f.ctx, check.Job.ID, false); !errors.Is(err, ErrUncertaintyNotAcknowledged) {
+		t.Fatalf("unknown check resumed without acknowledgement: %v", err)
 	}
 }

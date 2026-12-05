@@ -2846,3 +2846,10 @@ queue limits, mutation coexistence and existing action admission/reservation;
 v7/v8/v10 migration fixtures preserve jobs, pauses and preferences. Existing
 image preference and legacy migration tests, `go vet ./...` and `go build ./...`
 passed. The full local gate, metrics suite and hosted CI were not run.
+
+## Read-Only Check Failure Coordination (2026-12-05)
+
+Focused action race tests passed for known failed checks allowing a queued
+mutation to proceed, unknown checks retaining acknowledgement requirements,
+mutation failure pauses and rollback when pause storage fails. Check dispatch
+and user-visible failure reporting are not wired.
