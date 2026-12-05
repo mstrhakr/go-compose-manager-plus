@@ -733,7 +733,8 @@ evidence do not yet exist.
 - Consumes [OPS-022](operation-coordination.md#ops-022-image-checks-use-the-shared-action-queue)
   for shared queue and worker accounting for manual and scheduled checks, and
   OPS-023 for a scheduled check waiting behind a same-stack mutation and
-  OPS-024 for manual Update waiting behind a running check.
+  OPS-024 for manual Update waiting behind a running check. OPS-025 governs
+  queue continuation after a known read-only check failure.
 - Shares a boundary with [ACT-001](stack-actions.md#act-001-selected-deployment-scope-for-pull-and-up)
   for stack Pull & Up deployment scope versus manual Update and service actions.
 

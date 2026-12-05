@@ -958,13 +958,33 @@ eligibility and safety rules.
 
 **Approval:** On 2026-12-04 the owner considered canceling the check for an
 Update, then chose ordinary queue ordering rather than a special exception.
-Check failure handling and Force start behavior for checks remain separate.
+OPS-025 records the known read-only check failure scenario; Force start
+behavior for checks remains separate.
 
 **Source provenance:** Direct standalone owner decision, not an adoption of
 source-plugin queue behavior.
 
 **Enforcement:** Not implemented or verified. Image checks and manual Update
 are not integrated with the action queue.
+
+### OPS-025: Continue Queued Work After A Read-Only Check Failure
+
+When a running read-only image check fails with a known check failure, such as a
+registry being unreachable, show the failure and continue eligible queued work
+for that stack rather than pausing its lane solely for that failure. A queued
+confirmed Update remains subject to its own preparation, eligibility and
+execution failure rules. This does not weaken OPS-019's authoritative storage
+failure or uncertain mutation boundaries.
+
+**Approval:** On 2026-12-04 the owner chose continuing queued work rather than
+pausing the stack after the read-only check failure. This does not settle
+unknown check termination or other background-job failures.
+
+**Source provenance:** Direct standalone owner decision, not an adoption of
+source-plugin queue behavior.
+
+**Enforcement:** Not implemented or verified. Image checks are not integrated
+with the action queue.
 
 ## Dependencies
 
@@ -997,7 +1017,8 @@ are not integrated with the action queue.
   ACT-008 also consumes OPS-018's multi-identity execution coordination.
 - UPD consumes OPS-022's shared queue and worker limit for image checks; UPD-025
   owns the stale manual duplicate warning and shared checking presentation.
-  OPS-023 and OPS-024 define the reviewed same-stack waiting scenarios.
+  OPS-023 and OPS-024 define the reviewed same-stack waiting scenarios; OPS-025
+  defines continuation after a known read-only check failure.
 - Consumed by [GIT-002/003/005](git-stacks.md): CI deployment is unattended after
   explicit enablement/request and retains its selected Git commit while waiting.
   Queue policy cannot silently replace the commit within an accepted request.
@@ -1014,6 +1035,8 @@ are not integrated with the action queue.
   other eligible stacks can use available workers.
 - A confirmed manual Update waits behind a running check on the same stack,
   rather than canceling it or starting concurrently.
+- A known read-only image check failure is shown and does not alone pause the
+  stack's lane or prevent eligible queued work from continuing.
 
 Owner-approved outcome scenarios, not implemented or executed tests:
 
