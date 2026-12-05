@@ -929,6 +929,25 @@ source-plugin queue behavior.
 **Enforcement:** Not implemented or verified. The internal action scheduler is
 not wired into production and does not dispatch scheduled image checks.
 
+### OPS-023: Scheduled Image Check Waits For Same-Stack Mutation
+
+When a scheduled image check becomes due while a mutation is running for the
+same stack, queue the check until that mutation finishes. A busy stack does not
+prevent workers from starting eligible work for other stacks within the shared
+worker limit. OPS-011 prevents duplicate pending instances of the same
+scheduled task for the target.
+
+**Approval:** On 2026-12-04 the owner chose waiting behind the running mutation
+rather than checking concurrently against a changing stack. This does not
+settle the reverse ordering, mutation failure handling, priority or Force start
+behavior for checks.
+
+**Source provenance:** Direct standalone owner decision, not an adoption of
+source-plugin queue behavior.
+
+**Enforcement:** Not implemented or verified. Scheduled image checks are not
+integrated with the action queue.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -960,6 +979,7 @@ not wired into production and does not dispatch scheduled image checks.
   ACT-008 also consumes OPS-018's multi-identity execution coordination.
 - UPD consumes OPS-022's shared queue and worker limit for image checks; UPD-025
   owns the stale manual duplicate warning and shared checking presentation.
+  OPS-023 defines waiting when a mutation is running for the same stack.
 - Consumed by [GIT-002/003/005](git-stacks.md): CI deployment is unattended after
   explicit enablement/request and retains its selected Git commit while waiting.
   Queue policy cannot silently replace the commit within an accepted request.
@@ -972,6 +992,8 @@ not wired into production and does not dispatch scheduled image checks.
 
 - Scheduled and manual image checks use the shared action queue and global
   worker limit without requiring stack activation or authorizing mutation.
+- A scheduled image check waits behind a running mutation on the same stack;
+  other eligible stacks can use available workers.
 
 Owner-approved outcome scenarios, not implemented or executed tests:
 

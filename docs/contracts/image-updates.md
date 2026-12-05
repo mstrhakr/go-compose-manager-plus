@@ -731,7 +731,8 @@ evidence do not yet exist.
   configuration for initial manual Update jobs; UPD continues to own runtime
   eligibility and preparation/application effects, not a frozen Docker state.
 - Consumes [OPS-022](operation-coordination.md#ops-022-image-checks-use-the-shared-action-queue)
-  for shared queue and worker accounting for manual and scheduled checks.
+  for shared queue and worker accounting for manual and scheduled checks, and
+  OPS-023 for a scheduled check waiting behind a same-stack mutation.
 - Shares a boundary with [ACT-001](stack-actions.md#act-001-selected-deployment-scope-for-pull-and-up)
   for stack Pull & Up deployment scope versus manual Update and service actions.
 
