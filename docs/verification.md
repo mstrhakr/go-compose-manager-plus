@@ -2830,3 +2830,19 @@ a combined run). Focused action queue race tests, existing on-demand web flow,
 full actions-package run was stopped after exceeding five minutes; focused
 action tests passed separately. The full `make check`, metrics suite and hosted
 CI were not run for this slice.
+
+## Scheduled Image Check Queue Admission (2026-12-05)
+
+Schema 11 preserves existing action jobs and preferences while allowing
+scheduled checks without a user or saved mutation snapshot. Internal admission
+checks current-root availability without requiring activation, serializes
+concurrent duplicate admissions, and uses the existing global pending ceiling.
+Scheduled checks do not consume or replace the manual per-stack slot. The
+mutation-only dispatcher explicitly reports them as blocked; it does not yet
+resolve or execute checks. No production scheduler or automatic check is wired.
+
+Focused Go race tests cover admission across independent database handles,
+queue limits, mutation coexistence and existing action admission/reservation;
+v7/v8/v10 migration fixtures preserve jobs, pauses and preferences. Existing
+image preference and legacy migration tests, `go vet ./...` and `go build ./...`
+passed. The full local gate, metrics suite and hosted CI were not run.

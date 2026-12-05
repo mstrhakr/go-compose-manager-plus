@@ -314,7 +314,7 @@ func (s *Store) admit(ctx context.Context, c *Confirmation, replaceID string) (A
 	}
 	if replaceID != "" {
 		result, err := tx.ExecContext(ctx, `UPDATE action_jobs SET state = 'canceled', completed_at_ns = ?
-			WHERE id = ? AND path = ? AND state = 'pending'`, now.UnixNano(), replaceID, c.path)
+			WHERE id = ? AND path = ? AND state = 'pending' AND user_id IS NOT NULL`, now.UnixNano(), replaceID, c.path)
 		if err != nil {
 			return Admission{}, fmt.Errorf("reserve pending action replacement: %w", err)
 		}
@@ -327,7 +327,7 @@ func (s *Store) admit(ctx context.Context, c *Confirmation, replaceID string) (A
 		}
 	}
 	var pending, folderPending int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(CASE WHEN path = ? THEN 1 ELSE 0 END), 0)
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(CASE WHEN path = ? AND user_id IS NOT NULL THEN 1 ELSE 0 END), 0)
 		FROM action_jobs WHERE state = 'pending'`, c.path).Scan(&pending, &folderPending); err != nil {
 		return Admission{}, fmt.Errorf("count pending actions: %w", err)
 	}
@@ -458,16 +458,18 @@ type rowScanner interface{ Scan(...any) error }
 
 func scanJob(row rowScanner) (Job, error) {
 	var job Job
+	var userID, snapshotID sql.NullString
 	var options []byte
 	var created int64
 	var completed sql.NullInt64
-	if err := row.Scan(&job.ID, &job.UserID, &job.Path, &job.Root, &job.EngineID, &job.ProjectName,
-		&job.Action, &options, &job.SnapshotID, &job.State, &job.Position, &created, &completed); err != nil {
+	if err := row.Scan(&job.ID, &userID, &job.Path, &job.Root, &job.EngineID, &job.ProjectName,
+		&job.Action, &options, &snapshotID, &job.State, &job.Position, &created, &completed); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Job{}, ErrJobNotFound
 		}
 		return Job{}, fmt.Errorf("read action job: %w", err)
 	}
+	job.UserID, job.SnapshotID = userID.String, snapshotID.String
 	var saved struct {
 		ForceRecreate *bool
 		Wait          *bool

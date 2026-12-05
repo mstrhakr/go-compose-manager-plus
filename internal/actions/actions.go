@@ -23,6 +23,7 @@ const (
 	Up     Action = "up"
 	Down   Action = "down"
 	Update Action = "update"
+	Check  Action = "check"
 )
 
 type Placement string
@@ -59,6 +60,7 @@ var (
 	ErrUncertaintyNotAcknowledged = errors.New("resuming an uncertain action requires explicit acknowledgement")
 	ErrConfirmationExpired        = errors.New("action confirmation expired; prepare and review a new confirmation")
 	ErrAdmissionHistoryFull       = errors.New("protected canceled action history is full; wait for confirmation expiry")
+	ErrCheckDispatchUnavailable   = errors.New("queued image check dispatch is not yet available")
 )
 
 type Options struct {

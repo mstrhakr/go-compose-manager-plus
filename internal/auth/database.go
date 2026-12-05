@@ -14,7 +14,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 10
+const schemaVersion = 11
 
 var (
 	ErrBootstrapComplete = errors.New("initial administrator is already provisioned")
@@ -222,9 +222,52 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version) VALUES (10)`); err != nil {
 			return fmt.Errorf("record database schema version: %w", err)
 		}
+		currentVersion = 10
+	}
+	if currentVersion == 10 {
+		if err := migrateV11(ctx, tx); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version) VALUES (11)`); err != nil {
+			return fmt.Errorf("record database schema version: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit application database migration: %w", err)
+	}
+	return nil
+}
+
+func migrateV11(ctx context.Context, tx *sql.Tx) error {
+	for _, statement := range []string{
+		`ALTER TABLE action_jobs RENAME TO action_jobs_v10`,
+		`CREATE TABLE action_jobs (
+			id TEXT PRIMARY KEY NOT NULL,
+			user_id TEXT REFERENCES users(id),
+			path TEXT NOT NULL,
+			root TEXT NOT NULL,
+			engine_id TEXT NOT NULL,
+			project_name TEXT NOT NULL,
+			action TEXT NOT NULL CHECK (action IN ('up', 'down', 'update', 'check')),
+			options BLOB NOT NULL,
+			snapshot_id TEXT REFERENCES action_snapshots(id),
+			state TEXT NOT NULL CHECK (state IN ('pending', 'running', 'succeeded', 'failed', 'canceled', 'unknown')),
+			queue_position INTEGER NOT NULL CHECK (queue_position > 0),
+			created_at_ns INTEGER NOT NULL,
+			completed_at_ns INTEGER,
+			confirmation_expires_at_ns INTEGER NOT NULL DEFAULT 0 CHECK (confirmation_expires_at_ns >= 0),
+			CHECK ((action = 'check' AND snapshot_id IS NULL)
+				OR (action != 'check' AND user_id IS NOT NULL AND snapshot_id IS NOT NULL))
+		)`,
+		`INSERT INTO action_jobs SELECT * FROM action_jobs_v10`,
+		`DROP TABLE action_jobs_v10`,
+		`CREATE INDEX action_jobs_pending ON action_jobs(state, queue_position)`,
+		`CREATE INDEX action_jobs_folder ON action_jobs(path, state)`,
+		`CREATE INDEX action_jobs_runtime ON action_jobs(engine_id, project_name, state)`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("apply database migration v11: %w", err)
+		}
 	}
 	return nil
 }

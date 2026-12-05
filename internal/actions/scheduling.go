@@ -29,22 +29,27 @@ func (s *Store) ClaimNext(ctx context.Context) (Job, *types.Project, []BlockedJo
 	if err != nil {
 		return Job{}, nil, nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT j.id FROM action_jobs j
-		WHERE j.state = 'pending' AND NOT EXISTS (
+	rows, err := tx.QueryContext(ctx, `SELECT j.id, j.action FROM action_jobs j
+		WHERE j.state = 'pending' AND (j.action = 'check' OR NOT EXISTS (
 			SELECT 1 FROM discovered_projects p JOIN discovery_settings d ON d.id = 1 AND d.root = p.root
 			WHERE p.path = j.path AND p.root = j.root AND p.active = 1
-		) ORDER BY j.queue_position, j.id`)
+		)) ORDER BY j.queue_position, j.id`)
 	if err != nil {
 		return Job{}, nil, nil, fmt.Errorf("read actions blocked by project membership: %w", err)
 	}
 	var blocked []BlockedJob
 	for rows.Next() {
 		var id string
-		if err := rows.Scan(&id); err != nil {
+		var action Action
+		if err := rows.Scan(&id, &action); err != nil {
 			_ = rows.Close()
 			return Job{}, nil, nil, fmt.Errorf("read action blocked by project membership: %w", err)
 		}
-		blocked = append(blocked, BlockedJob{ID: id, Reason: ErrProjectUnavailable})
+		reason := ErrProjectUnavailable
+		if action == Check {
+			reason = ErrCheckDispatchUnavailable
+		}
+		blocked = append(blocked, BlockedJob{ID: id, Reason: reason})
 	}
 	if err := rows.Err(); err != nil {
 		_ = rows.Close()
@@ -61,7 +66,7 @@ func (s *Store) ClaimNext(ctx context.Context) (Job, *types.Project, []BlockedJo
 		return Job{}, nil, blocked, ErrNoEligibleJob
 	}
 	job, err := scanJob(tx.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM action_jobs j
-		WHERE j.state = 'pending'
+		WHERE j.state = 'pending' AND j.action != 'check'
 		AND EXISTS (
 			SELECT 1 FROM discovered_projects p JOIN discovery_settings d ON d.id = 1 AND d.root = p.root
 			WHERE p.path = j.path AND p.root = j.root AND p.active = 1

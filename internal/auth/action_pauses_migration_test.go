@@ -8,7 +8,7 @@ import (
 )
 
 func TestOpenDatabaseMigratesV7AndV8ActionState(t *testing.T) {
-	for _, version := range []string{"v7", "v8"} {
+	for _, version := range []string{"v7", "v8", "v10"} {
 		t.Run(version, func(t *testing.T) {
 			ctx := context.Background()
 			dir := t.TempDir()
@@ -44,9 +44,23 @@ func TestOpenDatabaseMigratesV7AndV8ActionState(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if version == "v8" {
+			if version == "v8" || version == "v10" {
 				if err := migrateV8(ctx, tx); err != nil {
 					t.Fatal(err)
+				}
+				if version == "v10" {
+					for _, statement := range []string{
+						`ALTER TABLE action_jobs ADD COLUMN confirmation_expires_at_ns INTEGER NOT NULL DEFAULT 0 CHECK (confirmation_expires_at_ns >= 0)`,
+						`UPDATE action_jobs SET confirmation_expires_at_ns = 123456 WHERE id = 'pending'`,
+						`INSERT INTO schema_migrations VALUES (9)`,
+						`CREATE TABLE image_check_settings (id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL, interval_ns INTEGER NOT NULL, revision INTEGER NOT NULL)`,
+						`INSERT INTO image_check_settings VALUES (1, 0, 123, 4)`,
+						`INSERT INTO schema_migrations VALUES (10)`,
+					} {
+						if _, err := tx.ExecContext(ctx, statement); err != nil {
+							t.Fatal(err)
+						}
+					}
 				}
 				if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations VALUES (8)`); err != nil {
 					t.Fatal(err)
@@ -75,8 +89,27 @@ func TestOpenDatabaseMigratesV7AndV8ActionState(t *testing.T) {
 			if err := database.SQL.QueryRowContext(ctx, `SELECT COUNT(*) FROM action_pauses`).Scan(&count); err != nil || count != 2 {
 				t.Fatalf("unexpected pauses = %d, error = %v", count, err)
 			}
-			if err := database.SQL.QueryRowContext(ctx, `SELECT COUNT(*) FROM action_jobs WHERE confirmation_expires_at_ns = 0`).Scan(&count); err != nil || count != 3 {
+			expectedLegacy := 3
+			if version == "v10" {
+				expectedLegacy = 2
+			}
+			if err := database.SQL.QueryRowContext(ctx, `SELECT COUNT(*) FROM action_jobs WHERE confirmation_expires_at_ns = 0`).Scan(&count); err != nil || count != expectedLegacy {
 				t.Fatalf("prior jobs were changed or lost their explicit legacy deadline: %d, %v", count, err)
+			}
+			if version == "v10" {
+				var deadline int
+				if err := database.SQL.QueryRowContext(ctx, `SELECT confirmation_expires_at_ns FROM action_jobs WHERE id = 'pending'`).Scan(&deadline); err != nil || deadline != 123456 {
+					t.Fatalf("confirmation deadline changed: %d, %v", deadline, err)
+				}
+				var enabled, interval, revision int
+				if err := database.SQL.QueryRowContext(ctx, `SELECT enabled, interval_ns, revision FROM image_check_settings WHERE id = 1`).Scan(&enabled, &interval, &revision); err != nil || enabled != 0 || interval != 123 || revision != 4 {
+					t.Fatalf("image settings changed during migration: enabled=%d interval=%d revision=%d error=%v", enabled, interval, revision, err)
+				}
+				if _, err := database.SQL.ExecContext(ctx, `INSERT INTO action_jobs
+					(id, user_id, path, root, engine_id, project_name, action, options, snapshot_id, state, queue_position, created_at_ns)
+					VALUES ('bad-mutation', NULL, '/root/a', '/root', 'engine', 'project', 'up', X'7b7d', NULL, 'pending', 4, 10)`); err == nil {
+					t.Fatal("mutation admitted without user or snapshot")
+				}
 			}
 		})
 	}

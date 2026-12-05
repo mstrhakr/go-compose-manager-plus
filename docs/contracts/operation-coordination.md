@@ -577,7 +577,9 @@ that defaults to no change.
 **Source provenance:** Direct standalone owner decision; source-plugin
 scheduling and deduplication mechanisms are not adopted by this direction.
 
-**Enforcement:** Not implemented or verified.
+**Enforcement:** The internal queue admission primitive deduplicates pending
+scheduled image checks by project and engine under writer ownership. It does
+not yet dispatch checks or implement other background task types.
 
 ### OPS-012: Historical Job Outcomes
 
@@ -926,8 +928,12 @@ failure handling and other action types remain separately scoped.
 **Source provenance:** Direct standalone owner decision, not an adoption of
 source-plugin queue behavior.
 
-**Enforcement:** Not implemented or verified. The internal action scheduler is
-not wired into production and does not dispatch scheduled image checks.
+**Enforcement:** The internal action queue can durably admit scheduled image
+checks alongside mutations, including checks for inactive available projects.
+Checks count toward the global pending ceiling but not the manual per-stack
+slot. The mutation-only dispatcher reports them as blocked rather than running
+them; shared worker execution and manual check admission are not yet wired.
+The internal action scheduler is not wired into production.
 
 ### OPS-023: Scheduled Image Check Waits For Same-Stack Mutation
 

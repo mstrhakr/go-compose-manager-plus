@@ -68,7 +68,7 @@ func TestSettingsUpgradePreservesExistingApplicationState(t *testing.T) {
 	if _, err := database.SQL.ExecContext(ctx, `DROP TABLE image_check_settings`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := database.SQL.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version = 10`); err != nil {
+	if _, err := database.SQL.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version >= 10`); err != nil {
 		t.Fatal(err)
 	}
 	if err := database.SQL.Close(); err != nil {
