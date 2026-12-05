@@ -2853,3 +2853,11 @@ Focused action race tests passed for known failed checks allowing a queued
 mutation to proceed, unknown checks retaining acknowledgement requirements,
 mutation failure pauses and rollback when pause storage fails. Check dispatch
 and user-visible failure reporting are not wired.
+
+## Running Image Check Input Resolution (2026-12-05)
+
+Focused Go race tests exercise current Compose inputs for a running check,
+including an inactive project, changed image, changed runtime project name,
+invalid inputs, unavailable membership and missing reservation. The resolver
+rechecks discovery revision after reading. This does not implement runtime-lane
+reservation, dispatch, or invalidation after resolution.

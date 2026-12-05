@@ -19,6 +19,7 @@ func (s *Store) EnqueueScheduledCheck(ctx context.Context, path, engineID string
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || engineID == "" || len(engineID) > 256 {
 		return Admission{}, false, errors.New("image check requires an engine identity and clean absolute project path")
 	}
+
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Admission{}, false, fmt.Errorf("begin image check admission: %w", err)

@@ -1026,8 +1026,11 @@ and recovery of unavailable inputs remain separately scoped.
 **Source provenance:** Direct standalone owner selection, not an adoption of
 source-plugin queue behavior.
 
-**Enforcement:** Not implemented or verified. Image checks are not integrated
-with the action queue.
+**Enforcement:** An internal resolver loads current inputs for a running check
+only when its runtime identity is already reserved, rechecks discovery context
+and refuses a changed project name. Focused fixtures cover changed inputs,
+invalid inputs and unavailable membership. Reservation, production dispatch,
+and invalidation during or after checking remain unimplemented.
 
 ## Dependencies
 

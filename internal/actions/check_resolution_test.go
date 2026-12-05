@@ -1,0 +1,65 @@
+package actions
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestRunningCheckResolvesCurrentConfiguration(t *testing.T) {
+	f := newFixture(t)
+	check, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `UPDATE discovered_projects SET active = 0 WHERE path = ?`, f.path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `UPDATE action_jobs SET state = 'running', project_name = 'example' WHERE id = ?`, check.Job.ID); err != nil {
+		t.Fatal(err)
+	}
+	compose := filepath.Join(f.path, "compose.yaml")
+	if err := os.WriteFile(compose, []byte("name: example\nservices:\n  web:\n    image: example:new\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	project, err := f.store.ResolveRunningCheck(f.ctx, check.Job.ID)
+	if err != nil || project.Services["web"].Image != "example:new" {
+		t.Fatalf("check did not resolve current inputs: %+v, %v", project, err)
+	}
+	if err := os.WriteFile(compose, []byte("name: different\nservices:\n  web:\n    image: example:new\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.ResolveRunningCheck(f.ctx, check.Job.ID); !errors.Is(err, ErrCheckContextChanged) {
+		t.Fatalf("changed runtime identity accepted: %v", err)
+	}
+	if err := os.WriteFile(compose, []byte("services: [invalid]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.ResolveRunningCheck(f.ctx, check.Job.ID); err == nil {
+		t.Fatal("invalid configuration accepted")
+	}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `UPDATE discovered_projects SET available = 0 WHERE path = ?`, f.path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.ResolveRunningCheck(f.ctx, check.Job.ID); !errors.Is(err, ErrCheckProjectUnavailable) {
+		t.Fatalf("unavailable project accepted: %v", err)
+	}
+}
+
+func TestRunningCheckRequiresReservedIdentity(t *testing.T) {
+	f := newFixture(t)
+	check, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.ResolveRunningCheck(f.ctx, check.Job.ID); !errors.Is(err, ErrJobNotRunning) {
+		t.Fatalf("pending check resolved: %v", err)
+	}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `UPDATE action_jobs SET state = 'running' WHERE id = ?`, check.Job.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.ResolveRunningCheck(f.ctx, check.Job.ID); !errors.Is(err, ErrCheckContextChanged) {
+		t.Fatalf("unbound runtime identity accepted: %v", err)
+	}
+}
