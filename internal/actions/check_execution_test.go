@@ -1,0 +1,77 @@
+package actions
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/compose-spec/compose-go/v2/types"
+	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/updates"
+)
+
+type queuedCheckRuntime struct{}
+
+func (queuedCheckRuntime) Snapshot(context.Context) (*runtime.Snapshot, error) {
+	return &runtime.Snapshot{ByProject: map[string][]runtime.Container{
+		"example": {{ID: "container", Service: "web", OneOff: "False", ImageID: "old"}},
+	}}, nil
+}
+
+func (queuedCheckRuntime) EnginePlatform(context.Context) (runtime.ImagePlatform, error) {
+	return runtime.ImagePlatform{OS: "linux", Architecture: "amd64"}, nil
+}
+
+func (queuedCheckRuntime) InspectImage(context.Context, string) (runtime.ImageIdentity, error) {
+	return runtime.ImageIdentity{ID: "old", ImagePlatform: runtime.ImagePlatform{OS: "linux", Architecture: "amd64"}}, nil
+}
+
+type queuedCheckRegistry struct {
+	called chan string
+}
+
+func (r queuedCheckRegistry) ConfigDigest(_ context.Context, image string, _ v1.Platform) (string, error) {
+	r.called <- image
+	return "new", nil
+}
+
+func TestSchedulerExecutesRealCheckerWithCurrentInputs(t *testing.T) {
+	f := newFixture(t)
+	check, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.path, "compose.yaml"), []byte("name: example\nservices:\n  web:\n    image: example:new\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	registryCalls := make(chan string, 1)
+	results := make(chan []updates.Result, 1)
+	scheduler := testScheduler(t, f, func(ctx context.Context, job Job, project *types.Project) (State, error) {
+		if job.Action != Check {
+			return Unknown, errors.New("unexpected mutation")
+		}
+		rows, err := updates.Check(ctx, project, queuedCheckRuntime{}, queuedCheckRegistry{called: registryCalls})
+		if err != nil {
+			return Failed, err
+		}
+		results <- rows
+		return Succeeded, nil
+	})
+	cancel, done := runScheduler(t, scheduler)
+	rows := receiveScheduler(t, results)
+	if image := receiveScheduler(t, registryCalls); image != "example:new" {
+		t.Fatalf("registry image = %q", image)
+	}
+	if len(rows) != 1 || rows[0].Status != updates.Available || rows[0].ObservedImage != "old" ||
+		rows[0].RegistryImage != "new" || rows[0].ContainerID != "container" {
+		t.Fatalf("checker results = %+v", rows)
+	}
+	waitSchedulerJob(t, f, check.Job.ID, Succeeded)
+	cancel()
+	if err := receiveScheduler(t, done); !errors.Is(err, context.Canceled) {
+		t.Fatalf("scheduler stop = %v", err)
+	}
+}

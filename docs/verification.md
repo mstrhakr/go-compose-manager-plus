@@ -2885,3 +2885,7 @@ and a failed check followed by a queued Update while an independent action
 proceeds. Invalid candidate inputs are reported as blocked, not executed.
 The internal executor is a test fixture: no production scheduler, regular
 checking, retained evidence, or check-result presentation is wired.
+An additional scheduler fixture invokes the real read-only checker with fake
+Docker and registry adapters and verifies that the registry sees the edited
+image and the checker reports the differing physical baseline. It does not
+establish production result publication or partial-result policy.
