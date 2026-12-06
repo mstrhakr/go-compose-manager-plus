@@ -2867,3 +2867,11 @@ statement, avoiding a mixed snapshot if completion or membership changes
 between separate reads. The resolver still requires its caller to own the
 running reservation; it cannot protect against a caller releasing that
 reservation during execution.
+
+## Image Check Lane Reservation (2026-12-05)
+
+Focused Go race tests cover runtime-alias serialization across database handles,
+the shared worker ceiling, manual-action priority, discovery revision changes,
+and invalid inputs not preventing a separate check. Candidates are resolved
+outside the database write transaction and reservation rechecks eligibility.
+This reservation is not yet invoked by the dispatcher or production scheduler.

@@ -931,9 +931,10 @@ source-plugin queue behavior.
 **Enforcement:** The internal action queue can durably admit scheduled image
 checks alongside mutations, including checks for inactive available projects.
 Checks count toward the global pending ceiling but not the manual per-stack
-slot. The mutation-only dispatcher reports them as blocked rather than running
-them; shared worker execution and manual check admission are not yet wired.
-The internal action scheduler is not wired into production.
+slot. Internal reservation binds a check to its resolved runtime identity and
+the shared worker limit, but the dispatcher does not yet invoke it. Shared
+worker execution and manual check admission are not yet wired. The internal
+action scheduler is not wired into production.
 
 ### OPS-023: Scheduled Image Check Waits For Same-Stack Mutation
 

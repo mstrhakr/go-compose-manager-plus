@@ -10,6 +10,30 @@ import (
 	"github.com/compose-spec/compose-go/v2/types"
 )
 
+const eligibleManualJob = `SELECT ` + jobColumns + ` FROM action_jobs j
+	WHERE j.state = 'pending' AND j.action != 'check'
+	AND EXISTS (
+		SELECT 1 FROM discovered_projects p JOIN discovery_settings d ON d.id = 1 AND d.root = p.root
+		WHERE p.path = j.path AND p.root = j.root AND p.active = 1
+	)
+	AND NOT EXISTS (
+		SELECT 1 FROM action_jobs p
+		WHERE p.state = 'pending' AND (p.queue_position < j.queue_position OR
+			(p.queue_position = j.queue_position AND p.id < j.id))
+		AND (p.path = j.path OR (p.engine_id = j.engine_id AND p.project_name = j.project_name))
+	)
+	AND NOT EXISTS (
+		SELECT 1 FROM action_jobs r
+		WHERE r.state = 'running' AND
+			(r.path = j.path OR (r.engine_id = j.engine_id AND r.project_name = j.project_name))
+	)
+	AND NOT EXISTS (
+		SELECT 1 FROM action_pauses p
+		WHERE (p.reason = 'unknown' AND p.path = j.path)
+			OR (p.engine_id = j.engine_id AND p.project_name = j.project_name)
+	)
+	ORDER BY j.queue_position, j.id LIMIT 1`
+
 // ClaimNext reports jobs blocked by membership and reserves the first eligible
 // normal job. It is not an executor or authorization to start one.
 func (s *Store) ClaimNext(ctx context.Context) (Job, *types.Project, []BlockedJob, error) {
@@ -65,29 +89,7 @@ func (s *Store) ClaimNext(ctx context.Context) (Job, *types.Project, []BlockedJo
 	if running >= settings.Workers {
 		return Job{}, nil, blocked, ErrNoEligibleJob
 	}
-	job, err := scanJob(tx.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM action_jobs j
-		WHERE j.state = 'pending' AND j.action != 'check'
-		AND EXISTS (
-			SELECT 1 FROM discovered_projects p JOIN discovery_settings d ON d.id = 1 AND d.root = p.root
-			WHERE p.path = j.path AND p.root = j.root AND p.active = 1
-		)
-		AND NOT EXISTS (
-			SELECT 1 FROM action_jobs p
-			WHERE p.state = 'pending' AND (p.queue_position < j.queue_position OR
-				(p.queue_position = j.queue_position AND p.id < j.id))
-			AND (p.path = j.path OR (p.engine_id = j.engine_id AND p.project_name = j.project_name))
-		)
-		AND NOT EXISTS (
-			SELECT 1 FROM action_jobs r
-			WHERE r.state = 'running' AND
-				(r.path = j.path OR (r.engine_id = j.engine_id AND r.project_name = j.project_name))
-		)
-		AND NOT EXISTS (
-			SELECT 1 FROM action_pauses p
-			WHERE (p.reason = 'unknown' AND p.path = j.path)
-				OR (p.engine_id = j.engine_id AND p.project_name = j.project_name)
-		)
-		ORDER BY j.queue_position, j.id LIMIT 1`))
+	job, err := scanJob(tx.QueryRowContext(ctx, eligibleManualJob))
 	if errors.Is(err, ErrJobNotFound) {
 		return Job{}, nil, blocked, ErrNoEligibleJob
 	}
