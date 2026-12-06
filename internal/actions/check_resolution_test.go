@@ -49,6 +49,9 @@ func TestRunningCheckResolvesCurrentConfiguration(t *testing.T) {
 
 func TestRunningCheckRequiresReservedIdentity(t *testing.T) {
 	f := newFixture(t)
+	if _, err := f.store.ResolveRunningCheck(f.ctx, "missing"); !errors.Is(err, ErrJobNotFound) {
+		t.Fatalf("missing check resolved: %v", err)
+	}
 	check, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "engine")
 	if err != nil {
 		t.Fatal(err)
@@ -61,5 +64,11 @@ func TestRunningCheckRequiresReservedIdentity(t *testing.T) {
 	}
 	if _, err := f.store.ResolveRunningCheck(f.ctx, check.Job.ID); !errors.Is(err, ErrCheckContextChanged) {
 		t.Fatalf("unbound runtime identity accepted: %v", err)
+	}
+	if err := f.store.Finish(f.ctx, check.Job.ID, Succeeded); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.ResolveRunningCheck(f.ctx, check.Job.ID); !errors.Is(err, ErrJobNotRunning) {
+		t.Fatalf("completed check resolved: %v", err)
 	}
 }

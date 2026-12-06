@@ -2861,3 +2861,9 @@ including an inactive project, changed image, changed runtime project name,
 invalid inputs, unavailable membership and missing reservation. The resolver
 rechecks discovery revision after reading. This does not implement runtime-lane
 reservation, dispatch, or invalidation after resolution.
+
+The running job and discovery membership are now read in one database
+statement, avoiding a mixed snapshot if completion or membership changes
+between separate reads. The resolver still requires its caller to own the
+running reservation; it cannot protect against a caller releasing that
+reservation during execution.
