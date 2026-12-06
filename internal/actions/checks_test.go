@@ -38,9 +38,12 @@ func TestScheduledCheckAdmissionIsDeduplicatedAcrossStores(t *testing.T) {
 	if job.Action != Check || job.State != Pending || job.UserID != "" || job.SnapshotID != "" {
 		t.Fatalf("scheduled check = %+v", job)
 	}
-	if _, _, blocked, err := f.store.ClaimNext(f.ctx); !errors.Is(err, ErrNoEligibleJob) ||
-		len(blocked) != 1 || blocked[0].ID != job.ID || !errors.Is(blocked[0].Reason, ErrCheckDispatchUnavailable) {
-		t.Fatalf("unsupported dispatch must be reported, blocked=%+v err=%v", blocked, err)
+	claimed, project, blocked, err := f.store.ClaimNext(f.ctx)
+	if err != nil || claimed.ID != job.ID || claimed.State != Running || project != nil || len(blocked) != 0 {
+		t.Fatalf("inactive check reservation = %+v, project=%v, blocked=%+v err=%v", claimed, project, blocked, err)
+	}
+	if _, err := f.store.ResolveRunningCheck(f.ctx, job.ID); err != nil {
+		t.Fatalf("inactive check inputs = %v", err)
 	}
 	if _, err := f.db.SQL.ExecContext(f.ctx, `UPDATE discovered_projects SET available = 0 WHERE path = ?`, f.path); err != nil {
 		t.Fatal(err)
@@ -65,7 +68,7 @@ func TestScheduledCheckDoesNotConsumeOrReplaceManualSlot(t *testing.T) {
 	other := f.addProject(t, "other", "other")
 	unrelated := f.confirm(t, f.prepare(t, other, Up), "").Job
 	job, _, blocked, err := f.store.ClaimNext(f.ctx)
-	if err != nil || job.ID != unrelated.ID || len(blocked) != 1 || blocked[0].ID != check.Job.ID {
+	if err != nil || job.ID != unrelated.ID || len(blocked) != 0 {
 		t.Fatalf("unrelated action should run: job=%+v blocked=%+v err=%v", job, blocked, err)
 	}
 	job, err = f.store.Job(f.ctx, manual.ID)

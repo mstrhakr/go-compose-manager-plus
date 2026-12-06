@@ -22,7 +22,7 @@ func (s *Store) ResolveRunningCheck(ctx context.Context, id string) (*types.Proj
 	}
 	project, err := discovery.ResolveActionProject(ctx, job.Root, job.Path)
 	if err != nil {
-		return nil, fmt.Errorf("resolve current image check inputs: %w", err)
+		return nil, fmt.Errorf("%w: %w", ErrCheckInputsUnavailable, err)
 	}
 	latest, latestRevision, err := s.runningCheckContext(ctx, id)
 	if err != nil {

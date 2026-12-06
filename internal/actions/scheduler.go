@@ -18,7 +18,8 @@ var (
 )
 
 // Executor must report an observed outcome, using Unknown when it cannot
-// establish termination. It receives the saved model, not freshly read inputs.
+// establish termination. Mutations receive their saved model; checks receive
+// current inputs resolved while their runtime lane is reserved.
 // Returned errors must be safe for application logs.
 type Executor func(context.Context, Job, *types.Project) (State, error)
 
@@ -106,9 +107,10 @@ func (s *Scheduler) halt(err error) {
 }
 
 type executionResult struct {
-	id      string
-	outcome State
-	err     error
+	id           string
+	outcome      State
+	err          error
+	coordination bool
 }
 
 // Run must use a server-owned context, never a request/viewer context. Cancellation
@@ -163,6 +165,19 @@ func (s *Scheduler) Run(ctx context.Context) error {
 			}
 			active++
 			go func() {
+				if job.Action == Check {
+					var err error
+					project, err = s.store.ResolveRunningCheck(executionContext, job.ID)
+					if err != nil {
+						if errors.Is(err, ErrCheckInputsUnavailable) || errors.Is(err, ErrCheckContextChanged) ||
+							errors.Is(err, ErrCheckProjectUnavailable) {
+							results <- executionResult{id: job.ID, outcome: Failed, err: errors.New("image check inputs or context changed; check could not start")}
+						} else {
+							results <- executionResult{id: job.ID, err: errors.New("could not verify reserved image check context"), coordination: true}
+						}
+						return
+					}
+				}
 				outcome, err := s.execute(executionContext, job, project)
 				if (outcome != Succeeded && outcome != Failed && outcome != Unknown) ||
 					(outcome == Succeeded && err != nil) {
@@ -188,6 +203,11 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		case <-s.wake:
 		case result := <-results:
 			active--
+			if result.coordination {
+				s.halt(result.err)
+				stopping = true
+				continue
+			}
 			if result.err != nil {
 				s.logger.Error("action executor reported an error", "job_id", result.id, "outcome", result.outcome, "error", result.err)
 			}

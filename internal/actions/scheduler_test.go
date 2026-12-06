@@ -143,6 +143,65 @@ func TestSchedulerUsesSavedModelsAndDrainsWhilePausedOrStopping(t *testing.T) {
 	waitSchedulerJob(t, f, shared.ID, Succeeded)
 }
 
+func TestSchedulerRunsChecksWithCurrentInputsAndSerializesMutations(t *testing.T) {
+	f := newFixture(t)
+	alias := f.addProject(t, "alias", "example")
+	other := f.addProject(t, "other", "other")
+	check, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.path, "compose.yaml"), []byte("name: example\nservices:\n  web:\n    image: example:new\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	type execution struct {
+		job     Job
+		project *types.Project
+	}
+	started := make(chan execution, 3)
+	release := make(chan struct{})
+	scheduler := testScheduler(t, f, func(ctx context.Context, job Job, project *types.Project) (State, error) {
+		started <- execution{job, project}
+		if job.Action == Check {
+			select {
+			case <-release:
+			case <-t.Context().Done():
+				return Unknown, nil
+			}
+			return Failed, errors.New("registry unavailable")
+		}
+		return Succeeded, nil
+	})
+	cancel, done := runScheduler(t, scheduler)
+	first := receiveScheduler(t, started)
+	if first.job.ID != check.Job.ID || first.project.Services["web"].Image != "example:new" {
+		t.Fatalf("check did not receive current inputs: %+v", first)
+	}
+	shared := f.confirm(t, f.prepare(t, alias, Update), "").Job
+	independent := f.confirm(t, f.prepare(t, other, Up), "").Job
+	scheduler.Notify()
+	second := receiveScheduler(t, started)
+	if second.job.ID != independent.ID {
+		t.Fatalf("independent action did not run while check held shared lane: %+v", second.job)
+	}
+	waitSchedulerJob(t, f, independent.ID, Succeeded)
+	job, err := f.store.Job(f.ctx, shared.ID)
+	if err != nil || job.State != Pending {
+		t.Fatalf("shared mutation = %+v, %v", job, err)
+	}
+	close(release)
+	third := receiveScheduler(t, started)
+	if third.job.ID != shared.ID {
+		t.Fatalf("shared mutation did not follow check: %+v", third.job)
+	}
+	waitSchedulerJob(t, f, check.Job.ID, Failed)
+	waitSchedulerJob(t, f, shared.ID, Succeeded)
+	cancel()
+	if err := receiveScheduler(t, done); !errors.Is(err, context.Canceled) {
+		t.Fatalf("scheduler stop = %v", err)
+	}
+}
+
 func TestSchedulerReservationFailureLatchesWithoutExecution(t *testing.T) {
 	f := newFixture(t)
 	pending := f.confirm(t, f.prepare(t, f.path, Up), "").Job

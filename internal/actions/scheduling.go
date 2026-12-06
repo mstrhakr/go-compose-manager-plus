@@ -34,9 +34,23 @@ const eligibleManualJob = `SELECT ` + jobColumns + ` FROM action_jobs j
 	)
 	ORDER BY j.queue_position, j.id LIMIT 1`
 
-// ClaimNext reports jobs blocked by membership and reserves the first eligible
-// normal job. It is not an executor or authorization to start one.
+// ClaimNext reserves an eligible job. Check jobs have no saved configuration;
+// their reservation owner must call ResolveRunningCheck before execution.
 func (s *Store) ClaimNext(ctx context.Context) (Job, *types.Project, []BlockedJob, error) {
+	for {
+		job, project, blocked, err := s.claimManual(ctx)
+		if !errors.Is(err, ErrNoEligibleJob) {
+			return job, project, blocked, err
+		}
+		job, checkBlocked, err := s.claimScheduledCheck(ctx)
+		if errors.Is(err, errManualReady) {
+			continue
+		}
+		return job, nil, append(blocked, checkBlocked...), err
+	}
+}
+
+func (s *Store) claimManual(ctx context.Context) (Job, *types.Project, []BlockedJob, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Job{}, nil, nil, fmt.Errorf("begin action reservation: %w", err)
@@ -54,10 +68,13 @@ func (s *Store) ClaimNext(ctx context.Context) (Job, *types.Project, []BlockedJo
 		return Job{}, nil, nil, err
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT j.id, j.action FROM action_jobs j
-		WHERE j.state = 'pending' AND (j.action = 'check' OR NOT EXISTS (
+		WHERE j.state = 'pending' AND ((j.action != 'check' AND NOT EXISTS (
 			SELECT 1 FROM discovered_projects p JOIN discovery_settings d ON d.id = 1 AND d.root = p.root
 			WHERE p.path = j.path AND p.root = j.root AND p.active = 1
-		)) ORDER BY j.queue_position, j.id`)
+		)) OR (j.action = 'check' AND NOT EXISTS (
+			SELECT 1 FROM discovered_projects p JOIN discovery_settings d ON d.id = 1 AND d.root = p.root
+			WHERE p.path = j.path AND p.root = j.root AND p.available = 1
+		))) ORDER BY j.queue_position, j.id`)
 	if err != nil {
 		return Job{}, nil, nil, fmt.Errorf("read actions blocked by project membership: %w", err)
 	}
@@ -71,7 +88,7 @@ func (s *Store) ClaimNext(ctx context.Context) (Job, *types.Project, []BlockedJo
 		}
 		reason := ErrProjectUnavailable
 		if action == Check {
-			reason = ErrCheckDispatchUnavailable
+			reason = ErrCheckProjectUnavailable
 		}
 		blocked = append(blocked, BlockedJob{ID: id, Reason: reason})
 	}

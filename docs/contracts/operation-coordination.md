@@ -931,10 +931,10 @@ source-plugin queue behavior.
 **Enforcement:** The internal action queue can durably admit scheduled image
 checks alongside mutations, including checks for inactive available projects.
 Checks count toward the global pending ceiling but not the manual per-stack
-slot. Internal reservation binds a check to its resolved runtime identity and
-the shared worker limit, but the dispatcher does not yet invoke it. Shared
-worker execution and manual check admission are not yet wired. The internal
-action scheduler is not wired into production.
+slot. The internal dispatcher reserves checks using the shared worker limit
+and binds their runtime lane before execution. The internal scheduler resolves
+current inputs and passes them to its executor. Manual check admission, an
+image-check executor and production scheduler wiring remain unimplemented.
 
 ### OPS-023: Scheduled Image Check Waits For Same-Stack Mutation
 
@@ -952,8 +952,10 @@ Force start behavior for checks remain separate.
 **Source provenance:** Direct standalone owner decision, not an adoption of
 source-plugin queue behavior.
 
-**Enforcement:** Not implemented or verified. Scheduled image checks are not
-integrated with the action queue.
+**Enforcement:** Internal reservation prevents a check from overlapping a
+running mutation in the same folder or runtime lane. A focused test exercises
+an independent check while the mutation is running. Production wiring remains
+unimplemented.
 
 ### OPS-024: Manual Update Waits For A Same-Stack Check
 
@@ -971,8 +973,9 @@ behavior for checks remains separate.
 **Source provenance:** Direct standalone owner decision, not an adoption of
 source-plugin queue behavior.
 
-**Enforcement:** Not implemented or verified. Image checks and manual Update
-are not integrated with the action queue.
+**Enforcement:** An internal scheduler test queues an Update sharing a running
+check's runtime lane and verifies that it starts only after the check finishes,
+while another stack proceeds. Production wiring remains unimplemented.
 
 ### OPS-025: Continue Queued Work After A Read-Only Check Failure
 
@@ -1009,8 +1012,9 @@ for other background jobs and other same-stack cases remain separate.
 **Source provenance:** Direct standalone owner selection, not an adoption of
 source-plugin queue behavior.
 
-**Enforcement:** Not implemented or verified. Scheduled image checks are not
-integrated with the action queue.
+**Enforcement:** Internal reservation rechecks for an eligible manual action
+under its transaction before reserving a check. Focused fixtures cover priority
+and independent work. The production dispatcher is not wired.
 
 ### OPS-027: Resolve Image Check Configuration At Execution
 
@@ -1030,8 +1034,9 @@ source-plugin queue behavior.
 **Enforcement:** An internal resolver loads current inputs for a running check
 only when its runtime identity is already reserved, rechecks discovery context
 and refuses a changed project name. Focused fixtures cover changed inputs,
-invalid inputs and unavailable membership. Reservation, production dispatch,
-and invalidation during or after checking remain unimplemented.
+invalid inputs and unavailable membership. The internal scheduler invokes that
+resolver before passing the model to its executor. Production dispatch and
+invalidation during or after checking remain unimplemented.
 
 ## Dependencies
 

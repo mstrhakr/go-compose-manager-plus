@@ -2874,4 +2874,14 @@ Focused Go race tests cover runtime-alias serialization across database handles,
 the shared worker ceiling, manual-action priority, discovery revision changes,
 and invalid inputs not preventing a separate check. Candidates are resolved
 outside the database write transaction and reservation rechecks eligibility.
-This reservation is not yet invoked by the dispatcher or production scheduler.
+At this point the reservation was not invoked by the dispatcher or production
+scheduler; the subsequent section records internal dispatcher integration.
+
+## Internal Queued Check Dispatch (2026-12-05)
+
+Focused scheduler and action-store race tests exercise current-input resolution
+after a check is reserved, manual priority, the worker ceiling, runtime aliases,
+and a failed check followed by a queued Update while an independent action
+proceeds. Invalid candidate inputs are reported as blocked, not executed.
+The internal executor is a test fixture: no production scheduler, regular
+checking, retained evidence, or check-result presentation is wired.

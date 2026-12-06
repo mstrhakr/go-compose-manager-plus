@@ -60,7 +60,6 @@ var (
 	ErrUncertaintyNotAcknowledged = errors.New("resuming an uncertain action requires explicit acknowledgement")
 	ErrConfirmationExpired        = errors.New("action confirmation expired; prepare and review a new confirmation")
 	ErrAdmissionHistoryFull       = errors.New("protected canceled action history is full; wait for confirmation expiry")
-	ErrCheckDispatchUnavailable   = errors.New("queued image check dispatch is not yet available")
 	ErrCheckContextChanged        = errors.New("image check project or runtime identity changed; retry the check")
 )
 
