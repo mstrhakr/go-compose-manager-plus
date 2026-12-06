@@ -44,6 +44,10 @@ const (
 	Unknown   State = "unknown"
 )
 
+type FailureReason string
+
+const CheckInputsUnavailable FailureReason = "check_inputs_unavailable"
+
 var (
 	ErrActorUnavailable           = errors.New("action requires a current administrator identity with setup complete")
 	ErrProjectUnavailable         = errors.New("action requires an activated project in the current discovery root")
@@ -142,19 +146,20 @@ func (e *ConfigurationChangedError) Error() string { return ErrConfigurationChan
 func (e *ConfigurationChangedError) Unwrap() error { return ErrConfigurationChanged }
 
 type Job struct {
-	ID          string
-	UserID      string
-	Path        string
-	Root        string
-	EngineID    string
-	ProjectName string
-	Action      Action
-	Options     Options
-	SnapshotID  string
-	State       State
-	Position    int64
-	CreatedAt   time.Time
-	CompletedAt *time.Time
+	ID            string
+	UserID        string
+	Path          string
+	Root          string
+	EngineID      string
+	ProjectName   string
+	Action        Action
+	Options       Options
+	SnapshotID    string
+	State         State
+	Position      int64
+	CreatedAt     time.Time
+	CompletedAt   *time.Time
+	FailureReason FailureReason
 }
 
 type BlockedJob struct {

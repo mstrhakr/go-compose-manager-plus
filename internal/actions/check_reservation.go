@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
 )
@@ -71,6 +72,13 @@ func (s *Store) claimScheduledCheck(ctx context.Context) (Job, []BlockedJob, err
 			if ctx.Err() != nil {
 				return Job{}, blocked, ctx.Err()
 			}
+			failed, err := s.failCheckBeforeUpdate(ctx, c)
+			if err != nil {
+				return Job{}, blocked, err
+			}
+			if failed {
+				return Job{}, blocked, errManualReady
+			}
 			blocked = append(blocked, BlockedJob{ID: c.id, Reason: ErrCheckInputsUnavailable})
 			continue
 		}
@@ -84,6 +92,31 @@ func (s *Store) claimScheduledCheck(ctx context.Context) (Job, []BlockedJob, err
 		return job, blocked, nil
 	}
 	return Job{}, blocked, ErrNoEligibleJob
+}
+
+func (s *Store) failCheckBeforeUpdate(ctx context.Context, c checkCandidate) (bool, error) {
+	result, err := s.db.ExecContext(ctx, `UPDATE action_jobs AS j
+		SET state = 'failed', completed_at_ns = ?, failure_reason = ?
+		WHERE j.id = ? AND j.action = 'check' AND j.state = 'pending'
+		AND j.path = ? AND j.root = ? AND j.engine_id = ? AND j.queue_position = ?
+		AND EXISTS (SELECT 1 FROM discovered_projects p
+			JOIN discovery_settings d ON d.id = 1 AND d.root = p.root
+			WHERE p.path = j.path AND p.root = j.root AND p.available = 1 AND d.revision = ?)
+		AND EXISTS (SELECT 1 FROM action_jobs u WHERE u.state = 'pending' AND u.action = 'update'
+			AND u.path = j.path AND (u.queue_position > j.queue_position OR
+				(u.queue_position = j.queue_position AND u.id > j.id)))
+		AND NOT EXISTS (SELECT 1 FROM action_jobs p WHERE p.state = 'pending' AND p.path = j.path
+			AND (p.queue_position < j.queue_position OR (p.queue_position = j.queue_position AND p.id < j.id)))
+		AND NOT EXISTS (SELECT 1 FROM action_jobs r WHERE r.state = 'running' AND r.path = j.path)`,
+		time.Now().UTC().UnixNano(), CheckInputsUnavailable, c.id, c.path, c.root, c.engine, c.position, c.revision)
+	if err != nil {
+		return false, fmt.Errorf("record image check input failure: %w", err)
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("verify image check input failure: %w", err)
+	}
+	return count == 1, nil
 }
 
 func (s *Store) reserveCheck(ctx context.Context, c checkCandidate, name string) (Job, error) {

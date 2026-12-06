@@ -158,9 +158,9 @@ OPS-026 prioritizes a manual action on another stack over pending bulk checks,
 without interrupting running checks.
 OPS-027 resolves the current Compose configuration when a queued image check
 starts instead of using a queued snapshot.
-OPS-028 fails a pending check whose Compose file became invalid and allows a
-confirmed Update behind it to proceed using its saved snapshot; other input
-failure and retry policies remain separate.
+OPS-028 fails a pending check whose Compose inputs cannot be resolved and
+allows a confirmed Update behind it to proceed using its saved snapshot;
+membership failure and retry policies remain separate.
 [RES-009](../contracts/project-resolution.md#res-009-retain-configurations-for-potentially-unreclaimed-deployments)
 and [ACT-008](../contracts/stack-actions.md#act-008-explicit-apply-configuration)
 retain potentially unreclaimed configurations and authorize explicit

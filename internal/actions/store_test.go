@@ -430,7 +430,7 @@ func (f *fixture) seedPending(t *testing.T, base Job, total int) {
 	for i := 1; i < total; i++ {
 		if _, err := tx.ExecContext(f.ctx, `INSERT INTO action_jobs (`+jobColumns+`)
 			SELECT ?, user_id, path, root, engine_id, project_name, action, options, snapshot_id,
-				'pending', ?, created_at_ns, NULL FROM action_jobs WHERE id = ?`,
+				'pending', ?, created_at_ns, NULL, '' FROM action_jobs WHERE id = ?`,
 			fmt.Sprintf("fixture-pending-%04d", i), i+1, base.ID); err != nil {
 			t.Fatal(err)
 		}
@@ -455,7 +455,7 @@ func TestGlobalWarningAndCeilingExcludeRunningAndSerializeFinalSlot(t *testing.T
 	f.seedPending(t, base.Job, 1023)
 	if _, err := f.db.SQL.ExecContext(f.ctx, `INSERT INTO action_jobs (`+jobColumns+`)
 		SELECT 'fixture-running', user_id, path, root, engine_id, project_name, action, options,
-			snapshot_id, 'running', 1024, created_at_ns, NULL FROM action_jobs WHERE id = ?`, base.Job.ID); err != nil {
+			snapshot_id, 'running', 1024, created_at_ns, NULL, '' FROM action_jobs WHERE id = ?`, base.Job.ID); err != nil {
 		t.Fatal(err)
 	}
 	third := f.addProject(t, "third", "third")
@@ -588,7 +588,7 @@ func TestProtectedCanceledHistoryRejectsAdmissionUntilSpaceCanBeReclaimed(t *tes
 		VALUES (1) UNION ALL SELECT number + 1 FROM sequence WHERE number + 1 < ?
 	) INSERT INTO action_jobs (`+jobColumns+`, confirmation_expires_at_ns)
 		SELECT printf('protected-%05d', number), user_id, path, root, engine_id, project_name,
-			action, options, snapshot_id, state, queue_position, created_at_ns, completed_at_ns,
+			action, options, snapshot_id, state, queue_position, created_at_ns, completed_at_ns, failure_reason,
 			confirmation_expires_at_ns FROM action_jobs CROSS JOIN sequence WHERE id = ?`,
 		maxCanceledHistory, first.Job.ID); err != nil {
 		t.Fatal(err)
@@ -632,7 +632,7 @@ func TestCanceledHistoryIsBoundedWithoutDroppingSnapshots(t *testing.T) {
 		}
 		if _, err := tx.ExecContext(f.ctx, `INSERT INTO action_jobs (`+jobColumns+`)
 			SELECT ?, user_id, path, root, engine_id, project_name, action, options, snapshot_id,
-				'canceled', 1, created_at_ns, ? FROM action_jobs WHERE id = ?`,
+				'canceled', 1, created_at_ns, ?, '' FROM action_jobs WHERE id = ?`,
 			fmt.Sprintf("fixture-canceled-%05d", i), completed, base.Job.ID); err != nil {
 			t.Fatal(err)
 		}

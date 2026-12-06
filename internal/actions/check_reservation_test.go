@@ -121,3 +121,129 @@ func TestCheckReservationReportsInvalidInputsAndContinues(t *testing.T) {
 		t.Fatalf("claim = %+v, blocked = %+v, err = %v", job, blocked, err)
 	}
 }
+
+func TestUnresolvableCheckFailsBeforeConfirmedUpdate(t *testing.T) {
+	for _, mode := range []string{"invalid", "missing"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newFixture(t)
+			check, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
+			if err != nil {
+				t.Fatal(err)
+			}
+			update := f.confirm(t, f.prepare(t, f.path, Update), "").Job
+			compose := filepath.Join(f.path, "compose.yaml")
+			if mode == "invalid" {
+				err = os.WriteFile(compose, []byte("services: [invalid]\n"), 0o600)
+			} else {
+				err = os.Remove(compose)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			job, project, _, err := f.store.ClaimNext(f.ctx)
+			if err != nil || job.ID != update.ID || project.Services["web"].Image != "example:one" {
+				t.Fatalf("confirmed update = %+v, %v", job, err)
+			}
+			failed, err := f.store.Job(f.ctx, check.Job.ID)
+			if err != nil || failed.State != Failed || failed.CompletedAt == nil || failed.FailureReason != CheckInputsUnavailable {
+				t.Fatalf("check failure = %+v, %v", failed, err)
+			}
+			pauses, err := f.store.Pauses(f.ctx)
+			if err != nil || len(pauses) != 0 {
+				t.Fatalf("input failure paused lane: %+v, %v", pauses, err)
+			}
+			if err := f.store.Close(); err != nil {
+				t.Fatal(err)
+			}
+			reopened := openTestStore(t, f.db.SQL)
+			failed, err = reopened.Job(f.ctx, check.Job.ID)
+			if err != nil || failed.FailureReason != CheckInputsUnavailable {
+				t.Fatalf("failure reason after reopen = %+v, %v", failed, err)
+			}
+		})
+	}
+}
+
+func TestCheckInputFailureStorageErrorDoesNotStartUpdate(t *testing.T) {
+	f := newFixture(t)
+	check, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	update := f.confirm(t, f.prepare(t, f.path, Update), "").Job
+	if err := os.Remove(filepath.Join(f.path, "compose.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `CREATE TRIGGER reject_input_failure BEFORE UPDATE OF state ON action_jobs
+			WHEN NEW.state = 'failed' BEGIN SELECT RAISE(ABORT, 'fixture failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := f.store.ClaimNext(f.ctx); err == nil {
+		t.Fatal("failed storage reported a successful claim")
+	}
+	for _, id := range []string{check.Job.ID, update.ID} {
+		job, err := f.store.Job(f.ctx, id)
+		if err != nil || job.State != Pending {
+			t.Fatalf("job changed after storage failure: %+v, %v", job, err)
+		}
+	}
+}
+
+func TestFailureReasonMigrationPreservesPendingCheck(t *testing.T) {
+	f := newFixture(t)
+	check, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := f.store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := f.db.SQL.BeginTx(f.ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(f.ctx, `ALTER TABLE action_jobs DROP COLUMN failure_reason`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(f.ctx, `DELETE FROM schema_migrations WHERE version = 12`); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.SQL.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := auth.OpenDatabase(f.ctx, filepath.Join(f.dir, "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.SQL.Close()
+	store := openTestStore(t, db.SQL)
+	job, err := store.Job(f.ctx, check.Job.ID)
+	if err != nil || job.State != Pending || job.FailureReason != "" || job.Path != f.path {
+		t.Fatalf("migrated check = %+v, %v", job, err)
+	}
+}
+
+func TestInputFailureDoesNotUseStaleDiscoveryContext(t *testing.T) {
+	f := newFixture(t)
+	check, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.confirm(t, f.prepare(t, f.path, Update), "")
+	candidate := checkCandidate{id: check.Job.ID, path: f.path, root: f.root, engine: "fixture-engine", position: check.Job.Position, revision: 1}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `UPDATE discovery_settings SET revision = revision + 1`); err != nil {
+		t.Fatal(err)
+	}
+	failed, err := f.store.failCheckBeforeUpdate(f.ctx, candidate)
+	if err != nil || failed {
+		t.Fatalf("stale failure recorded: %v, %v", failed, err)
+	}
+	job, err := f.store.Job(f.ctx, check.Job.ID)
+	if err != nil || job.State != Pending || job.FailureReason != "" {
+		t.Fatalf("stale context changed check: %+v, %v", job, err)
+	}
+}

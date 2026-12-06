@@ -1039,24 +1039,30 @@ resolver before passing the model to its executor. Production dispatch and
 invalidation during or after checking remain unimplemented. OPS-028 specifies
 one pre-reservation invalid-input failure scenario.
 
-### OPS-028: Continue An Update After Invalid Check Inputs
+### OPS-028: Continue An Update After Check Input Resolution Fails
 
-When a scheduled image check is pending, the Compose file becomes invalid
-before the check starts, and a confirmed Update waits behind that check, mark
-the check failed and report the input error. Let the Update proceed using its
+When a scheduled image check is pending, Compose input resolution fails before
+the check starts, and a confirmed Update waits behind that check, mark the
+check failed and report the input error. This includes invalid, missing or
+inaccessible inputs and interpolation errors. Let the Update proceed using its
 already-confirmed configuration snapshot, subject to its existing safeguards.
 Do not treat the failed check as evidence that the image is current.
 
 **Approval:** On 2026-12-05 the owner selected failing the invalid-input check
-and continuing the Update rather than leaving both waiting. This decision does
-not settle automatic retry timing, partial results, missing or inaccessible
-inputs, or unavailable project membership.
+and continuing the Update rather than leaving both waiting. The owner then
+confirmed the same outcome for other Compose input-resolution failures because
+the resolver does not distinguish them reliably. This does not settle
+automatic retry timing, partial results, cancellation, storage failures or
+unavailable project membership.
 
 **Source provenance:** Direct standalone owner decision, not an adoption of
 source-plugin queue behavior.
 
-**Enforcement:** Not implemented. The internal dispatcher currently leaves an
-invalid-input check pending and therefore blocks a same-folder successor.
+**Enforcement:** The internal dispatcher records a durable, secret-free input
+failure reason when a same-folder confirmed Update is waiting, then permits the
+Update's saved snapshot to be reserved. Focused tests cover invalid and missing
+files, stale discovery context, persistence and storage failure. Production
+execution and user-visible failure reporting are not wired.
 
 ## Dependencies
 

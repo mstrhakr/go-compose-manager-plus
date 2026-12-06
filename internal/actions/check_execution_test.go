@@ -75,3 +75,38 @@ func TestSchedulerExecutesRealCheckerWithCurrentInputs(t *testing.T) {
 		t.Fatalf("scheduler stop = %v", err)
 	}
 }
+
+func TestSchedulerContinuesConfirmedUpdateAfterInputFailure(t *testing.T) {
+	f := newFixture(t)
+	check, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	update := f.confirm(t, f.prepare(t, f.path, Update), "").Job
+	if err := os.Remove(filepath.Join(f.path, "compose.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	type execution struct {
+		job     Job
+		project *types.Project
+	}
+	started := make(chan execution, 1)
+	scheduler := testScheduler(t, f, func(_ context.Context, job Job, project *types.Project) (State, error) {
+		started <- execution{job, project}
+		return Succeeded, nil
+	})
+	cancel, done := runScheduler(t, scheduler)
+	call := receiveScheduler(t, started)
+	if call.job.ID != update.ID || call.project.Services["web"].Image != "example:one" {
+		t.Fatalf("unexpected execution: %+v", call.job)
+	}
+	failed, err := f.store.Job(f.ctx, check.Job.ID)
+	if err != nil || failed.State != Failed || failed.FailureReason != CheckInputsUnavailable {
+		t.Fatalf("check failure = %+v, %v", failed, err)
+	}
+	waitSchedulerJob(t, f, update.ID, Succeeded)
+	cancel()
+	if err := receiveScheduler(t, done); !errors.Is(err, context.Canceled) {
+		t.Fatalf("scheduler stop = %v", err)
+	}
+}

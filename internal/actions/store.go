@@ -452,7 +452,7 @@ func newJobID() (string, error) {
 }
 
 const jobColumns = `id, user_id, path, root, engine_id, project_name, action, options,
-	snapshot_id, state, queue_position, created_at_ns, completed_at_ns`
+	snapshot_id, state, queue_position, created_at_ns, completed_at_ns, failure_reason`
 
 type rowScanner interface{ Scan(...any) error }
 
@@ -463,7 +463,7 @@ func scanJob(row rowScanner) (Job, error) {
 	var created int64
 	var completed sql.NullInt64
 	if err := row.Scan(&job.ID, &userID, &job.Path, &job.Root, &job.EngineID, &job.ProjectName,
-		&job.Action, &options, &snapshotID, &job.State, &job.Position, &created, &completed); err != nil {
+		&job.Action, &options, &snapshotID, &job.State, &job.Position, &created, &completed, &job.FailureReason); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Job{}, ErrJobNotFound
 		}
