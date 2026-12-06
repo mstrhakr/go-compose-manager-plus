@@ -162,8 +162,9 @@ type Job struct {
 	FailureReason FailureReason
 }
 
-type BlockedJob struct {
+type QueueNotice struct {
 	ID     string
+	State  State
 	Reason error
 }
 

@@ -26,7 +26,7 @@ type checkCandidate struct {
 // claimScheduledCheck resolves candidates outside the write transaction, then
 // atomically rechecks eligibility and binds the runtime lane. Its caller must
 // resolve the running check again before execution.
-func (s *Store) claimScheduledCheck(ctx context.Context) (Job, []BlockedJob, error) {
+func (s *Store) claimScheduledCheck(ctx context.Context) (Job, []QueueNotice, error) {
 	var free bool
 	if err := s.db.QueryRowContext(ctx, `SELECT
 		(SELECT COUNT(*) FROM action_jobs WHERE state = 'running') < workers
@@ -65,7 +65,7 @@ func (s *Store) claimScheduledCheck(ctx context.Context) (Job, []BlockedJob, err
 	if err := rows.Close(); err != nil {
 		return Job{}, nil, fmt.Errorf("close pending image checks: %w", err)
 	}
-	var blocked []BlockedJob
+	var blocked []QueueNotice
 	for _, c := range candidates {
 		project, err := discovery.ResolveActionProject(ctx, c.root, c.path)
 		if err != nil || project.Name == "" {
@@ -77,9 +77,10 @@ func (s *Store) claimScheduledCheck(ctx context.Context) (Job, []BlockedJob, err
 				return Job{}, blocked, err
 			}
 			if failed {
+				blocked = append(blocked, QueueNotice{ID: c.id, State: Failed, Reason: ErrCheckInputsUnavailable})
 				return Job{}, blocked, errManualReady
 			}
-			blocked = append(blocked, BlockedJob{ID: c.id, Reason: ErrCheckInputsUnavailable})
+			blocked = append(blocked, QueueNotice{ID: c.id, State: Pending, Reason: ErrCheckInputsUnavailable})
 			continue
 		}
 		job, err := s.reserveCheck(ctx, c, project.Name)

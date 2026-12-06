@@ -81,7 +81,7 @@ func (s *Scheduler) Resume() error {
 	return nil
 }
 
-func (s *Scheduler) next(ctx context.Context) (Job, *types.Project, []BlockedJob, error) {
+func (s *Scheduler) next(ctx context.Context) (Job, *types.Project, []QueueNotice, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.failure != nil {
@@ -146,6 +146,10 @@ func (s *Scheduler) Run(ctx context.Context) error {
 			if !errors.Is(err, errSchedulerPaused) {
 				current := make(map[string]bool, len(blocked))
 				for _, item := range blocked {
+					if item.State == Failed {
+						s.logger.Error("image check failed before execution", "job_id", item.ID, "error", item.Reason)
+						continue
+					}
 					current[item.ID] = true
 					if !blockedIDs[item.ID] {
 						s.logger.Warn("pending action blocked", "job_id", item.ID, "error", item.Reason)

@@ -140,9 +140,13 @@ func TestUnresolvableCheckFailsBeforeConfirmedUpdate(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			job, project, _, err := f.store.ClaimNext(f.ctx)
+			job, project, notices, err := f.store.ClaimNext(f.ctx)
 			if err != nil || job.ID != update.ID || project.Services["web"].Image != "example:one" {
 				t.Fatalf("confirmed update = %+v, %v", job, err)
+			}
+			if len(notices) != 1 || notices[0].ID != check.Job.ID || notices[0].State != Failed ||
+				!errors.Is(notices[0].Reason, ErrCheckInputsUnavailable) {
+				t.Fatalf("input failure notice = %+v", notices)
 			}
 			failed, err := f.store.Job(f.ctx, check.Job.ID)
 			if err != nil || failed.State != Failed || failed.CompletedAt == nil || failed.FailureReason != CheckInputsUnavailable {
@@ -186,6 +190,31 @@ func TestCheckInputFailureStorageErrorDoesNotStartUpdate(t *testing.T) {
 		if err != nil || job.State != Pending {
 			t.Fatalf("job changed after storage failure: %+v, %v", job, err)
 		}
+	}
+}
+
+func TestInputFailureNoticeSurvivesLaterReservationError(t *testing.T) {
+	f := newFixture(t)
+	check, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	update := f.confirm(t, f.prepare(t, f.path, Update), "").Job
+	if err := os.Remove(filepath.Join(f.path, "compose.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `CREATE TRIGGER reject_update_reservation BEFORE UPDATE OF state ON action_jobs
+		WHEN NEW.state = 'running' BEGIN SELECT RAISE(ABORT, 'fixture failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	_, _, notices, err := f.store.ClaimNext(f.ctx)
+	if err == nil || len(notices) != 1 || notices[0].ID != check.Job.ID ||
+		notices[0].State != Failed || !errors.Is(notices[0].Reason, ErrCheckInputsUnavailable) {
+		t.Fatalf("reservation error = %v, notices = %+v", err, notices)
+	}
+	job, err := f.store.Job(f.ctx, update.ID)
+	if err != nil || job.State != Pending {
+		t.Fatalf("update after reservation failure = %+v, %v", job, err)
 	}
 }
 

@@ -1060,9 +1060,10 @@ source-plugin queue behavior.
 
 **Enforcement:** The internal dispatcher records a durable, secret-free input
 failure reason when a same-folder confirmed Update is waiting, then permits the
-Update's saved snapshot to be reserved. Focused tests cover invalid and missing
-files, stale discovery context, persistence and storage failure. Production
-execution and user-visible failure reporting are not wired.
+Update's saved snapshot to be reserved. The internal scheduler reports the
+failure with a secret-free error and job ID. Focused tests cover invalid and
+missing files, stale discovery context, persistence and storage failure.
+Production execution and user-visible failure reporting are not wired.
 
 ## Dependencies
 

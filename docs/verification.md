@@ -2904,3 +2904,9 @@ Update configuration, absence of a lane pause, stale discovery context, a
 failed outcome write, and migration from schema 11. Existing authentication
 migration tests also passed. Public failure presentation, regular scheduling
 and Update execution remain unwired; other queue recovery policies remain open.
+
+The internal queue now returns the committed pre-start failure as a distinct
+notice, including when a subsequent reservation fails. A scheduler fixture
+verifies that it logs the check ID and safe failure reason before continuing
+the Update, without logging Compose contents. This does not implement public
+failure presentation.

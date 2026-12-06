@@ -34,23 +34,31 @@ const eligibleManualJob = `SELECT ` + jobColumns + ` FROM action_jobs j
 	)
 	ORDER BY j.queue_position, j.id LIMIT 1`
 
-// ClaimNext reserves an eligible job. Check jobs have no saved configuration;
-// their reservation owner must call ResolveRunningCheck before execution.
-func (s *Store) ClaimNext(ctx context.Context) (Job, *types.Project, []BlockedJob, error) {
+// ClaimNext reserves an eligible job and reports pending or newly failed jobs.
+// Check jobs have no saved configuration; their reservation owner must call
+// ResolveRunningCheck before execution.
+func (s *Store) ClaimNext(ctx context.Context) (Job, *types.Project, []QueueNotice, error) {
+	var failed []QueueNotice
 	for {
 		job, project, blocked, err := s.claimManual(ctx)
 		if !errors.Is(err, ErrNoEligibleJob) {
-			return job, project, blocked, err
+			return job, project, append(failed, blocked...), err
 		}
 		job, checkBlocked, err := s.claimScheduledCheck(ctx)
 		if errors.Is(err, errManualReady) {
+			for _, notice := range checkBlocked {
+				if notice.State == Failed {
+					failed = append(failed, notice)
+				}
+			}
 			continue
 		}
-		return job, nil, append(blocked, checkBlocked...), err
+		notices := append(failed, blocked...)
+		return job, nil, append(notices, checkBlocked...), err
 	}
 }
 
-func (s *Store) claimManual(ctx context.Context) (Job, *types.Project, []BlockedJob, error) {
+func (s *Store) claimManual(ctx context.Context) (Job, *types.Project, []QueueNotice, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Job{}, nil, nil, fmt.Errorf("begin action reservation: %w", err)
@@ -78,7 +86,7 @@ func (s *Store) claimManual(ctx context.Context) (Job, *types.Project, []Blocked
 	if err != nil {
 		return Job{}, nil, nil, fmt.Errorf("read actions blocked by project membership: %w", err)
 	}
-	var blocked []BlockedJob
+	var blocked []QueueNotice
 	for rows.Next() {
 		var id string
 		var action Action
@@ -90,7 +98,7 @@ func (s *Store) claimManual(ctx context.Context) (Job, *types.Project, []Blocked
 		if action == Check {
 			reason = ErrCheckProjectUnavailable
 		}
-		blocked = append(blocked, BlockedJob{ID: id, Reason: reason})
+		blocked = append(blocked, QueueNotice{ID: id, State: Pending, Reason: reason})
 	}
 	if err := rows.Err(); err != nil {
 		_ = rows.Close()

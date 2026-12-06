@@ -1,10 +1,13 @@
 package actions
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/compose-spec/compose-go/v2/types"
@@ -83,7 +86,8 @@ func TestSchedulerContinuesConfirmedUpdateAfterInputFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	update := f.confirm(t, f.prepare(t, f.path, Update), "").Job
-	if err := os.Remove(filepath.Join(f.path, "compose.yaml")); err != nil {
+	if err := os.WriteFile(filepath.Join(f.path, "compose.yaml"),
+		[]byte("services: [invalid]\n# private-fixture-value\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	type execution struct {
@@ -91,10 +95,14 @@ func TestSchedulerContinuesConfirmedUpdateAfterInputFailure(t *testing.T) {
 		project *types.Project
 	}
 	started := make(chan execution, 1)
-	scheduler := testScheduler(t, f, func(_ context.Context, job Job, project *types.Project) (State, error) {
+	var log bytes.Buffer
+	scheduler, err := NewScheduler(f.store, func(_ context.Context, job Job, project *types.Project) (State, error) {
 		started <- execution{job, project}
 		return Succeeded, nil
-	})
+	}, slog.New(slog.NewTextHandler(&log, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
 	cancel, done := runScheduler(t, scheduler)
 	call := receiveScheduler(t, started)
 	if call.job.ID != update.ID || call.project.Services["web"].Image != "example:one" {
@@ -108,5 +116,10 @@ func TestSchedulerContinuesConfirmedUpdateAfterInputFailure(t *testing.T) {
 	cancel()
 	if err := receiveScheduler(t, done); !errors.Is(err, context.Canceled) {
 		t.Fatalf("scheduler stop = %v", err)
+	}
+	if text := log.String(); !strings.Contains(text, "image check failed before execution") ||
+		!strings.Contains(text, check.Job.ID) || !strings.Contains(text, ErrCheckInputsUnavailable.Error()) ||
+		strings.Contains(text, "private-fixture-value") {
+		t.Fatalf("missing check failure log: %s", text)
 	}
 }
