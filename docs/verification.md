@@ -2889,3 +2889,10 @@ An additional scheduler fixture invokes the real read-only checker with fake
 Docker and registry adapters and verifies that the registry sees the edited
 image and the checker reports the differing physical baseline. It does not
 establish production result publication or partial-result policy.
+The internal dispatcher currently leaves a check with invalid pre-reservation
+inputs pending, so a later same-folder mutation cannot pass it. Recovery for
+that condition is unresolved; this is not production-ready behavior.
+
+The complete `internal/actions` race suite, `go vet ./...`, `go build ./...`,
+and `make check-contracts` passed after these slices. Full `make check`, local
+metrics tests, hosted CI and production integration were not run.

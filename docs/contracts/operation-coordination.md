@@ -1036,7 +1036,10 @@ only when its runtime identity is already reserved, rechecks discovery context
 and refuses a changed project name. Focused fixtures cover changed inputs,
 invalid inputs and unavailable membership. The internal scheduler invokes that
 resolver before passing the model to its executor. Production dispatch and
-invalidation during or after checking remain unimplemented.
+invalidation during or after checking remain unimplemented. If pending input
+resolution fails before reservation, the internal dispatcher reports the check
+as blocked and leaves it pending; a later same-folder mutation therefore
+remains behind it. The recovery policy for this case is not approved.
 
 ## Dependencies
 
