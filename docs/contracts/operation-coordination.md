@@ -1036,10 +1036,27 @@ only when its runtime identity is already reserved, rechecks discovery context
 and refuses a changed project name. Focused fixtures cover changed inputs,
 invalid inputs and unavailable membership. The internal scheduler invokes that
 resolver before passing the model to its executor. Production dispatch and
-invalidation during or after checking remain unimplemented. If pending input
-resolution fails before reservation, the internal dispatcher reports the check
-as blocked and leaves it pending; a later same-folder mutation therefore
-remains behind it. The recovery policy for this case is not approved.
+invalidation during or after checking remain unimplemented. OPS-028 specifies
+one pre-reservation invalid-input failure scenario.
+
+### OPS-028: Continue An Update After Invalid Check Inputs
+
+When a scheduled image check is pending, the Compose file becomes invalid
+before the check starts, and a confirmed Update waits behind that check, mark
+the check failed and report the input error. Let the Update proceed using its
+already-confirmed configuration snapshot, subject to its existing safeguards.
+Do not treat the failed check as evidence that the image is current.
+
+**Approval:** On 2026-12-05 the owner selected failing the invalid-input check
+and continuing the Update rather than leaving both waiting. This decision does
+not settle automatic retry timing, partial results, missing or inaccessible
+inputs, or unavailable project membership.
+
+**Source provenance:** Direct standalone owner decision, not an adoption of
+source-plugin queue behavior.
+
+**Enforcement:** Not implemented. The internal dispatcher currently leaves an
+invalid-input check pending and therefore blocks a same-folder successor.
 
 ## Dependencies
 
@@ -1075,7 +1092,8 @@ remains behind it. The recovery policy for this case is not approved.
   OPS-023 and OPS-024 define the reviewed same-stack waiting scenarios; OPS-025
   defines continuation after a known read-only check failure and OPS-026
   prioritizes manual actions over pending bulk checks on other stacks. OPS-027
-  selects execution-start configuration for image checks.
+  selects execution-start configuration for image checks; OPS-028 resolves the
+  reviewed invalid-input failure ahead of a confirmed Update.
 - Consumed by [GIT-002/003/005](git-stacks.md): CI deployment is unattended after
   explicit enablement/request and retains its selected Git commit while waiting.
   Queue policy cannot silently replace the commit within an accepted request.

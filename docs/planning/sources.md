@@ -110,6 +110,12 @@ the [verification register](../verification.md#on-demand-published-image-check-u
 
 ## Regular Check And Inline Update Direction (2026-12-04)
 
+For the 2026-12-05 invalid-check-input decision, local Compose Specification
+revision `6b3a2a93e77c30ded1aa8264307e74d1208a6eae` was clean. The bounded
+reading covered `03-compose-file.md` and `12-interpolation.md`: Compose defines
+file selection, merging and interpolation, not this manager's queue failure
+recovery. No additional Compose SDK support claim follows from that reading.
+
 At product revision `7ff2854`, with a clean worktree on
 `feat/image-update-checks`, the owner requested regular automatic checks and a
 simple inline Update affordance on the main stacks list, using the Unraid plugin
