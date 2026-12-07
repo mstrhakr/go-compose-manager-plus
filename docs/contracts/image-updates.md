@@ -449,14 +449,17 @@ extending preparation beyond the stopped-service scenarios without wholesale
 source-plugin Update adoption.
 
 **Enforcement:** An internal preparation boundary invokes the Docker
-pull primitive for defined active and inactive services with an image, no build
-or provider, and omitted or `always` pull policy. It uses the saved platform
-or saved default platform, checks Engine identity and records per-service
-prepared, failed, unsupported or uncertain results. Other policies, builds,
-models and dependent-image arrangements are explicitly unsupported, not
-silently overridden. Shared references with conflicting policies or platforms
-are refused together. Focused fixtures cover targeting, failure and the real
-Docker HTTP boundaries. An opt-in internal scheduler executor persists
+pull primitive for defined active and inactive services with an image and no
+build or provider. Omitted or `always` policies pull; explicit `never` uses
+only a verified local image, and `missing`/`if_not_present` uses a verified
+local image or pulls when absent, including the `latest` exception. Ambiguous
+local platform evidence fails rather than claiming readiness or pulling
+speculatively. It uses the saved platform or saved default platform, checks
+Engine identity and records per-service prepared, failed, unsupported or
+uncertain results. Timed policies, builds, models and dependent-image
+arrangements remain unsupported. Shared references with conflicting policies
+or platforms are refused together. Focused fixtures cover targeting, failure
+and the Docker HTTP boundaries. An opt-in internal scheduler executor persists
 preparation results with the job outcome; production startup and presentation
 are not wired. Retention and cleanup are not implemented. Live pull, full
 Compose policy fidelity, application and UI integration remain unverified or

@@ -8,8 +8,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
+
+	"github.com/containerd/platforms"
+	"github.com/google/go-containerregistry/pkg/name"
 )
+
+var errLocalImageNotFound = errors.New("Docker image is not available locally")
 
 type ImagePlatform struct {
 	OS           string
@@ -32,6 +38,9 @@ func (c *Client) readImageMetadata(ctx context.Context, path string, target any)
 		return fmt.Errorf("read Docker image metadata: %w", err)
 	}
 	defer response.Body.Close()
+	if response.StatusCode == http.StatusNotFound {
+		return errLocalImageNotFound
+	}
 	if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("Docker image metadata returned HTTP %d", response.StatusCode)
 	}
@@ -46,6 +55,66 @@ func (c *Client) readImageMetadata(ctx context.Context, path string, target any)
 		return fmt.Errorf("decode Docker image metadata: %w", err)
 	}
 	return nil
+}
+
+// LocalImageAvailable checks the mutable reference and requested platform at
+// this instant. It does not assert that the image cannot later be removed.
+func (c *Client) LocalImageAvailable(ctx context.Context, image, platform string) (bool, error) {
+	ref, err := name.ParseReference(image)
+	if err != nil {
+		return false, errors.New("invalid Docker image reference")
+	}
+	wantedString := platform
+	if platform == "" {
+		wanted, err := c.EnginePlatform(ctx)
+		if err != nil {
+			return false, errors.New("Docker engine platform is unavailable")
+		}
+		wantedString = wanted.OS + "/" + wanted.Architecture
+	} else {
+		parts := strings.Split(platform, "/")
+		if len(parts) < 2 || len(parts) > 3 || !pullPlatformPattern.MatchString(platform) {
+			return false, errors.New("unsupported Docker image platform")
+		}
+	}
+	wanted, err := platforms.Parse(wantedString)
+	if err != nil {
+		return false, errors.New("unsupported Docker image platform")
+	}
+	var local struct {
+		ID           string `json:"Id"`
+		OS           string `json:"Os"`
+		Architecture string `json:"Architecture"`
+		Variant      string `json:"Variant"`
+	}
+	if err := c.readImageMetadata(ctx, "images/"+url.PathEscape(ref.Name())+"/json", &local); err != nil {
+		if errors.Is(err, errLocalImageNotFound) {
+			return false, nil
+		}
+		return false, errors.New("could not inspect local Docker image")
+	}
+	digest := strings.TrimPrefix(local.ID, "sha256:")
+	if !strings.HasPrefix(local.ID, "sha256:") || len(digest) != 64 || local.OS == "" || local.Architecture == "" {
+		return false, errors.New("local Docker image identity or platform is unavailable")
+	}
+	if _, err := hex.DecodeString(digest); err != nil {
+		return false, errors.New("local Docker image identity is invalid")
+	}
+	localString := local.OS + "/" + local.Architecture
+	if local.Variant != "" {
+		localString += "/" + local.Variant
+	}
+	localPlatform, err := platforms.Parse(localString)
+	if err != nil {
+		return false, errors.New("local Docker image platform is invalid")
+	}
+	wanted = platforms.Normalize(wanted)
+	localPlatform = platforms.Normalize(localPlatform)
+	if wanted.OS != localPlatform.OS || wanted.Architecture != localPlatform.Architecture ||
+		wanted.Variant != localPlatform.Variant {
+		return false, errors.New("local Docker image platform cannot be verified")
+	}
+	return true, nil
 }
 
 func (c *Client) EnginePlatform(ctx context.Context) (ImagePlatform, error) {

@@ -66,9 +66,12 @@ for the fake-engine and guard tests; they are not live Docker validation.</p>
 project, records initially running physical copies, prepares supported images,
 and rechecks those same copies without adding newly running ones. Its report
 retains per-service preparation failures and blocks application when a
-remaining target failed preparation. Only omitted or <code>always</code> pull
-policy is currently supported, and build-based and dependent-image arrangements
-are explicitly unsupported. This internal code does not apply container updates
+remaining target failed preparation. Omitted and <code>always</code> policies
+pull; <code>never</code> requires a verified local image and
+<code>missing</code>/<code>if_not_present</code> pull only when absent, except
+for <code>latest</code>. Ambiguous local platform evidence fails safely.
+Timed policies, build-based and dependent-image arrangements are explicitly
+unsupported. This internal code does not apply container updates
 or expose an Update button. An opt-in scheduler executor saves the bounded
 preparation report atomically with the outcome, refuses container application,
 and records uncertain pulls as Unknown. The report excludes configured image

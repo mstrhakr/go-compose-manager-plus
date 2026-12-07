@@ -20,6 +20,7 @@ type UpdateRuntime interface {
 	EngineID(context.Context) (string, error)
 	Snapshot(context.Context) (*runtime.Snapshot, error)
 	PullImage(context.Context, string, string) error
+	LocalImageAvailable(context.Context, string, string) (bool, error)
 }
 
 type PreparationStatus string
@@ -34,6 +35,7 @@ const (
 type UpdateServicePreparation struct {
 	Service string
 	Status  PreparationStatus
+	Problem string `json:",omitempty"`
 }
 
 type UpdateCopy struct {
@@ -101,9 +103,23 @@ func updatePreparationSupported(service types.ServiceConfig) bool {
 			return false
 		}
 	}
-	// Explicit policies other than always need local-image or build semantics
-	// that this preparation boundary cannot yet establish.
-	return service.PullPolicy == "" || service.PullPolicy == types.PullPolicyAlways
+	switch service.PullPolicy {
+	case "", types.PullPolicyAlways, types.PullPolicyNever, types.PullPolicyMissing, types.PullPolicyIfNotPresent:
+		return true
+	default:
+		return false
+	}
+}
+
+func updatePullPolicy(policy string) string {
+	switch policy {
+	case "":
+		return types.PullPolicyAlways
+	case types.PullPolicyIfNotPresent:
+		return types.PullPolicyMissing
+	default:
+		return policy
+	}
 }
 
 // PrepareUpdate performs image preparation and target revalidation only.
@@ -146,11 +162,13 @@ func PrepareUpdate(ctx context.Context, job Job, project *types.Project, docker 
 	statuses := make(map[string]PreparationStatus, len(names))
 	type imageTarget struct {
 		platform string
+		policy   string
 		blocked  bool
 	}
 	targets := make(map[string]imageTarget)
 	refs := make(map[string]string, len(names))
 	platforms := make(map[string]string, len(names))
+	latest := make(map[string]bool, len(names))
 	for _, serviceName := range names {
 		service := services[serviceName]
 		ref, err := name.ParseReference(service.Image)
@@ -163,26 +181,55 @@ func PrepareUpdate(ctx context.Context, job Job, project *types.Project, docker 
 			platform = project.Environment["DOCKER_DEFAULT_PLATFORM"]
 		}
 		refs[serviceName], platforms[serviceName] = key, platform
+		latest[serviceName] = ref.Identifier() == "latest"
 		target, exists := targets[key]
 		if !exists {
 			target.platform = platform
+			target.policy = updatePullPolicy(service.PullPolicy)
 		}
-		target.blocked = target.blocked || !updatePreparationSupported(service) || target.platform != platform
+		target.blocked = target.blocked || !updatePreparationSupported(service) || target.platform != platform ||
+			target.policy != updatePullPolicy(service.PullPolicy)
 		targets[key] = target
 	}
-	prepared := make(map[string]PreparationStatus)
+	prepared := make(map[string]UpdateServicePreparation)
 	for _, serviceName := range names {
 		service := services[serviceName]
 		status := ImageUnsupported
 		key := refs[serviceName]
 		if key != "" && !targets[key].blocked {
 			if previous, ok := prepared[key]; ok {
-				statuses[serviceName] = previous
-				report.Services = append(report.Services, UpdateServicePreparation{Service: serviceName, Status: previous})
+				statuses[serviceName] = previous.Status
+				previous.Service = serviceName
+				report.Services = append(report.Services, previous)
 				continue
 			}
 			if err := verifiedUpdateEngine(ctx, docker, job.EngineID); err != nil {
 				return report, err
+			}
+			policy := targets[key].policy
+			if policy == types.PullPolicyNever || policy == types.PullPolicyMissing && !latest[serviceName] {
+				available, lookupErr := docker.LocalImageAvailable(ctx, service.Image, platforms[serviceName])
+				if err := verifiedUpdateEngine(ctx, docker, job.EngineID); err != nil {
+					report.Services = append(report.Services, UpdateServicePreparation{Service: serviceName, Status: ImageFailed})
+					return report, err
+				}
+				if lookupErr != nil || policy == types.PullPolicyNever && !available {
+					statuses[serviceName] = ImageFailed
+					problem := "local_image_unavailable"
+					if lookupErr != nil {
+						problem = "local_image_unverified"
+					}
+					result := UpdateServicePreparation{Service: serviceName, Status: ImageFailed, Problem: problem}
+					prepared[key] = result
+					report.Services = append(report.Services, result)
+					continue
+				}
+				if available {
+					statuses[serviceName] = ImagePrepared
+					prepared[key] = UpdateServicePreparation{Status: ImagePrepared}
+					report.Services = append(report.Services, UpdateServicePreparation{Service: serviceName, Status: ImagePrepared})
+					continue
+				}
 			}
 			err := docker.PullImage(ctx, service.Image, platforms[serviceName])
 			if identityErr := verifiedUpdateEngine(ctx, docker, job.EngineID); identityErr != nil {
@@ -198,7 +245,7 @@ func PrepareUpdate(ctx context.Context, job Job, project *types.Project, docker 
 				report.Services = append(report.Services, UpdateServicePreparation{Service: serviceName, Status: ImageUncertain})
 				return report, ErrUpdateUncertain
 			}
-			prepared[key] = status
+			prepared[key] = UpdateServicePreparation{Status: status}
 		}
 		statuses[serviceName] = status
 		report.Services = append(report.Services, UpdateServicePreparation{Service: serviceName, Status: status})

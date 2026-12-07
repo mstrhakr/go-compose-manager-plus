@@ -116,13 +116,15 @@ targeting. The Compose Specification's `15-profiles.md` was also consulted at
 the same revision: profiles and dependencies describe deployment selection,
 not the manager's running-copy-only Update rule.
 
-The internal Update preparation boundary consults the same Compose SDK
-`pkg/compose/pull.go` policy selection and the specification's
-`container_spec.md` image, platform and pull-policy sections. Its initial
-pull support is deliberately limited to omitted or `always` policy and
-services without builds or dependent-image mechanisms; it reports other
-policies as unsupported rather than imitating an unverified local-image,
-timed-pull or build decision. This does not claim full Compose pull parity.
+The internal Update preparation boundary consults Compose SDK v5.8.1
+`pkg/compose/pull.go` and clean Compose Specification revision
+`6b3a2a93e77c30ded1aa8264307e74d1208a6eae`, `container_spec.md`
+`pull_policy`, image and platform sections. Explicit `never` uses local
+evidence; `missing`/`if_not_present` use local evidence or pull when absent,
+with the specification's `latest` exception. Platform ambiguity fails rather
+than guessing. Omitted policy follows the SDK's explicit-pull path; timed
+policies, builds and dependent-image mechanisms remain unsupported. This does
+not claim full Compose pull parity.
 
 The follow-up UI slice adds an authenticated, CSRF-protected on-demand check in
 the stack drawer. Inactive registered projects can be inspected under PROJ-002;

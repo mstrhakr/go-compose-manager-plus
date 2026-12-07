@@ -3054,3 +3054,26 @@ or production scheduling. Result cleanup and a total storage bound are absent.
 - `GOFLAGS='-p=1' timeout 300s make check QUIET=1` passed vet but timed out in
   the Go race suite; the full gate did not pass. No live pulls or container
   mutations, production UI, native-platform behavior or hosted CI were tested.
+
+## Explicit Local Image Policies (2026-12-07)
+
+Internal Update preparation now handles explicit `never`, `missing` and
+`if_not_present` policies for supported image-only services. `never` does not
+pull; `missing` uses verified local evidence or pulls an absent reference, with
+the `latest` exception. Platform ambiguity, inspection failure and absent
+`never` images are reported as failed preparation. Shared references with
+conflicting policies remain unsupported; equivalent aliases share a result.
+Application and production scheduling are still not wired.
+
+- Focused runtime and action race tests passed for policy decisions, `latest`,
+  platform normalization and ambiguity, missing images, sanitized failures,
+  shared references, Engine changes, fake Docker HTTP calls and persisted
+  scheduler results. A read-only local Docker probe returned HTTP 200 for an
+  existing encoded image reference and 404 for a nonexistent reference.
+- `go build ./...`, `go mod tidy -diff`, `make check-security`, `make docs`,
+  `make check-contracts`, `make check-docs` and `git diff --check` passed.
+  `containerd/platforms` was promoted from indirect to direct without changing
+  its version or the dependency graph.
+- `GOFLAGS='-p=1' timeout 300s make check QUIET=1` passed vet but timed out in
+  Go race tests; the full gate did not pass. Live pulls, container mutations,
+  production UI and hosted CI were not tested.

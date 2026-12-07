@@ -22,16 +22,22 @@ func TestSchedulerRecordsPreparationWithoutApplyingContainers(t *testing.T) {
 		pullErr    error
 		wantState  State
 		wantReason string
+		policy     string
 	}{
-		{"running copy explicitly refused", true, nil, Failed, "application_unsupported"},
-		{"nothing running", false, nil, Succeeded, ""},
-		{"preparation failed", true, runtime.ErrImagePullFailed, Failed, "preparation_incomplete"},
-		{"pull outcome uncertain", true, runtime.ErrImagePullUncertain, Unknown, "uncertain"},
+		{"running copy explicitly refused", true, nil, Failed, "application_unsupported", ""},
+		{"nothing running", false, nil, Succeeded, "", ""},
+		{"preparation failed", true, runtime.ErrImagePullFailed, Failed, "preparation_incomplete", ""},
+		{"pull outcome uncertain", true, runtime.ErrImagePullUncertain, Unknown, "uncertain", ""},
+		{"never policy missing locally", true, nil, Failed, "preparation_incomplete", "never"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFixture(t)
+			compose := "name: example\nservices:\n  web:\n    image: private-fixture-image:v1\n"
+			if tt.policy != "" {
+				compose += "    pull_policy: " + tt.policy + "\n"
+			}
 			if err := os.WriteFile(filepath.Join(f.path, "compose.yaml"),
-				[]byte("name: example\nservices:\n  web:\n    image: private-fixture-image:v1\n"), 0o600); err != nil {
+				[]byte(compose), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			job := f.confirm(t, f.prepare(t, f.path, Update), "").Job
@@ -75,6 +81,9 @@ func TestSchedulerRecordsPreparationWithoutApplyingContainers(t *testing.T) {
 			}
 			if tt.running && tt.pullErr == nil && len(result.Preparation.EligibleTargets) != 1 {
 				t.Fatalf("eligible target missing: %+v", result)
+			}
+			if tt.policy == "never" && (result.Preparation.Services[0].Problem != "local_image_unavailable" || len(docker.pulls) != 0) {
+				t.Fatalf("never policy result or effects = %+v pulls=%v", result, docker.pulls)
 			}
 			if err := scheduler.ConfigureUpdatePreparation(docker); !errors.Is(err, ErrSchedulerStarted) {
 				t.Fatalf("changed running scheduler: %v", err)
