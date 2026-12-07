@@ -3012,3 +3012,24 @@ scheduler wiring or an implemented Update action.
   native Windows/macOS execution, Update targeting or production UI was
   verified. Identity checks do not lock out external Docker clients or socket
   replacement.
+
+## Internal Update Preparation And Targeting (2026-12-07)
+
+The unwired preparation boundary consumes the saved project and job identity,
+selects defined running copies, prepares supported images through the Docker
+pull primitive, and revalidates the initial copies without expanding the target
+set. Unsupported preparation and non-target failures remain visible in the
+internal report; a failed remaining target blocks application. Shared image
+references with conflicting policies or platforms are refused. No container
+application, production scheduling, durable result reporting or UI is wired.
+
+- `go test -race ./internal/actions -run '^TestPrepareUpdate' -count=1` passed
+  with bounded Go parallelism. Fixtures cover inactive and stopped services,
+  failure barriers, changed copy identity, engine changes, cancellation,
+  unsupported policies, shared references and fake Docker HTTP boundaries.
+- `go vet ./...`, `go build ./...`, `make docs`, `make check-contracts`,
+  `make check-docs` and `git diff --check` passed.
+- `GOFLAGS='-p=1' timeout 300s make check QUIET=1` passed vet but timed out
+  during the Go race suite; the full check is not a pass. No live Docker pull
+  or mutation, external-client exclusion, complete Compose policy support or
+  native-platform behavior was verified.

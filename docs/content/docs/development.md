@@ -62,6 +62,16 @@ Update and maps uncertain outcomes to the queue's Unknown state; production
 scheduling and action controls are not wired. Run
 <code>go test -race ./internal/runtime ./internal/actions -run '^TestCompose'</code>
 for the fake-engine and guard tests; they are not live Docker validation.</p>
+<p>Internal Update preparation is separate from native Up. It reads the saved
+project, records initially running physical copies, prepares supported images,
+and rechecks those same copies without adding newly running ones. Its report
+retains per-service preparation failures and blocks application when a
+remaining target failed preparation. Only omitted or <code>always</code> pull
+policy is currently supported, and build-based and dependent-image arrangements
+are explicitly unsupported. This internal code does not apply container updates
+or expose an Update button. Run
+<code>go test -race ./internal/actions -run '^TestPrepareUpdate'</code> for
+focused fixture checks.</p>
 <p>For populated dashboard screenshots without a Docker connection, run
 <code>npx playwright test tests/e2e/dashboard-preview.spec.js --project=chromium</code>.
 This test renders the real dashboard templates and aggregate-chart builders

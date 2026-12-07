@@ -380,8 +380,11 @@ started during preparation was approved.
 **Source provenance:** Direct standalone owner selection of the bounded runtime
 timing proposal; source-plugin execution-time scope is not adopted wholesale.
 
-**Enforcement:** Not implemented or verified. No executor or runtime target
-revalidation exists.
+**Enforcement:** An internal, unwired preparation boundary selects observed
+running copies at execution start and revalidates the same IDs after image
+preparation, excluding stopped, replaced or changed copies. Fixture tests
+cover narrowing and missing identity; no copy-level application or protection
+against concurrent external Docker clients is implemented.
 
 ### UPD-015: Include Defined Running Services From Inactive Profiles
 
@@ -445,12 +448,16 @@ respecting configured image references and existing build/pull policies.
 extending preparation beyond the stopped-service scenarios without wholesale
 source-plugin Update adoption.
 
-**Enforcement:** An internal Docker pull primitive submits one parsed image
-reference and optional platform, consumes a bounded Docker progress stream and
-rejects failed or uncertain completion. Fixture tests cover its request and
-stream handling; no live pull or Compose policy fidelity has been verified.
-It is not connected to an Update executor, policy selection, engine binding,
-readiness tracking or the UI. No image preparation workflow is available.
+**Enforcement:** An internal, unwired preparation boundary invokes the Docker
+pull primitive for defined active and inactive services with an image, no build
+or provider, and omitted or `always` pull policy. It uses the saved platform
+or saved default platform, checks Engine identity and records per-service
+prepared, failed, unsupported or uncertain results. Other policies, builds,
+models and dependent-image arrangements are explicitly unsupported, not
+silently overridden. Shared references with conflicting policies or platforms
+are refused together. Focused fixtures cover targeting, failure and the real
+Docker HTTP boundaries; live pull, full Compose policy fidelity, application,
+durable reporting and UI integration remain unverified or absent.
 
 ### UPD-017: Non-Application Preparation Failures Do Not Block Ready Targets
 
@@ -482,7 +489,10 @@ application target continues to block all container application.
 UPD-016 preparation scope without superseding UPD-012's two-application-target
 failure barrier.
 
-**Enforcement:** Not implemented or verified.
+**Enforcement:** The internal preparation report blocks application if a
+revalidated target's image preparation did not succeed, and retains failures
+for services outside that target set. No application or user-facing failure
+reporting is wired; no complete Update outcome is claimed.
 
 ### UPD-018: Guarded Running-Copy And Dependency Application
 
