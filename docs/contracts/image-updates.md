@@ -96,6 +96,8 @@ immutable Docker image ID. It fetches public registry manifests/configuration
 without downloading layers or invoking Docker writes. Initial platform support
 is Linux/amd64 without variant or OS-feature selection; ambiguous indexes,
 variant alternatives, other platforms and registry failures are inconclusive.
+The checker uses the service platform or, when absent, the resolved
+`DOCKER_DEFAULT_PLATFORM`, before falling back to the Engine platform.
 Build-based and non-pullable services are explicitly unsupported.
 An authenticated, CSRF-protected on-demand check is available in the stack
 drawer's Updates tab. It resolves a registered, available project in the current

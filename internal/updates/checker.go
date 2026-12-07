@@ -42,6 +42,14 @@ type ImageRegistry interface {
 	ConfigDigest(context.Context, string, v1.Platform) (string, error)
 }
 
+// ConfiguredPlatform follows Compose's service-over-default pull precedence.
+func ConfiguredPlatform(service types.ServiceConfig, environment types.Mapping) string {
+	if service.Platform != "" {
+		return service.Platform
+	}
+	return environment["DOCKER_DEFAULT_PLATFORM"]
+}
+
 // Check compares each observed physical copy with the configured published image.
 // Results are ephemeral evidence, not pull readiness or an applied update.
 func Check(ctx context.Context, project *types.Project, docker Runtime, registry ImageRegistry) ([]Result, error) {
@@ -110,8 +118,8 @@ func Check(ctx context.Context, project *types.Project, docker Runtime, registry
 			continue
 		}
 		platform := v1.Platform{OS: engine.OS, Architecture: engine.Architecture, Variant: engine.Variant}
-		if service.Platform != "" {
-			parts := strings.Split(service.Platform, "/")
+		if configured := ConfiguredPlatform(service, project.Environment); configured != "" {
+			parts := strings.Split(configured, "/")
 			if len(parts) != 2 {
 				base.Problem = ErrPlatformUncertain
 				results = append(results, base)

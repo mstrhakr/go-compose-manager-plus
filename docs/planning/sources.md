@@ -98,6 +98,9 @@ variant fallback, returning inconclusive for other or ambiguous selections.
 It excludes build-based and non-pullable services rather than overriding
 Compose policies. These are bounded support limits, not specification changes
 or proof of Docker-selected fallback behavior on every Engine/image store.
+SDK v5.8.1 `pkg/compose/pull.go` selects the service platform before the
+project's `DOCKER_DEFAULT_PLATFORM`; image checking and preparation use the
+same configured precedence, with unsupported platforms remaining inconclusive.
 
 On 2026-12-07 the same revision's `container_spec.md` image, platform and
 pull-policy sections were consulted for the internal Docker pull boundary.

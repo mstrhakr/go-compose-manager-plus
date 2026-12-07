@@ -61,7 +61,7 @@ func makeCheckObservationRecord(project *types.Project, results []updates.Result
 		default:
 			return nil, errors.New("invalid image check observation status")
 		}
-		target, err := json.Marshal([]string{service.Image, service.Platform})
+		target, err := json.Marshal([]string{service.Image, updates.ConfiguredPlatform(service, project.Environment)})
 		if err != nil {
 			return nil, fmt.Errorf("encode image check target: %w", err)
 		}

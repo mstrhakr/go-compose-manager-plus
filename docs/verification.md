@@ -3093,3 +3093,20 @@ enable Up or Update in production or provide selective-copy targeting.
 - Full `make check` was not rerun for this slice after the prior repeated
   timeouts. Live Docker mutations, native-platform behavior and hosted CI were
   not tested.
+
+## Image Check Default Platform (2026-12-07)
+
+The read-only checker now uses the service's configured platform, then the
+resolved Compose default platform, then the Engine platform. Stored observation
+target hashes reflect the effective configured platform. Older observations
+made with a nonempty default platform may therefore be treated as stale; they
+are not reclassified as new checks.
+
+- `go test -race ./internal/updates ./internal/actions -run
+  '^(TestCheck|TestPrepareUpdate|TestUpdateExecutor)' -count=1` passed.
+  Fixtures cover platform precedence, unsupported variants and observation
+  target changes.
+- `go vet ./...`, `go build ./...`, `make docs`, `make check-docs`,
+  `make check-contracts` and `git diff --check` passed.
+- Live Docker/registry pull parity, shared evidence reconciliation, production
+  scheduling and the full `make check` were not verified.

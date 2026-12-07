@@ -87,10 +87,44 @@ func TestCheckRegistryFailuresCannotBecomeCurrent(t *testing.T) {
 		if err != nil || len(got) != 1 || got[0].Status != Inconclusive || !errors.Is(got[0].Problem, failure) {
 			t.Fatalf("registry failure hidden: %#v, %v", got, err)
 		}
+
 	}
 	docker.failure = errors.New("Docker unavailable")
 	var calls []string
 	if _, err := Check(t.Context(), project, docker, registryStub{calls: &calls}); !errors.Is(err, docker.failure) || len(calls) != 0 {
 		t.Fatalf("Docker failure became a registry check: %v, %#v", err, calls)
+	}
+}
+
+func TestCheckHonorsComposeDefaultPlatform(t *testing.T) {
+	tests := []struct {
+		name, servicePlatform, defaultPlatform string
+		status                                 Status
+		registryCalls                          int
+	}{
+		{name: "engine default", status: Current, registryCalls: 1},
+		{name: "different configured default", defaultPlatform: "linux/arm64", status: Inconclusive, registryCalls: 1},
+		{name: "service overrides default", servicePlatform: "linux/amd64", defaultPlatform: "linux/arm64", status: Current, registryCalls: 1},
+		{name: "unsupported default variant", defaultPlatform: "linux/amd64/v3", status: Inconclusive},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			imageID := "sha256:" + strings.Repeat("a", 64)
+			project := &types.Project{
+				Name: "demo", Environment: types.Mapping{"DOCKER_DEFAULT_PLATFORM": test.defaultPlatform},
+				Services: types.Services{"api": {Image: "example/api:latest", Platform: test.servicePlatform}},
+			}
+			docker := runtimeStub{containers: []runtime.Container{
+				{ID: "api", Service: "api", OneOff: "False", ImageID: imageID},
+			}}
+			var calls []string
+			got, err := Check(t.Context(), project, docker, registryStub{calls: &calls})
+			if err != nil || len(got) != 1 || got[0].Status != test.status || len(calls) != test.registryCalls {
+				t.Fatalf("check = %#v, %v; registry calls = %#v", got, err, calls)
+			}
+			if test.status == Inconclusive && !errors.Is(got[0].Problem, ErrPlatformUncertain) {
+				t.Fatalf("platform uncertainty was not reported: %#v", got[0])
+			}
+		})
 	}
 }

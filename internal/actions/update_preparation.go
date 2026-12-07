@@ -9,6 +9,7 @@ import (
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/updates"
 )
 
 var (
@@ -176,10 +177,7 @@ func PrepareUpdate(ctx context.Context, job Job, project *types.Project, docker 
 			continue
 		}
 		key := ref.Name()
-		platform := service.Platform
-		if platform == "" {
-			platform = project.Environment["DOCKER_DEFAULT_PLATFORM"]
-		}
+		platform := updates.ConfiguredPlatform(service, project.Environment)
 		refs[serviceName], platforms[serviceName] = key, platform
 		latest[serviceName] = ref.Identifier() == "latest"
 		target, exists := targets[key]
