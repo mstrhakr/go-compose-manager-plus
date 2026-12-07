@@ -89,6 +89,15 @@ The socket path is an explicit acknowledgement of the target daemon. This
 changes that daemon by creating and removing the fixture, and a crash can leave
 it behind. A disposable daemon is safer than a shared host.
 
+The separate guarded Update integration test requires an already-local
+`postgres:16-alpine` image. It creates a uniquely labeled test image and
+disposable containers, without pulling or pruning; the Docker build cache may
+retain a layer. Run it only on an approved daemon:
+
+```sh
+CMP_LIVE_DOCKER=1 CMP_LIVE_ACK=/var/run/docker.sock make test-live-update
+```
+
 ```text
 cmd/server/       process wiring, auth-state lifecycle, health probe
 internal/config/  validated environment configuration

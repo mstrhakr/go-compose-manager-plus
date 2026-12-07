@@ -552,7 +552,7 @@ amendment but does not transfer its broader contract or implementation.
 whose complete replica set changes during image preparation. An internal SDK
 boundary narrows application to explicit services, discards unneeded project
 resources, disables dependency expansion, pins observed scale and uses
-`pull_policy: never`. Production wiring and live Docker behavior remain
+`pull_policy: never`. Production wiring and external-client safety remain
 unverified.
 
 **Verification (2026-12-07):** Focused runtime, action and migration tests,
@@ -562,6 +562,18 @@ including race tests for those packages, passed. `make docs`,
 but two unrelated WebKit timeline-layering browser cases timed out; they also
 timed out when run in isolation. The other 181 browser cases passed and 9 were
 skipped. No UI or browser-test files changed in this slice.
+
+**Live verification (2026-12-07):** On Linux/amd64, Docker Engine 29.5.3
+and Compose SDK v5.8.1, the opt-in guarded Update test used a unique fixture
+project and locally built image. Two running replicas converged to the new
+image; mixed replicas, a stopped dependency and a never-deployed service stayed
+unchanged. Stopping a replica between the two preparation snapshots caused the
+entire service to be skipped. `make check` timed out in the unrelated metrics
+race suite while blocked in SQLite fsync; a separate full metrics race-suite
+rerun passed. The separately run browser suite had 181 passes, 9 skips and the
+same two WebKit timeline timeouts recorded above. The live test does not verify
+registry pulls, every Compose configuration, production scheduling or
+external-client races after the final snapshot.
 
 ### UPD-019: Regular Read-Only Checks Cover Available In-Root Stacks
 

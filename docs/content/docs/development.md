@@ -87,8 +87,9 @@ outcome. Successful partial application is recorded as <code>partial</code>
 without pausing the action lane; uncertain Compose execution is
 <code>unknown</code>. The report excludes configured image references and raw
 errors. Results have a per-job limit but no total retention budget or cleanup,
-so this is not ready for production wiring. No live Docker race or convergence
-evidence is claimed. Run
+so this is not ready for production wiring. A bounded live-Docker fixture
+checks service-scoped convergence and revalidation; it does not prove safety
+against concurrent external clients. Run
 <code>go test -race ./internal/actions -run 'TestPrepareUpdate|TestComposeUpdateExecutor|TestSchedulerPersistsPartialUpdateWithoutPausingLane|TestUpdatePreparationOutcomeAndResultAreAtomic'</code>
 for focused fixture checks.</p>
 <p>For populated dashboard screenshots without a Docker connection, run
@@ -245,6 +246,18 @@ anonymous volumes. It requires
 the development image to be present locally; it does not pull, build or prune.
 It is not part of <code>make check</code> and a crash can leave a fixture behind.
 Use a disposable daemon when stronger isolation is needed.</p>
+<p>For the opt-in guarded Update integration test, run
+<code>CMP_LIVE_DOCKER=1 CMP_LIVE_ACK=/var/run/docker.sock make test-live-update</code>
+against an approved socket. It requires the already-local
+<code>postgres:16-alpine</code> image and builds a uniquely labeled fixture
+image without pulling. The fixture has no host mounts, ports, networks or named
+volumes. It checks two updated running replicas, mixed and stopped services,
+an excluded dependency and an undeployed service, plus a replica stopped during
+preparation. Cleanup checks the engine identity and fixture ownership before
+removing fixture containers, anonymous volumes and the image tag; it never
+prunes. Docker's build cache may retain a layer, and a crash can leave fixture
+resources behind. The test is not part of <code>make check</code>; use a
+disposable daemon for stronger isolation.</p>
 <p>The test-only metrics spike can stream read-only stats for one explicitly
 selected running container for ten seconds, writing only to a temporary
 tstorage directory. It does not create, start or stop containers:</p>
