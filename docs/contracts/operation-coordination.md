@@ -770,6 +770,10 @@ snapshot timing or queue policy. No source-plugin snapshot mechanism is adopted.
 every unaccepted confirmation and returns a refreshed confirmation without
 admitting changed configuration. Accepted jobs persist their final snapshot;
 focused tests restore it after source deletion and database reopening.
+The fingerprint now includes the resolved `DOCKER_DEFAULT_PLATFORM`, which
+can affect image preparation. Previously accepted snapshots using the older
+fingerprint remain readable, but their original confirmation did not compare
+that default platform.
 Public reconfirmation/diff UI, queue consumption and lifecycle execution
 without source re-resolution remain unimplemented and unverified.
 

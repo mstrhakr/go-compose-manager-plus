@@ -119,6 +119,45 @@ func (f *fixture) confirm(t *testing.T, c *Confirmation, replaceID string) Admis
 	return admission
 }
 
+func TestConfirmationTracksDefaultPlatformAndRestoresLegacySnapshots(t *testing.T) {
+	f := newFixture(t)
+	env := filepath.Join(f.path, ".env")
+	if err := os.WriteFile(env, []byte("DOCKER_DEFAULT_PLATFORM=linux/amd64\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	confirmation := f.prepare(t, f.path, Update)
+	if err := os.WriteFile(env, []byte("DOCKER_DEFAULT_PLATFORM=linux/arm64\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.store.Confirm(f.ctx, confirmation, "")
+	var changed *ConfigurationChangedError
+	if !errors.As(err, &changed) {
+		t.Fatalf("default platform change did not require reconfirmation: %v", err)
+	}
+	admission := f.confirm(t, changed.Confirmation, "")
+	if err := os.WriteFile(env, []byte("DOCKER_DEFAULT_PLATFORM=linux/amd64\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	project, err := f.store.Configuration(f.ctx, admission.Job.ID)
+	if err != nil || project.Environment["DOCKER_DEFAULT_PLATFORM"] != "linux/arm64" {
+		t.Fatalf("accepted snapshot did not retain confirmed platform: %v", err)
+	}
+	legacy := *project
+	legacy.Environment = nil
+	legacyFingerprint, err := discovery.ConfigurationFingerprint(&legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `UPDATE action_snapshots SET fingerprint = ?
+		WHERE id = (SELECT snapshot_id FROM action_jobs WHERE id = ?)`, legacyFingerprint, admission.Job.ID); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := f.store.Configuration(f.ctx, admission.Job.ID)
+	if err != nil || restored.Environment["DOCKER_DEFAULT_PLATFORM"] != "linux/arm64" {
+		t.Fatalf("legacy accepted snapshot could not be restored: %v", err)
+	}
+}
+
 func TestConfirmationCapturesInactiveServiceInputs(t *testing.T) {
 	f := newFixture(t)
 	compose := "name: example\nservices:\n  web:\n    image: example:one\n  worker:\n    image: worker:one\n    profiles: [extra]\n    env_file: worker.env\n    label_file: worker.labels\n"

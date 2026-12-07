@@ -538,8 +538,8 @@ func configuration(ctx context.Context, db rowReader, id string) (*types.Project
 	if err != nil {
 		return nil, err
 	}
-	current, err := discovery.ConfigurationFingerprint(project)
-	if err != nil || current != fingerprint || project.Name != name || project.WorkingDir != path {
+	matches, err := discovery.MatchesSavedConfigurationFingerprint(project, fingerprint)
+	if err != nil || !matches || project.Name != name || project.WorkingDir != path {
 		return nil, errors.New("saved action configuration identity is inconsistent")
 	}
 	return project, nil

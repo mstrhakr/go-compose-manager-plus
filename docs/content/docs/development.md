@@ -46,6 +46,7 @@ ambiguous indexes, other platforms, missing baselines and registry failures are
 explicitly inconclusive. Build-based/non-pullable services are unsupported.
 The check uses the Compose service platform before
 <code>DOCKER_DEFAULT_PLATFORM</code>, then the Engine platform.
+Action confirmation fingerprints also track the resolved default platform.
 The stack drawer's Updates tab runs this checker on demand through the shared
 guarded resolver. Its authenticated, CSRF-protected POST returns only escaped
 evidence; closing/refreshing the drawer discards it. Manual Update is not

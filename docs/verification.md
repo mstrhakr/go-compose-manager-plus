@@ -3110,3 +3110,18 @@ are not reclassified as new checks.
   `make check-contracts` and `git diff --check` passed.
 - Live Docker/registry pull parity, shared evidence reconciliation, production
   scheduling and the full `make check` were not verified.
+
+## Confirmation Default Platform (2026-12-07)
+
+Internal action confirmations now detect changes to the resolved Compose
+default platform before admission. Already accepted snapshots using the older
+fingerprint remain readable, though their original confirmations did not
+compare that value. Accepted jobs still retain their saved environment rather
+than rereading later source edits.
+
+- Focused discovery and action race tests passed for changed-platform
+  reconfirmation, saved snapshot restoration and legacy fingerprint handling.
+- `go vet ./...`, `go build ./...`, `make docs`, `make check-docs`,
+  `make check-contracts` and `git diff --check` passed.
+- Public confirmation UI and execution, live Docker behavior, hosted CI and
+  the full `make check` were not verified.

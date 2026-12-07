@@ -93,16 +93,37 @@ func configurationModel(project *types.Project) (resolvedConfiguration, error) {
 // ConfigurationFingerprint compares resolved values, not source-file bytes.
 // Serialized configuration can contain secrets; only the digest leaves this function.
 func ConfigurationFingerprint(project *types.Project) (string, error) {
+	return configurationFingerprint(project, true)
+}
+
+func configurationFingerprint(project *types.Project, includeDefaultPlatform bool) (string, error) {
 	model, err := configurationModel(project)
 	if err != nil {
 		return "", err
 	}
-	data, err := json.Marshal(model)
+	var defaultPlatform string
+	if includeDefaultPlatform {
+		defaultPlatform = project.Environment["DOCKER_DEFAULT_PLATFORM"]
+	}
+	data, err := json.Marshal(struct {
+		resolvedConfiguration
+		DefaultPlatform string `json:",omitempty"`
+	}{model, defaultPlatform})
 	if err != nil {
 		return "", fmt.Errorf("serialize Compose resolution context: %w", err)
 	}
 	digest := sha256.Sum256(data)
 	return hex.EncodeToString(digest[:]), nil
+}
+
+// MatchesSavedConfigurationFingerprint recognizes previously accepted snapshots.
+func MatchesSavedConfigurationFingerprint(project *types.Project, fingerprint string) (bool, error) {
+	current, err := ConfigurationFingerprint(project)
+	if err != nil || current == fingerprint {
+		return current == fingerprint && err == nil, err
+	}
+	legacy, err := configurationFingerprint(project, false)
+	return legacy == fingerprint && err == nil, err
 }
 
 // MarshalConfiguration returns secret-bearing data for protected job storage only.
