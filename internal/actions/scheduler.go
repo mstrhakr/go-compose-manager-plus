@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/compose-spec/compose-go/v2/types"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/updates"
 )
 
 var (
@@ -18,16 +19,19 @@ var (
 )
 
 // Executor must report an observed outcome, using Unknown when it cannot
-// establish termination. Mutations receive their saved model; checks receive
-// current inputs resolved while their runtime lane is reserved.
+// establish termination. Mutations receive their saved model.
 // Returned errors must be safe for application logs.
 type Executor func(context.Context, Job, *types.Project) (State, error)
+
+// CheckExecutor returns observed per-copy results; errors must be safe for logs.
+type CheckExecutor func(context.Context, Job, *types.Project) (State, []updates.Result, error)
 
 // Scheduler is a single-use, internal execution owner. Its caller must establish
 // exclusive manager ownership before running it; application startup is unwired.
 type Scheduler struct {
 	store   *Store
 	execute Executor
+	check   CheckExecutor
 	logger  *slog.Logger
 	wake    chan struct{}
 
@@ -38,11 +42,11 @@ type Scheduler struct {
 	failure error
 }
 
-func NewScheduler(store *Store, execute Executor, logger *slog.Logger) (*Scheduler, error) {
-	if store == nil || execute == nil || logger == nil {
-		return nil, errors.New("action scheduler requires a store, executor and logger")
+func NewScheduler(store *Store, execute Executor, check CheckExecutor, logger *slog.Logger) (*Scheduler, error) {
+	if store == nil || execute == nil || check == nil || logger == nil {
+		return nil, errors.New("action scheduler requires a store, executors and logger")
 	}
-	return &Scheduler{store: store, execute: execute, logger: logger, wake: make(chan struct{}, 1)}, nil
+	return &Scheduler{store: store, execute: execute, check: check, logger: logger, wake: make(chan struct{}, 1)}, nil
 }
 
 // Notify must follow committed queue or eligibility changes, including admission,
@@ -111,6 +115,7 @@ type executionResult struct {
 	outcome      State
 	err          error
 	reason       FailureReason
+	observations *checkObservationRecord
 	coordination bool
 }
 
@@ -186,6 +191,18 @@ func (s *Scheduler) Run(ctx context.Context) error {
 						}
 						return
 					}
+					outcome, rows, err := s.check(executionContext, job, project)
+					if (outcome != Succeeded && outcome != Failed) || (outcome == Succeeded && err != nil) {
+						results <- executionResult{id: job.ID, outcome: Unknown, err: errors.New("image check did not report a consistent observed outcome")}
+						return
+					}
+					observations, encodeErr := makeCheckObservationRecord(project, rows)
+					if encodeErr != nil {
+						results <- executionResult{id: job.ID, err: errors.New("could not record image check observations"), coordination: true}
+						return
+					}
+					results <- executionResult{id: job.ID, outcome: outcome, observations: observations, err: err}
+					return
 				}
 				outcome, err := s.execute(executionContext, job, project)
 				if (outcome != Succeeded && outcome != Failed && outcome != Unknown) ||
@@ -220,7 +237,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 			if result.err != nil {
 				s.logger.Error("action executor reported an error", "job_id", result.id, "outcome", result.outcome, "error", result.err)
 			}
-			if err := s.store.finish(executionContext, result.id, result.outcome, result.reason); err != nil {
+			if err := s.store.finish(executionContext, result.id, result.outcome, result.reason, result.observations); err != nil {
 				s.halt(fmt.Errorf("persist action %s outcome: %w", result.id, err))
 				stopping = true
 			} else {

@@ -11,15 +11,23 @@ import (
 	"time"
 
 	"github.com/compose-spec/compose-go/v2/types"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/updates"
 )
 
 func testScheduler(t *testing.T, f *fixture, execute Executor) *Scheduler {
 	t.Helper()
-	scheduler, err := NewScheduler(f.store, execute, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	scheduler, err := NewScheduler(f.store, execute, testCheckExecutor(execute), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return scheduler
+}
+
+func testCheckExecutor(execute Executor) CheckExecutor {
+	return func(ctx context.Context, job Job, project *types.Project) (State, []updates.Result, error) {
+		state, err := execute(ctx, job, project)
+		return state, nil, err
+	}
 }
 
 func runScheduler(t *testing.T, scheduler *Scheduler) (context.CancelFunc, <-chan error) {

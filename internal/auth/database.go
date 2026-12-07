@@ -14,7 +14,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 12
+const schemaVersion = 13
 
 var (
 	ErrBootstrapComplete = errors.New("initial administrator is already provisioned")
@@ -239,6 +239,19 @@ func migrate(ctx context.Context, db *sql.DB) error {
 			return fmt.Errorf("apply database migration v12: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version) VALUES (12)`); err != nil {
+			return fmt.Errorf("record database schema version: %w", err)
+		}
+		currentVersion = 12
+	}
+	if currentVersion == 12 {
+		if _, err := tx.ExecContext(ctx, `CREATE TABLE image_check_observations (
+			job_id TEXT PRIMARY KEY NOT NULL REFERENCES action_jobs(id) ON DELETE RESTRICT,
+			checked_at_ns INTEGER NOT NULL,
+			payload BLOB NOT NULL CHECK (length(payload) <= 8388608)
+		)`); err != nil {
+			return fmt.Errorf("apply database migration v13: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version) VALUES (13)`); err != nil {
 			return fmt.Errorf("record database schema version: %w", err)
 		}
 	}

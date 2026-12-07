@@ -141,10 +141,10 @@ func (s *Store) claimManual(ctx context.Context) (Job, *types.Project, []QueueNo
 
 // Finish records only an observed result. Unknown does not assert termination.
 func (s *Store) Finish(ctx context.Context, id string, outcome State) error {
-	return s.finish(ctx, id, outcome, "")
+	return s.finish(ctx, id, outcome, "", nil)
 }
 
-func (s *Store) finish(ctx context.Context, id string, outcome State, reason FailureReason) error {
+func (s *Store) finish(ctx context.Context, id string, outcome State, reason FailureReason, observations *checkObservationRecord) error {
 	if outcome != Succeeded && outcome != Failed && outcome != Unknown {
 		return errors.New("invalid action outcome")
 	}
@@ -161,7 +161,8 @@ func (s *Store) finish(ctx context.Context, id string, outcome State, reason Fai
 	}
 	defer func() { _ = tx.Rollback() }()
 	result, err := tx.ExecContext(ctx, `UPDATE action_jobs SET state = ?, completed_at_ns = ?, failure_reason = ?
-		WHERE id = ? AND state = 'running' AND (? = '' OR action = 'check')`, outcome, completed, reason, id, reason)
+		WHERE id = ? AND state = 'running' AND (? = '' OR action = 'check')
+		AND (? = 0 OR action = 'check')`, outcome, completed, reason, id, reason, observations != nil)
 	if err != nil {
 		return fmt.Errorf("record action outcome: %w", err)
 	}
@@ -170,17 +171,26 @@ func (s *Store) finish(ctx context.Context, id string, outcome State, reason Fai
 		return fmt.Errorf("verify action outcome: %w", err)
 	}
 	if count != 1 {
-		if reason != "" {
+		if reason != "" || observations != nil {
 			var runningMutation bool
 			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM action_jobs
 				WHERE id = ? AND state = 'running' AND action != 'check')`, id).Scan(&runningMutation); err != nil {
 				return fmt.Errorf("verify action failure reason: %w", err)
 			}
 			if runningMutation {
-				return errors.New("check failure reason cannot be applied to a mutation")
+				return errors.New("check outcome data cannot be applied to a mutation")
 			}
 		}
 		return ErrJobNotRunning
+	}
+	if observations != nil {
+		if outcome == Unknown {
+			return errors.New("cannot record observations for an unknown outcome")
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO image_check_observations(job_id, checked_at_ns, payload)
+			VALUES (?, ?, ?)`, id, observations.checkedAt.UnixNano(), observations.payload); err != nil {
+			return fmt.Errorf("record image check observations: %w", err)
+		}
 	}
 	if outcome != Succeeded {
 		_, err := tx.ExecContext(ctx, `INSERT INTO action_pauses(job_id, path, engine_id, project_name, reason)

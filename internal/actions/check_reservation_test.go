@@ -240,10 +240,13 @@ func TestFailureReasonMigrationPreservesPendingCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := tx.ExecContext(f.ctx, `DROP TABLE image_check_observations`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := tx.ExecContext(f.ctx, `ALTER TABLE action_jobs DROP COLUMN failure_reason`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.ExecContext(f.ctx, `DELETE FROM schema_migrations WHERE version = 12`); err != nil {
+	if _, err := tx.ExecContext(f.ctx, `DELETE FROM schema_migrations WHERE version >= 12`); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {

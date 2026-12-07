@@ -933,8 +933,11 @@ checks alongside mutations, including checks for inactive available projects.
 Checks count toward the global pending ceiling but not the manual per-stack
 slot. The internal dispatcher reserves checks using the shared worker limit
 and binds their runtime lane before execution. The internal scheduler resolves
-current inputs and passes them to its executor. Manual check admission, an
-image-check executor and production scheduler wiring remain unimplemented.
+current inputs and passes them to a read-only image-check executor. Its
+job-time observations and outcome are committed together, with protected
+observation records preventing job deletion. These raw records are not
+current-result presentation: reconciliation, bounded cleanup, manual check
+admission and production scheduler wiring remain unimplemented.
 
 ### OPS-023: Scheduled Image Check Waits For Same-Stack Mutation
 

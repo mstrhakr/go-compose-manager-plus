@@ -2938,3 +2938,26 @@ slice.
 - `go vet ./...`, `go build ./...`, `make check-contracts` and
   `git diff --check`: passed.
 - Full `make check` and hosted CI were not run for this slice.
+
+## Queued Image Check Observations (2026-12-07)
+
+The internal scheduler runs the read-only checker against current resolved
+inputs with an Engine ID check before and after the operation. It records
+per-copy observations and the job outcome in one FULL-synchronous transaction;
+raw errors and configured image references are not stored in the observation
+payload. Job-time observations are not proof that the current configuration,
+container or Engine is unchanged. Before production wiring, evidence needs
+current-context reconciliation, bounded retention and cleanup, shared
+presentation and a startup ownership boundary. Job deletion is currently
+restricted while observation records refer to it; no observation cleanup is
+implemented.
+
+- Focused action race tests passed for real queued checker integration, mixed
+  replica outcomes, failure rollback, Engine ID mismatch, preservation of a
+  prior observation after a failed check, migration and existing scheduler
+  lane/failure safeguards.
+- Selected auth migration tests passed. Image-check settings tests passed after
+  correcting an upgrade fixture to remove the newer failure-reason column.
+- `go vet ./...` and `go build ./...` passed. A broader local action race run
+  was stopped after more than six minutes without output; it is not a pass.
+  Full `make check` and hosted CI were not run.

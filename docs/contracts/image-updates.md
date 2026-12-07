@@ -768,8 +768,10 @@ selected retaining successful copy results in a mixed service check.
 **Source provenance:** Direct standalone owner decision; no source-plugin
 partial-result behavior is adopted.
 
-**Enforcement:** Not implemented or verified. The on-demand checker can return
-per-service and per-copy results, but no shared retained evidence exists.
+**Enforcement:** The internal queued checker records job-time per-service and
+per-copy observations, including mixed results, atomically with its outcome.
+These records do not yet implement shared current-result reconciliation,
+stale presentation, retention cleanup or production scheduling.
 
 ### UPD-030: Treat A Removed Or Replaced Copy's Evidence As History
 

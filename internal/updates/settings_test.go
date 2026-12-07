@@ -65,7 +65,13 @@ func TestSettingsUpgradePreservesExistingApplicationState(t *testing.T) {
 	if _, err := database.SQL.ExecContext(ctx, `INSERT INTO discovery_settings VALUES (1, '/projects', 5)`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := database.SQL.ExecContext(ctx, `DROP TABLE image_check_observations`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := database.SQL.ExecContext(ctx, `DROP TABLE image_check_settings`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.SQL.ExecContext(ctx, `ALTER TABLE action_jobs DROP COLUMN failure_reason`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := database.SQL.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version >= 10`); err != nil {
