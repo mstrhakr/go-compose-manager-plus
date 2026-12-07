@@ -14,7 +14,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 14
+const schemaVersion = 15
 
 var (
 	ErrBootstrapComplete = errors.New("initial administrator is already provisioned")
@@ -266,9 +266,69 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version) VALUES (14)`); err != nil {
 			return fmt.Errorf("record database schema version: %w", err)
 		}
+		currentVersion = 14
+	}
+	if currentVersion == 14 {
+		if err := migrateV15(ctx, tx); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version) VALUES (15)`); err != nil {
+			return fmt.Errorf("record database schema version: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit application database migration: %w", err)
+	}
+	return nil
+}
+
+func migrateV15(ctx context.Context, tx *sql.Tx) error {
+	for _, statement := range []string{
+		`CREATE TABLE action_jobs_v15 (
+			id TEXT PRIMARY KEY NOT NULL,
+			user_id TEXT REFERENCES users(id),
+			path TEXT NOT NULL,
+			root TEXT NOT NULL,
+			engine_id TEXT NOT NULL,
+			project_name TEXT NOT NULL,
+			action TEXT NOT NULL CHECK (action IN ('up', 'down', 'update', 'check')),
+			options BLOB NOT NULL,
+			snapshot_id TEXT REFERENCES action_snapshots(id),
+			state TEXT NOT NULL CHECK (state IN ('pending', 'running', 'succeeded', 'partial', 'failed', 'canceled', 'unknown')),
+			queue_position INTEGER NOT NULL CHECK (queue_position > 0),
+			created_at_ns INTEGER NOT NULL,
+			completed_at_ns INTEGER,
+			confirmation_expires_at_ns INTEGER NOT NULL DEFAULT 0 CHECK (confirmation_expires_at_ns >= 0),
+			failure_reason TEXT NOT NULL DEFAULT '' CHECK (failure_reason IN ('', 'check_inputs_unavailable')),
+			CHECK ((action = 'check' AND snapshot_id IS NULL)
+				OR (action != 'check' AND user_id IS NOT NULL AND snapshot_id IS NOT NULL)),
+			CHECK (state != 'partial' OR action = 'update')
+		)`,
+		`INSERT INTO action_jobs_v15 SELECT * FROM action_jobs`,
+		`CREATE TABLE image_check_observations_v15 (
+			job_id TEXT PRIMARY KEY NOT NULL REFERENCES action_jobs_v15(id) ON DELETE RESTRICT,
+			checked_at_ns INTEGER NOT NULL,
+			payload BLOB NOT NULL CHECK (length(payload) <= 8388608)
+		)`,
+		`INSERT INTO image_check_observations_v15 SELECT * FROM image_check_observations`,
+		`CREATE TABLE update_preparation_results_v15 (
+			job_id TEXT PRIMARY KEY NOT NULL REFERENCES action_jobs_v15(id) ON DELETE RESTRICT,
+			payload BLOB NOT NULL CHECK (length(payload) <= 1048576)
+		)`,
+		`INSERT INTO update_preparation_results_v15 SELECT * FROM update_preparation_results`,
+		`DROP TABLE image_check_observations`,
+		`DROP TABLE update_preparation_results`,
+		`DROP TABLE action_jobs`,
+		`ALTER TABLE action_jobs_v15 RENAME TO action_jobs`,
+		`ALTER TABLE image_check_observations_v15 RENAME TO image_check_observations`,
+		`ALTER TABLE update_preparation_results_v15 RENAME TO update_preparation_results`,
+		`CREATE INDEX action_jobs_pending ON action_jobs(state, queue_position)`,
+		`CREATE INDEX action_jobs_folder ON action_jobs(path, state)`,
+		`CREATE INDEX action_jobs_runtime ON action_jobs(engine_id, project_name, state)`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("apply database migration v15: %w", err)
+		}
 	}
 	return nil
 }

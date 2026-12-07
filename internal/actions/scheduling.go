@@ -145,11 +145,19 @@ func (s *Store) Finish(ctx context.Context, id string, outcome State) error {
 }
 
 func (s *Store) finish(ctx context.Context, id string, outcome State, reason FailureReason, observations *checkObservationRecord, preparation []byte) error {
-	if outcome != Succeeded && outcome != Failed && outcome != Unknown {
+	if outcome != Succeeded && outcome != Partial && outcome != Failed && outcome != Unknown {
 		return errors.New("invalid action outcome")
 	}
 	if reason != "" && (outcome != Failed || reason != CheckInputsUnavailable) {
 		return errors.New("invalid action failure reason")
+	}
+	if outcome == Partial && len(preparation) == 0 {
+		return errors.New("partial outcome requires an update result")
+	}
+	if outcome == Partial {
+		if err := validatePartialUpdateResult(preparation); err != nil {
+			return err
+		}
 	}
 	var completed any
 	if outcome != Unknown {
@@ -200,7 +208,7 @@ func (s *Store) finish(ctx context.Context, id string, outcome State, reason Fai
 			return fmt.Errorf("record update preparation result: %w", err)
 		}
 	}
-	if outcome != Succeeded {
+	if outcome == Failed || outcome == Unknown {
 		_, err := tx.ExecContext(ctx, `INSERT INTO action_pauses(job_id, path, engine_id, project_name, reason)
 			SELECT id, path, engine_id, project_name, state FROM action_jobs
 			WHERE id = ? AND (action != 'check' OR state = 'unknown')`, id)

@@ -56,6 +56,20 @@ func (s *Scheduler) ConfigureUpdatePreparation(docker UpdateRuntime) error {
 	return nil
 }
 
+// ConfigureUpdateExecution enables the guarded SDK application executor before Run.
+func (s *Scheduler) ConfigureUpdateExecution(docker UpdateRuntime, applier UpdateApplier) error {
+	if docker == nil || applier == nil {
+		return errors.New("update execution requires preparation and application runtimes")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.started {
+		return ErrSchedulerStarted
+	}
+	s.update = ComposeUpdateExecutor(docker, applier)
+	return nil
+}
+
 func NewScheduler(store *Store, execute Executor, check CheckExecutor, logger *slog.Logger) (*Scheduler, error) {
 	if store == nil || execute == nil || check == nil || logger == nil {
 		return nil, errors.New("action scheduler requires a store, executors and logger")
@@ -239,6 +253,12 @@ func (s *Scheduler) Run(ctx context.Context) (runErr error) {
 				}
 				if job.Action == Update && s.update != nil {
 					outcome, report, err := s.update(executionContext, job, project)
+					validOutcome := outcome == Succeeded || outcome == Partial || outcome == Failed || outcome == Unknown
+					if !validOutcome || outcome == Partial && err != nil || outcome == Succeeded && err != nil ||
+						outcome == Unknown && err == nil {
+						outcome = Unknown
+						err = ErrUpdateOutcomeUncertain
+					}
 					payload, encodeErr := makeUpdatePreparationResult(report, err)
 					if encodeErr != nil {
 						results <- executionResult{id: job.ID, err: errors.New("could not record update preparation result"), coordination: true}

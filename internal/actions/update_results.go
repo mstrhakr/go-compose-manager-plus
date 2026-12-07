@@ -6,14 +6,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
 )
 
 const maxUpdatePreparationBytes = 1 << 20
 
 var ErrUpdatePreparationNotFound = errors.New("update preparation result was not found")
 
-// UpdatePreparationResult describes preparation only; it is not an application
-// report and does not establish that any container was updated.
+// UpdatePreparationResult stores preparation evidence and the bounded
+// application outcome recorded for the job.
 type UpdatePreparationResult struct {
 	Preparation UpdatePreparation
 	Reason      string
@@ -25,12 +27,20 @@ func makeUpdatePreparationResult(report UpdatePreparation, err error) ([]byte, e
 	case err == nil:
 	case errors.Is(err, ErrUpdateUncertain):
 		result.Reason = "uncertain"
+	case errors.Is(err, ErrUpdateOutcomeUncertain):
+		result.Reason = "outcome_uncertain"
 	case errors.Is(err, ErrUpdateContext):
 		result.Reason = "context_unavailable"
 	case errors.Is(err, ErrUpdateIncomplete):
 		result.Reason = "preparation_incomplete"
 	case errors.Is(err, ErrUpdateNotApplied):
 		result.Reason = "application_unsupported"
+	case errors.Is(err, runtime.ErrComposeUnsupported):
+		result.Reason = "application_unsupported"
+	case errors.Is(err, runtime.ErrComposeEngineUnverified):
+		result.Reason = "application_context_unverified"
+	case errors.Is(err, runtime.ErrComposeOutcomeUncertain):
+		result.Reason = "application_uncertain"
 	default:
 		return nil, errors.New("unrecognized update preparation result")
 	}
@@ -42,6 +52,17 @@ func makeUpdatePreparationResult(report UpdatePreparation, err error) ([]byte, e
 		return nil, errors.New("update preparation result exceeds the size limit")
 	}
 	return payload, nil
+}
+
+func validatePartialUpdateResult(payload []byte) error {
+	var result UpdatePreparationResult
+	if err := json.Unmarshal(payload, &result); err != nil {
+		return errors.New("partial Update outcome requires a valid result")
+	}
+	if len(result.Preparation.AppliedServices) == 0 {
+		return errors.New("partial Update outcome requires at least one applied service")
+	}
+	return nil
 }
 
 // UpdatePreparationResult returns historical job-time preparation evidence.

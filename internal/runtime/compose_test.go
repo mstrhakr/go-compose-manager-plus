@@ -171,7 +171,85 @@ func TestComposeUpReportsEngineAndExecutionUncertainty(t *testing.T) {
 	}
 }
 
-func TestComposeSDKUpCreatesAndStartsSelectedService(t *testing.T) {
+func TestComposeApplyUpdateNarrowsServicesResourcesAndScale(t *testing.T) {
+	project := localComposeProject()
+	web := project.Services["web"]
+	web.PullPolicy = types.PullPolicyAlways
+	web.Profiles = []string{"inactive"}
+	web.DependsOn = types.DependsOnConfig{"db": {Required: true}}
+	web.Networks = map[string]*types.ServiceNetworkConfig{"selected": {}}
+	web.Volumes = []types.ServiceVolumeConfig{{Type: types.VolumeTypeVolume, Source: "selected-data", Target: "/data"}}
+	delete(project.Services, "web")
+	project.DisabledServices = types.Services{"web": web}
+	db := types.ServiceConfig{Name: "db", ContainerSpec: types.ContainerSpec{Image: "example/db:v1"}}
+	db.Networks = map[string]*types.ServiceNetworkConfig{"other": {}}
+	project.Services["db"] = db
+	worker := types.ServiceConfig{Name: "worker", ContainerSpec: types.ContainerSpec{Image: "example/worker:v1"}}
+	worker.Networks = map[string]*types.ServiceNetworkConfig{"other": {}}
+	project.DisabledServices["worker"] = worker
+	project.Networks = types.Networks{"selected": {}, "other": {}}
+	project.Volumes = types.Volumes{"selected-data": {}, "other-data": {}}
+	up := &testComposeUp{}
+	identity := &testComposeIdentity{ids: []string{"engine", "engine"}}
+	executor := &ComposeExecutor{up: up, identity: identity}
+
+	if err := executor.ApplyUpdate(context.Background(), "engine", project, []UpdateService{{Name: "web", Replicas: 2}}); err != nil {
+		t.Fatal(err)
+	}
+	service := up.project.Services["web"]
+	_, selectedNetwork := up.project.Networks["selected"]
+	_, unrelatedNetwork := up.project.Networks["other"]
+	_, selectedVolume := up.project.Volumes["selected-data"]
+	_, unrelatedVolume := up.project.Volumes["other-data"]
+	if up.calls != 1 || len(up.project.Services) != 1 || len(up.project.DisabledServices) != 0 ||
+		len(up.project.Networks) != 1 || !selectedNetwork || unrelatedNetwork ||
+		len(up.project.Volumes) != 1 || !selectedVolume || unrelatedVolume ||
+		len(service.DependsOn) != 0 || service.PullPolicy != types.PullPolicyNever ||
+		service.Scale == nil || *service.Scale != 2 {
+		t.Fatalf("update project was not bounded: project=%+v service=%+v", up.project, service)
+	}
+	if len(up.options.Create.Services) != 1 || up.options.Create.Services[0] != "web" ||
+		!up.options.Create.Inherit || !up.options.Create.IgnoreOrphans ||
+		up.options.Create.RemoveOrphans || up.options.Create.Services == nil {
+		t.Fatalf("unexpected Update SDK options: %+v", up.options.Create)
+	}
+	if len(project.Services) != 1 || len(project.DisabledServices) != 2 ||
+		project.DisabledServices["web"].PullPolicy != types.PullPolicyAlways {
+		t.Fatal("Update changed the saved Compose model")
+	}
+}
+
+func TestComposeApplyUpdateRejectsInvalidTargetsBeforeDocker(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		targets []UpdateService
+		modify  func(*types.Project)
+	}{
+		{"empty targets", nil, nil},
+		{"unknown target", []UpdateService{{Name: "missing", Replicas: 1}}, nil},
+		{"zero scale", []UpdateService{{Name: "web", Replicas: 0}}, nil},
+		{"duplicate target", []UpdateService{{Name: "web", Replicas: 1}, {Name: "web", Replicas: 2}}, nil},
+		{"build target", []UpdateService{{Name: "web", Replicas: 1}}, func(p *types.Project) {
+			service := p.Services["web"]
+			service.Build = &types.BuildConfig{}
+			p.Services["web"] = service
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			project := localComposeProject()
+			if tt.modify != nil {
+				tt.modify(project)
+			}
+			up := &testComposeUp{}
+			executor := &ComposeExecutor{up: up, identity: &testComposeIdentity{}}
+			if err := executor.ApplyUpdate(context.Background(), "engine", project, tt.targets); !errors.Is(err, ErrComposeUnsupported) || up.calls != 0 {
+				t.Fatalf("invalid target accepted: err=%v calls=%d", err, up.calls)
+			}
+		})
+	}
+}
+
+func TestComposeSDKApplyUpdateCreatesAndStartsOnlySelectedService(t *testing.T) {
 	if goruntime.GOOS == "windows" {
 		t.Skip("Compose execution boundary currently uses Unix sockets")
 	}
@@ -232,8 +310,18 @@ func TestComposeSDKUpCreatesAndStartsSelectedService(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = executor.Close() })
 	project := localComposeProject()
+	web := project.Services["web"]
+	web.DependsOn = types.DependsOnConfig{"worker": {Required: true}}
+	project.Services["web"] = web
+	project.Services["api"] = types.ServiceConfig{
+		Name: "api", ContainerSpec: types.ContainerSpec{
+			Image: "example/api:v1", PullPolicy: types.PullPolicyNever,
+		},
+	}
 	project.DisabledServices = types.Services{"worker": {
-		Name: "worker", ContainerSpec: types.ContainerSpec{Image: "example/worker:v1"},
+		Name: "worker", ContainerSpec: types.ContainerSpec{
+			Image: "example/worker:v1", PullPolicy: types.PullPolicyNever,
+		},
 	}}
 	saved, err := discovery.MarshalConfiguration(project)
 	if err != nil {
@@ -245,11 +333,11 @@ func TestComposeSDKUpCreatesAndStartsSelectedService(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	err = executor.Up(ctx, "test-engine", project, false, false)
+	err = executor.ApplyUpdate(ctx, "test-engine", project, []UpdateService{{Name: "web", Replicas: 1}})
 	mu.Lock()
 	defer mu.Unlock()
 	if err != nil {
-		t.Fatalf("Compose SDK Up failed: %v; requests=%v", err, requests)
+		t.Fatalf("Compose SDK Update failed: %v; requests=%v", err, requests)
 	}
 	if creates != 1 || createdImage != "example/web:v1" {
 		t.Fatalf("creates = %d, image = %q; requests=%v", creates, createdImage, requests)

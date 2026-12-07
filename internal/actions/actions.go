@@ -39,6 +39,7 @@ const (
 	Pending   State = "pending"
 	Running   State = "running"
 	Succeeded State = "succeeded"
+	Partial   State = "partial"
 	Failed    State = "failed"
 	Canceled  State = "canceled"
 	Unknown   State = "unknown"

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/compose-spec/compose-go/v2/types"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
 )
 
 var (
@@ -14,8 +15,65 @@ var (
 
 type UpdateExecutor func(context.Context, Job, *types.Project) (State, UpdatePreparation, error)
 
-// PreparationOnlyUpdateExecutor explicitly refuses container application until
-// an executor can preserve the running-copy boundary.
+type UpdateApplier interface {
+	ApplyUpdate(context.Context, string, *types.Project, []runtime.UpdateService) error
+}
+
+func ComposeUpdateExecutor(docker UpdateRuntime, applier UpdateApplier) UpdateExecutor {
+	return func(ctx context.Context, job Job, project *types.Project) (State, UpdatePreparation, error) {
+		report, err := PrepareUpdate(ctx, job, project, docker)
+		if err != nil {
+			if errors.Is(err, ErrUpdateUncertain) {
+				return Unknown, report, err
+			}
+			return Failed, report, err
+		}
+		if report.ApplicationBlocked {
+			return Failed, report, ErrUpdateIncomplete
+		}
+		if len(report.ApplicationTargets) == 0 {
+			if updatePreparationIncomplete(report) {
+				return Failed, report, ErrUpdateIncomplete
+			}
+			return Succeeded, report, nil
+		}
+		if applier == nil {
+			return Failed, report, ErrUpdateNotApplied
+		}
+		targets := make([]runtime.UpdateService, 0, len(report.ApplicationTargets))
+		for _, target := range report.ApplicationTargets {
+			targets = append(targets, runtime.UpdateService{Name: target.Service, Replicas: target.Replicas})
+		}
+		if err := applier.ApplyUpdate(ctx, job.EngineID, project, targets); err != nil {
+			if errors.Is(err, runtime.ErrComposeOutcomeUncertain) {
+				return Unknown, report, err
+			}
+			if errors.Is(err, runtime.ErrComposeUnsupported) || errors.Is(err, runtime.ErrComposeEngineUnverified) {
+				return Failed, report, err
+			}
+			return Unknown, report, runtime.ErrComposeOutcomeUncertain
+		}
+		for _, target := range report.ApplicationTargets {
+			report.AppliedServices = append(report.AppliedServices, target.Service)
+		}
+		if updatePreparationIncomplete(report) || len(report.SkippedServices) != 0 {
+			return Partial, report, nil
+		}
+		return Succeeded, report, nil
+	}
+}
+
+func updatePreparationIncomplete(report UpdatePreparation) bool {
+	for _, service := range report.Services {
+		if service.Status != ImagePrepared {
+			return true
+		}
+	}
+	return false
+}
+
+// PreparationOnlyUpdateExecutor preserves the no-application behavior for
+// schedulers that are configured without a Compose application boundary.
 func PreparationOnlyUpdateExecutor(docker UpdateRuntime) UpdateExecutor {
 	return func(ctx context.Context, job Job, project *types.Project) (State, UpdatePreparation, error) {
 		report, err := PrepareUpdate(ctx, job, project, docker)

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/compose-spec/compose-go/v2/types"
@@ -31,8 +32,13 @@ type composeEngineIdentity interface {
 	EngineID(context.Context) (string, error)
 }
 
-// ComposeExecutor exposes native Up, not the running-copy-only Update action.
-// The caller owns confirmation, scheduling and the saved project snapshot.
+type UpdateService struct {
+	Name     string
+	Replicas int
+}
+
+// ComposeExecutor exposes native Up and a narrowed SDK boundary for Update.
+// The caller owns confirmation, eligibility, scheduling and the saved snapshot.
 type ComposeExecutor struct {
 	up       composeUpAPI
 	identity composeEngineIdentity
@@ -140,15 +146,7 @@ func (c *ComposeExecutor) Up(ctx context.Context, engineID string, project *type
 		return ErrComposeUnsupported
 	}
 	for name, service := range copy.Services {
-		service.CustomLabels = types.Labels{
-			api.ProjectLabel:     copy.Name,
-			api.ServiceLabel:     name,
-			api.VersionLabel:     api.ComposeVersion,
-			api.WorkingDirLabel:  copy.WorkingDir,
-			api.ConfigFilesLabel: strings.Join(copy.ComposeFiles, ","),
-			api.OneoffLabel:      "False",
-		}
-		copy.Services[name] = service
+		copy.Services[name] = composeIdentityLabels(copy, name, service)
 	}
 	options := api.UpOptions{
 		Create: api.CreateOptions{Inherit: true, IgnoreOrphans: true},
@@ -165,4 +163,87 @@ func (c *ComposeExecutor) Up(ctx context.Context, engineID string, project *type
 		return ErrComposeOutcomeUncertain
 	}
 	return nil
+}
+
+// ApplyUpdate reconciles only services whose complete running replica set was
+// verified by the caller immediately before this call.
+func (c *ComposeExecutor) ApplyUpdate(ctx context.Context, engineID string, project *types.Project, targets []UpdateService) error {
+	if c == nil || c.up == nil || c.identity == nil || strings.TrimSpace(engineID) == "" {
+		return ErrComposeEngineUnverified
+	}
+	if project == nil || project.Name == "" || len(targets) == 0 {
+		return fmt.Errorf("%w: a named project and at least one selected service are required", ErrComposeUnsupported)
+	}
+
+	selectedNames := make([]string, 0, len(targets))
+	replicas := make(map[string]int, len(targets))
+	services := project.AllServices()
+	for _, target := range targets {
+		service, exists := services[target.Name]
+		if target.Name == "" || !exists || target.Replicas < 1 || replicas[target.Name] != 0 ||
+			service.Name != target.Name || service.Image == "" || service.Build != nil ||
+			service.Provider != nil || service.UseAPISocket || len(service.Models) != 0 {
+			return fmt.Errorf("%w: selected service identity or configuration is unsupported", ErrComposeUnsupported)
+		}
+		for _, volume := range service.Volumes {
+			if volume.Type == types.VolumeTypeImage {
+				return fmt.Errorf("%w: image volumes are not supported", ErrComposeUnsupported)
+			}
+		}
+		replicas[target.Name] = target.Replicas
+		selectedNames = append(selectedNames, target.Name)
+	}
+	sort.Strings(selectedNames)
+
+	actual, err := c.identity.EngineID(ctx)
+	if err != nil || actual != engineID {
+		return ErrComposeEngineUnverified
+	}
+	enabled, err := project.WithServicesEnabled(selectedNames...)
+	if err != nil {
+		return fmt.Errorf("%w: selected service could not be enabled", ErrComposeUnsupported)
+	}
+	selected, err := enabled.WithSelectedServices(selectedNames, types.IgnoreDependencies)
+	if err != nil {
+		return fmt.Errorf("%w: selected service model could not be narrowed", ErrComposeUnsupported)
+	}
+	selected = selected.WithoutUnnecessaryResources()
+	selected.DisabledServices = nil
+	selected.Jobs = nil
+	selected.DisabledJobs = nil
+	selected.Models = nil
+	for name, service := range selected.Services {
+		scale := replicas[name]
+		if scale < 1 {
+			return fmt.Errorf("%w: selected service scale is inconsistent", ErrComposeUnsupported)
+		}
+		service.Scale = &scale
+		service.PullPolicy = types.PullPolicyNever
+		selected.Services[name] = composeIdentityLabels(selected, name, service)
+	}
+	options := api.UpOptions{
+		Create: api.CreateOptions{
+			Inherit: true, IgnoreOrphans: true, Services: append([]string(nil), selectedNames...),
+		},
+	}
+	if err := c.up.Up(ctx, selected, options); err != nil {
+		return ErrComposeOutcomeUncertain
+	}
+	actual, err = c.identity.EngineID(ctx)
+	if err != nil || actual != engineID || ctx.Err() != nil {
+		return ErrComposeOutcomeUncertain
+	}
+	return nil
+}
+
+func composeIdentityLabels(project *types.Project, name string, service types.ServiceConfig) types.ServiceConfig {
+	service.CustomLabels = types.Labels{
+		api.ProjectLabel:     project.Name,
+		api.ServiceLabel:     name,
+		api.VersionLabel:     api.ComposeVersion,
+		api.WorkingDirLabel:  project.WorkingDir,
+		api.ConfigFilesLabel: strings.Join(project.ComposeFiles, ","),
+		api.OneoffLabel:      "False",
+	}
+	return service
 }

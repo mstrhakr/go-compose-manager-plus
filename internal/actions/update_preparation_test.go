@@ -76,32 +76,115 @@ func updateJob() Job {
 }
 
 func TestPrepareUpdateNarrowsRunningTargetsAndPreparesInactiveServices(t *testing.T) {
-	web, stopped, worker := updateCopy("one", "web", "running"), updateCopy("two", "web", "exited"), updateCopy("three", "worker", "running")
-	later := updateCopy("four", "web", "running")
+	web, worker := updateCopy("one", "web", "running"), updateCopy("three", "worker", "running")
+	later := updateCopy("four", "new", "running")
 	project := &types.Project{
 		Name: "stack", Environment: types.Mapping{"DOCKER_DEFAULT_PLATFORM": "linux/amd64"},
 		Services:         types.Services{"web": updateService("web:v1"), "missing": updateService("missing:v1")},
-		DisabledServices: types.Services{"worker": updateService("worker:v1")},
+		DisabledServices: types.Services{"worker": updateService("worker:v1"), "new": updateService("new:v1")},
 	}
 	service := project.DisabledServices["worker"]
 	service.Platform = "linux/arm64"
 	project.DisabledServices["worker"] = service
 	worker.State = "exited"
 	docker := &updateRuntimeFixture{engine: "engine", snapshots: []*runtime.Snapshot{
-		updateSnapshot(web, stopped, updateCopy("three", "worker", "running")),
-		updateSnapshot(web, stopped, worker, later),
+		updateSnapshot(web, updateCopy("three", "worker", "running")),
+		updateSnapshot(web, worker, later),
 	}}
 	report, err := PrepareUpdate(t.Context(), updateJob(), project, docker)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(docker.pulls, []string{"missing:v1|linux/amd64", "web:v1|linux/amd64", "worker:v1|linux/arm64"}) {
+	if !reflect.DeepEqual(docker.pulls, []string{"missing:v1|linux/amd64", "new:v1|linux/amd64", "web:v1|linux/amd64", "worker:v1|linux/arm64"}) {
 		t.Fatalf("unexpected preparation scope or platform: %v", docker.pulls)
 	}
 	if !reflect.DeepEqual(report.InitialTargets, []UpdateCopy{{"web", "one"}, {"worker", "three"}}) ||
 		!reflect.DeepEqual(report.EligibleTargets, []UpdateCopy{{"web", "one"}}) ||
-		!reflect.DeepEqual(report.ExcludedTargets, []UpdateCopy{{"worker", "three"}}) || report.ApplicationBlocked {
+		!reflect.DeepEqual(report.ExcludedTargets, []UpdateCopy{{"worker", "three"}}) ||
+		!reflect.DeepEqual(report.ApplicationTargets, []UpdateServiceTarget{{Service: "web", Replicas: 1}}) ||
+		!reflect.DeepEqual(report.SkippedServices, []UpdateServiceSkip{{Service: "worker", Reason: "replica_set_changed"}}) ||
+		report.ApplicationBlocked {
 		t.Fatalf("unexpected targeting: %+v", report)
+	}
+}
+
+func TestPrepareUpdateSkipsWholeMixedServiceAndContinuesOthers(t *testing.T) {
+	webOne := updateCopy("web-1", "web", "running")
+	webTwo := updateCopy("web-2", "web", "exited")
+	api := updateCopy("api-1", "api", "running")
+	project := &types.Project{Name: "stack", Services: types.Services{
+		"api": updateService("api:v1"), "web": updateService("web:v1"),
+	}}
+	docker := &updateRuntimeFixture{engine: "engine", snapshots: []*runtime.Snapshot{
+		updateSnapshot(webOne, webTwo, api), updateSnapshot(webOne, webTwo, api),
+	}}
+
+	report, err := PrepareUpdate(t.Context(), updateJob(), project, docker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(report.InitialTargets, []UpdateCopy{{Service: "api", ContainerID: "api-1"}}) ||
+		!reflect.DeepEqual(report.EligibleTargets, report.InitialTargets) ||
+		!reflect.DeepEqual(report.ApplicationTargets, []UpdateServiceTarget{{Service: "api", Replicas: 1}}) ||
+		!reflect.DeepEqual(report.SkippedServices, []UpdateServiceSkip{{Service: "web", Reason: "mixed_replicas"}}) ||
+		report.ApplicationBlocked || len(docker.pulls) != 2 {
+		t.Fatalf("mixed service was not excluded independently: report=%+v pulls=%v", report, docker.pulls)
+	}
+}
+
+func TestPrepareUpdateRejectsDuplicateContainerIdentityAcrossServices(t *testing.T) {
+	first := updateCopy("duplicate", "web", "running")
+	second := updateCopy("duplicate", "api", "running")
+	project := &types.Project{Name: "stack", Services: types.Services{
+		"api": updateService("api:v1"), "web": updateService("web:v1"),
+	}}
+	docker := &updateRuntimeFixture{engine: "engine", snapshots: []*runtime.Snapshot{
+		updateSnapshot(first, second),
+	}}
+
+	if _, err := PrepareUpdate(t.Context(), updateJob(), project, docker); !errors.Is(err, ErrUpdateContext) {
+		t.Fatalf("duplicate container identity was accepted: %v", err)
+	}
+}
+
+func TestPrepareUpdateIgnoresUnconfiguredProjectContainers(t *testing.T) {
+	web := updateCopy("web-1", "web", "running")
+	orphan := updateCopy("orphan-1", "removed", "exited")
+	orphan.OneOff = ""
+	orphan.ImageID = ""
+	project := &types.Project{Name: "stack", Services: types.Services{"web": updateService("web:v1")}}
+	docker := &updateRuntimeFixture{engine: "engine", snapshots: []*runtime.Snapshot{
+		updateSnapshot(web, orphan), updateSnapshot(web, orphan),
+	}}
+
+	report, err := PrepareUpdate(t.Context(), updateJob(), project, docker)
+	if err != nil || !reflect.DeepEqual(report.ApplicationTargets, []UpdateServiceTarget{{Service: "web", Replicas: 1}}) {
+		t.Fatalf("unconfigured project container affected targeting: report=%+v err=%v", report, err)
+	}
+}
+
+func TestPrepareUpdateSkipsWholeServiceIfReplicasBecomeMixed(t *testing.T) {
+	webOne := updateCopy("web-1", "web", "running")
+	webTwo := updateCopy("web-2", "web", "running")
+	api := updateCopy("api-1", "api", "running")
+	stoppedWeb := webTwo
+	stoppedWeb.State = "exited"
+	project := &types.Project{Name: "stack", Services: types.Services{
+		"api": updateService("api:v1"), "web": updateService("web:v1"),
+	}}
+	docker := &updateRuntimeFixture{engine: "engine", snapshots: []*runtime.Snapshot{
+		updateSnapshot(webOne, webTwo, api), updateSnapshot(webOne, stoppedWeb, api),
+	}}
+
+	report, err := PrepareUpdate(t.Context(), updateJob(), project, docker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(report.EligibleTargets, []UpdateCopy{{Service: "api", ContainerID: "api-1"}}) ||
+		!reflect.DeepEqual(report.ExcludedTargets, []UpdateCopy{{Service: "web", ContainerID: "web-1"}, {Service: "web", ContainerID: "web-2"}}) ||
+		!reflect.DeepEqual(report.ApplicationTargets, []UpdateServiceTarget{{Service: "api", Replicas: 1}}) ||
+		!reflect.DeepEqual(report.SkippedServices, []UpdateServiceSkip{{Service: "web", Reason: "mixed_replicas"}}) {
+		t.Fatalf("mixed service replicas were partially selected: %+v", report)
 	}
 }
 

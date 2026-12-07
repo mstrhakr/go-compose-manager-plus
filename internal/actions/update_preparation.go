@@ -13,8 +13,9 @@ import (
 )
 
 var (
-	ErrUpdateContext   = errors.New("update engine or runtime context could not be verified")
-	ErrUpdateUncertain = errors.New("image preparation outcome is uncertain; no application was attempted")
+	ErrUpdateContext          = errors.New("update engine or runtime context could not be verified")
+	ErrUpdateUncertain        = errors.New("image preparation outcome is uncertain; no application was attempted")
+	ErrUpdateOutcomeUncertain = errors.New("update outcome could not be verified; application may have occurred")
 )
 
 type UpdateRuntime interface {
@@ -44,13 +45,26 @@ type UpdateCopy struct {
 	ContainerID string
 }
 
-// UpdatePreparation is not evidence that an update was applied. Targets must
-// be revalidated again by a future application owner.
+type UpdateServiceTarget struct {
+	Service  string
+	Replicas int
+}
+
+type UpdateServiceSkip struct {
+	Service string
+	Reason  string
+}
+
+// UpdatePreparation records preparation, service-level eligibility and any
+// observed application result.
 type UpdatePreparation struct {
 	Services           []UpdateServicePreparation
 	InitialTargets     []UpdateCopy
 	EligibleTargets    []UpdateCopy
 	ExcludedTargets    []UpdateCopy
+	ApplicationTargets []UpdateServiceTarget
+	SkippedServices    []UpdateServiceSkip
+	AppliedServices    []string
 	ApplicationBlocked bool
 }
 
@@ -65,14 +79,21 @@ func verifiedUpdateEngine(ctx context.Context, docker UpdateRuntime, expected st
 	return nil
 }
 
-func updateRunningCopies(project string, services types.Services, snapshot *runtime.Snapshot) (map[string]runtime.Container, error) {
+type updateServiceCopies struct {
+	all     map[string]runtime.Container
+	running map[string]runtime.Container
+	mixed   bool
+}
+
+func updateServiceCopiesAt(project string, services types.Services, snapshot *runtime.Snapshot) (map[string]*updateServiceCopies, error) {
 	if snapshot == nil || len(snapshot.ByProject[project]) > 4096 {
 		return nil, ErrUpdateContext
 	}
-	copies := make(map[string]runtime.Container)
+	copies := make(map[string]*updateServiceCopies)
+	seenContainerIDs := make(map[string]struct{}, len(snapshot.ByProject[project]))
 	for _, c := range snapshot.ByProject[project] {
-		if c.State != "running" {
-			continue
+		if c.Project != project || c.ID == "" || c.State == "" {
+			return nil, ErrUpdateContext
 		}
 		if _, ok := services[c.Service]; !ok {
 			continue
@@ -83,13 +104,30 @@ func updateRunningCopies(project string, services types.Services, snapshot *runt
 		if c.OneOff != "False" {
 			return nil, ErrUpdateContext
 		}
-		if c.ID == "" || c.Project != project || c.ImageID == "" {
+		if _, exists := seenContainerIDs[c.ID]; exists {
 			return nil, ErrUpdateContext
 		}
-		if _, exists := copies[c.ID]; exists {
+		seenContainerIDs[c.ID] = struct{}{}
+		if c.ImageID == "" {
 			return nil, ErrUpdateContext
 		}
-		copies[c.ID] = c
+		entry := copies[c.Service]
+		if entry == nil {
+			entry = &updateServiceCopies{all: make(map[string]runtime.Container), running: make(map[string]runtime.Container)}
+			copies[c.Service] = entry
+		}
+		if _, exists := entry.all[c.ID]; exists {
+			return nil, ErrUpdateContext
+		}
+		entry.all[c.ID] = c
+		if c.State == "running" {
+			entry.running[c.ID] = c
+		} else {
+			entry.mixed = true
+		}
+	}
+	for _, entry := range copies {
+		entry.mixed = entry.mixed && len(entry.running) > 0
 	}
 	return copies, nil
 }
@@ -146,14 +184,21 @@ func PrepareUpdate(ctx context.Context, job Job, project *types.Project, docker 
 	if err := verifiedUpdateEngine(ctx, docker, job.EngineID); err != nil {
 		return report, err
 	}
-	running, err := updateRunningCopies(project.Name, services, initial)
+	initialCopies, err := updateServiceCopiesAt(project.Name, services, initial)
 	if err != nil {
 		return report, err
 	}
-	for _, c := range running {
-		report.InitialTargets = append(report.InitialTargets, UpdateCopy{Service: c.Service, ContainerID: c.ID})
+	for serviceName, entry := range initialCopies {
+		if entry.mixed {
+			report.SkippedServices = append(report.SkippedServices, UpdateServiceSkip{Service: serviceName, Reason: "mixed_replicas"})
+			continue
+		}
+		for _, c := range entry.running {
+			report.InitialTargets = append(report.InitialTargets, UpdateCopy{Service: c.Service, ContainerID: c.ID})
+		}
 	}
 	sortUpdateCopies(report.InitialTargets)
+	sortUpdateSkips(report.SkippedServices)
 
 	names := make([]string, 0, len(services))
 	for name := range services {
@@ -256,24 +301,54 @@ func PrepareUpdate(ctx context.Context, job Job, project *types.Project, docker 
 	if err := verifiedUpdateEngine(ctx, docker, job.EngineID); err != nil {
 		return report, err
 	}
-	now, err := updateRunningCopies(project.Name, services, current)
+	currentCopies, err := updateServiceCopiesAt(project.Name, services, current)
 	if err != nil {
 		return report, err
 	}
 	report.ApplicationBlocked = false
+	targetsByService := make(map[string][]UpdateCopy)
 	for _, target := range report.InitialTargets {
-		before := running[target.ContainerID]
-		after, ok := now[target.ContainerID]
-		if !ok || after.Service != before.Service || after.ImageID != before.ImageID || after.Replica != before.Replica {
-			report.ExcludedTargets = append(report.ExcludedTargets, target)
+		targetsByService[target.Service] = append(targetsByService[target.Service], target)
+	}
+	for serviceName, targets := range targetsByService {
+		before := initialCopies[serviceName]
+		after := currentCopies[serviceName]
+		if after != nil && after.mixed {
+			report.ExcludedTargets = append(report.ExcludedTargets, targets...)
+			report.SkippedServices = append(report.SkippedServices, UpdateServiceSkip{Service: serviceName, Reason: "mixed_replicas"})
 			continue
 		}
-		report.EligibleTargets = append(report.EligibleTargets, target)
-		if statuses[target.Service] != ImagePrepared {
+		if !sameUpdateServiceCopies(before, after) {
+			report.ExcludedTargets = append(report.ExcludedTargets, targets...)
+			report.SkippedServices = append(report.SkippedServices, UpdateServiceSkip{Service: serviceName, Reason: "replica_set_changed"})
+			continue
+		}
+		report.EligibleTargets = append(report.EligibleTargets, targets...)
+		report.ApplicationTargets = append(report.ApplicationTargets, UpdateServiceTarget{Service: serviceName, Replicas: len(after.all)})
+		if statuses[serviceName] != ImagePrepared {
 			report.ApplicationBlocked = true
 		}
 	}
+	sortUpdateCopies(report.EligibleTargets)
+	sortUpdateCopies(report.ExcludedTargets)
+	sortUpdateTargets(report.ApplicationTargets)
+	sortUpdateSkips(report.SkippedServices)
+	report.SkippedServices = uniqueUpdateSkips(report.SkippedServices)
 	return report, nil
+}
+
+func sameUpdateServiceCopies(before, after *updateServiceCopies) bool {
+	if before == nil || after == nil || before.mixed || after.mixed || len(before.all) == 0 || len(before.all) != len(after.all) {
+		return false
+	}
+	for id, original := range before.all {
+		current, ok := after.all[id]
+		if !ok || original.Service != current.Service || original.ImageID != current.ImageID ||
+			original.Replica != current.Replica || original.State != current.State {
+			return false
+		}
+	}
+	return true
 }
 
 func sortUpdateCopies(copies []UpdateCopy) {
@@ -283,4 +358,30 @@ func sortUpdateCopies(copies []UpdateCopy) {
 		}
 		return copies[i].ContainerID < copies[j].ContainerID
 	})
+}
+
+func sortUpdateTargets(targets []UpdateServiceTarget) {
+	sort.Slice(targets, func(i, j int) bool { return targets[i].Service < targets[j].Service })
+}
+
+func sortUpdateSkips(skips []UpdateServiceSkip) {
+	sort.Slice(skips, func(i, j int) bool {
+		if skips[i].Service != skips[j].Service {
+			return skips[i].Service < skips[j].Service
+		}
+		return skips[i].Reason < skips[j].Reason
+	})
+}
+
+func uniqueUpdateSkips(skips []UpdateServiceSkip) []UpdateServiceSkip {
+	if len(skips) < 2 {
+		return skips
+	}
+	unique := skips[:1]
+	for _, skip := range skips[1:] {
+		if skip != unique[len(unique)-1] {
+			unique = append(unique, skip)
+		}
+	}
+	return unique
 }

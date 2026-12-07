@@ -50,39 +50,46 @@ Action confirmation fingerprints also track the resolved default platform.
 The stack drawer's Updates tab runs this checker on demand through the shared
 guarded resolver. Its authenticated, CSRF-protected POST returns only escaped
 evidence; closing/refreshing the drawer discards it. Manual Update is not
-implemented yet. Run
+exposed or production-wired yet. Run
 <code>go test -race ./internal/updates ./internal/runtime -run 'TestRegistry|TestMetadataTransport|TestCheck|TestImageCheck|TestSnapshot'</code>
 for focused fixture checks. These do not establish live Docker pull parity.</p>
-<p>The internal Compose SDK execution boundary implements a narrowly supported
-native Up, not Update. It uses the configured Unix socket and checks the expected
-Engine identity before and after the operation. Only services with an image and
-explicit <code>pull_policy: never</code> are accepted; builds, providers,
-models, jobs, image volumes and API-socket injection are refused. This avoids
-the SDK's implicit credential lookup and unimplemented build/plugin paths.
-The boundary adds Compose project, service and one-off identity labels to its
-copy of the saved project before SDK execution; it does not rewrite the snapshot.
-Compose can still create or start services during Up, so this boundary must not
-be used for running-copy-only Update. An internal scheduler adapter rejects
-Update and maps uncertain outcomes to the queue's Unknown state; production
-scheduling and action controls are not wired. Run
+<p>The internal Compose SDK execution boundary supports native Up and a separate,
+service-scoped Update operation. Both use the configured Unix socket and check
+the expected Engine identity before and after execution. Native Up accepts only
+services with an image and explicit <code>pull_policy: never</code>; builds,
+providers, models, jobs, image volumes and API-socket injection are refused.
+Update receives only services whose complete all-running replica set was
+revalidated by its caller. It narrows the saved Compose model, removes
+dependencies and unreferenced project resources, pins each selected service to
+its observed replica count, forces <code>pull_policy: never</code>, and refuses
+unsupported selected services before calling SDK Up. Both operations add
+Compose identity labels to a copy, not the saved snapshot. The Update boundary
+does not independently establish eligibility or exclude races from external
+Docker clients. The action scheduler's opt-in executor can call this boundary,
+but production scheduling and action controls are not wired. Run
 <code>go test -race ./internal/runtime ./internal/actions -run '^TestCompose'</code>
 for the fake-engine and guard tests; they are not live Docker validation.</p>
 <p>Internal Update preparation is separate from native Up. It reads the saved
 project, records initially running physical copies, prepares supported images,
-and rechecks those same copies without adding newly running ones. Its report
-retains per-service preparation failures and blocks application when a
-remaining target failed preparation. Omitted and <code>always</code> policies
-pull; <code>never</code> requires a verified local image and
+and rechecks the complete per-service replica sets. A service with mixed
+running/stopped replicas is skipped as a whole; any service replica-set change
+during preparation also excludes that service. No newly started or added
+service is included. Its report retains per-service preparation failures and
+blocks all application when an eligible target failed preparation, while a
+non-target preparation failure does not block ready targets. Omitted and
+<code>always</code> policies pull; <code>never</code> requires a verified local image and
 <code>missing</code>/<code>if_not_present</code> pull only when absent, except
 for <code>latest</code>. Ambiguous local platform evidence fails safely.
 Timed policies, build-based and dependent-image arrangements are explicitly
-unsupported. This internal code does not apply container updates
-or expose an Update button. An opt-in scheduler executor saves the bounded
-preparation report atomically with the outcome, refuses container application,
-and records uncertain pulls as Unknown. The report excludes configured image
-references and raw errors. Results have a per-job limit but no total retention
-budget or cleanup, so this is not ready for production wiring. Run
-<code>go test -race ./internal/actions -run 'TestPrepareUpdate|TestSchedulerRecordsPreparationWithoutApplyingContainers|TestUpdatePreparationOutcomeAndResultAreAtomic'</code>
+unsupported. The opt-in scheduler executor applies only narrowed eligible
+services and atomically saves the preparation/application report with the job
+outcome. Successful partial application is recorded as <code>partial</code>
+without pausing the action lane; uncertain Compose execution is
+<code>unknown</code>. The report excludes configured image references and raw
+errors. Results have a per-job limit but no total retention budget or cleanup,
+so this is not ready for production wiring. No live Docker race or convergence
+evidence is claimed. Run
+<code>go test -race ./internal/actions -run 'TestPrepareUpdate|TestComposeUpdateExecutor|TestSchedulerPersistsPartialUpdateWithoutPausingLane|TestUpdatePreparationOutcomeAndResultAreAtomic'</code>
 for focused fixture checks.</p>
 <p>For populated dashboard screenshots without a Docker connection, run
 <code>npx playwright test tests/e2e/dashboard-preview.spec.js --project=chromium</code>.

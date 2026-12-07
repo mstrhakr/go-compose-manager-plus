@@ -555,6 +555,14 @@ resources, disables dependency expansion, pins observed scale and uses
 `pull_policy: never`. Production wiring and live Docker behavior remain
 unverified.
 
+**Verification (2026-12-07):** Focused runtime, action and migration tests,
+including race tests for those packages, passed. `make docs`,
+`make check-contracts`, `make check-docs`, `make check-security` and
+`make check-container` passed. `make check` passed its Go, unit and HTTP stages
+but two unrelated WebKit timeline-layering browser cases timed out; they also
+timed out when run in isolation. The other 181 browser cases passed and 9 were
+skipped. No UI or browser-test files changed in this slice.
+
 ### UPD-019: Regular Read-Only Checks Cover Available In-Root Stacks
 
 Regular read-only image checks cover all available registered stacks within the
