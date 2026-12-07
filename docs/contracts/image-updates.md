@@ -876,15 +876,22 @@ details for unacknowledged unknown outcomes. If enough space cannot be made
 available without discarding protected evidence, wait or explicitly reject a
 new Update before execution rather than losing its result after mutation.
 
+Start with a total budget of 32 MiB for stored Update-result payloads and
+reserve up to the existing 1 MiB per-result limit for each running Update
+before execution. This is a payload budget, not a hard SQLite database, WAL
+or filesystem quota. It is separate from the command-output budget.
+
 This decision concerns Update preparation/application result details, not
 command output or image-check evidence. OPS-012 separately owns completed-job
-history, and OPS-005 owns command output. The result storage budget, ordinary
-expiry, treatment of acknowledged unknown results and exact waiting or rejection
-mechanism remain undecided.
+history, and OPS-005 owns command output. Ordinary expiry, treatment of
+acknowledged unknown results and the exact waiting or rejection mechanism remain
+undecided.
 
 **Approval:** On 2026-12-07 the owner selected discarding oldest completed
 Update details under pressure, retaining the job outcome and indicating
-unavailable details, with protection for unacknowledged unknown outcomes.
+unavailable details, with protection for unacknowledged unknown outcomes. The
+owner then selected the proposed starting 32 MiB payload budget and per-running
+Update reservation.
 
 **Source provenance:** Direct standalone owner decision; no source-plugin
 result-retention policy is adopted.
