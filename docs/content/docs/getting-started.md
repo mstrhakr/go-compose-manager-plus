@@ -70,7 +70,8 @@ lifecycle management operations are not connected.</p>
 <p>On the Projects and Containers pages, use <strong>Customize columns</strong>
 to choose visible columns and restore the defaults. Preferences are saved
 separately for each view in your browser; the identifying column always stays
-visible.</p>
+visible. The Projects table includes an Actions column with disabled Update,
+Up and Down placeholders; none of them performs an operation yet.</p>
 <p>Both inventories use the same table. Select a stack or container name to
 open its details; stack rows no longer expand inline. The right-hand drawer
 overlays the desktop inventory without resizing it, so you can select another

@@ -351,3 +351,83 @@ test.describe('without JavaScript', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 });
+
+test('stack action placeholders remain disabled and do not open details', async ({ page }, testInfo) => {
+  await routeInventory(page);
+  await page.goto('/projects');
+  const actions = page.getByRole('group', { name: 'Actions for media-services' });
+  const row = actions.locator('xpath=../..');
+  for (const name of ['Update', 'Up', 'Down']) {
+    const button = actions.getByRole('button', { name: `${name} media-services` });
+    await expect(button).toBeDisabled();
+    await expect(button).toHaveAttribute('title', `${name} is not available yet.`);
+  }
+  await actions.dispatchEvent('click');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('.inventory-footnote')).toContainText('Stack actions are not available yet');
+  const columns = page.locator('[data-column-manager="projects-title"] [data-column-controls]');
+  await columns.locator('summary').click();
+  await columns.getByLabel('Actions', { exact: true }).uncheck();
+  await expect(actions).toBeHidden();
+  await columns.getByLabel('Actions', { exact: true }).check();
+  await expect(actions).toBeVisible();
+  await columns.locator('summary').click();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await actions.scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    if (width === 390) {
+      const linkBounds = await row.getByRole('link', { name: 'media-services', exact: true }).boundingBox();
+      const actionBounds = await actions.boundingBox();
+      const tableBounds = await page.getByRole('region', { name: 'Projects table' }).boundingBox();
+      expect(linkBounds.x).toBeGreaterThanOrEqual(tableBounds.x);
+      expect(linkBounds.x + linkBounds.width).toBeLessThanOrEqual(actionBounds.x);
+      expect(actionBounds.x + actionBounds.width).toBeLessThanOrEqual(tableBounds.x + tableBounds.width);
+      const link = row.locator('[data-resource-details-open]');
+      await link.evaluate(element => { element.textContent = 'long-stack-name-'.repeat(8); });
+      await actions.scrollIntoViewIfNeeded();
+      const longLinkBounds = await link.boundingBox();
+      const longActionBounds = await actions.boundingBox();
+      expect(longLinkBounds.x).toBeGreaterThanOrEqual(tableBounds.x);
+      expect(longLinkBounds.x + longLinkBounds.width).toBeLessThanOrEqual(longActionBounds.x);
+      expect(longActionBounds.x + longActionBounds.width).toBeLessThanOrEqual(tableBounds.x + tableBounds.width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      if (testInfo.project.name === 'chromium') {
+        await page.screenshot({ path: 'test-results/project-actions-390-long-name.png' });
+      }
+      await link.evaluate(element => { element.textContent = 'media-services'; });
+      await actions.scrollIntoViewIfNeeded();
+    }
+    const updateBounds = await actions.getByRole('button', { name: 'Update media-services' }).boundingBox();
+    if (testInfo.project.use.hasTouch) {
+      await page.touchscreen.tap(updateBounds.x + updateBounds.width / 2, updateBounds.y + updateBounds.height / 2);
+    } else {
+      await page.mouse.click(updateBounds.x + updateBounds.width / 2, updateBounds.y + updateBounds.height / 2);
+    }
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: theme });
+      if (testInfo.project.name === 'chromium') {
+        await page.screenshot({ path: `test-results/project-actions-${width}-${theme}.png` });
+      }
+    }
+  }
+  const link = row.getByRole('link', { name: 'media-services', exact: true });
+  await link.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(link).toBeFocused();
+});
+
+test.describe('stack action placeholders without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+  test('remain disabled without client-side behavior', async ({ page }) => {
+    await routeInventory(page);
+    await page.goto('/projects');
+    const actions = page.getByRole('group', { name: 'Actions for media-services' });
+    await expect(actions.getByRole('button')).toHaveCount(3);
+    for (const button of await actions.getByRole('button').all()) await expect(button).toBeDisabled();
+    await expect(page.getByRole('link', { name: 'media-services', exact: true })).toHaveAttribute('href', /details=/);
+  });
+});

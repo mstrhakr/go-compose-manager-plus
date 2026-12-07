@@ -100,7 +100,7 @@
     }
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
     const row = event.target.closest('[data-resource-row]');
-    if (row && !event.target.closest('a,button,input,label,select,textarea') && !window.getSelection()?.toString()) {
+    if (row && !event.target.closest('a,button,input,label,select,textarea,.list-row-actions') && !window.getSelection()?.toString()) {
       row.querySelector('[data-resource-details-open]')?.click();
     }
   });

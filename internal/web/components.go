@@ -35,15 +35,22 @@ type listRow struct {
 	Indicator   string
 	Disabled    bool
 	DetailsHref string
+	Actions     []listAction
+}
+
+type listAction struct {
+	Label  string
+	Reason string
 }
 
 type listPanel struct {
-	ID         string
-	Title      string
-	Status     string
-	Empty      string
-	Selectable bool
-	Customize  bool
-	Columns    []string
-	Rows       []listRow
+	ID           string
+	Title        string
+	Status       string
+	Empty        string
+	Selectable   bool
+	Customize    bool
+	ActionColumn bool
+	Columns      []string
+	Rows         []listRow
 }
