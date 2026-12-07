@@ -126,6 +126,33 @@ standalone boundary derives the applicable labels from its saved project,
 without invoking that loader or rereading source files. Explicit CLI
 `--env-file` metadata is not captured by the current resolver.
 
+For the source-plugin Update execution comparison, the local
+`/code/compose_plugin` checkout was clean at `495e46b5839c962a28cdea4675c400de4616c56f`
+on 2026-12-07. `docs/contracts/update-execution.md`,
+`StackUpdateService.php`, `ComposeCommandBuilder.php`, `compose.sh`,
+`compose_update.sh`, and the Bats/command-builder fixtures were inspected.
+Observed execution holds the canonical project lock, enumerates and inspects
+project containers, selects eligible existing services, prepares only those
+services, then invokes Compose CLI Up for explicit services with `--no-deps`,
+preserved service scale and `--pull never`; it adds `--no-build` after an
+explicit build or in automatic mode. It refuses orphan removal and cleans up
+superseded selected image IDs non-forcibly only after successful Up. The Bats
+tests exercise this path through a controlled fake Docker executable; they do
+not establish live Engine behavior or actual Compose CLI convergence. This
+implementation evidence is not approval of the source contract's unapproved
+requirements.
+
+The source implementation skips an entire service when its replicas are a
+running/stopped mix by default; its manual include-stopped option can instead
+recreate and start all existing replicas. Standalone UPD-018 instead approves
+updating eligible running copies while preserving stopped copies in the same
+service. The plugin's service-scoped Compose Up plan therefore cannot be
+transferred verbatim to satisfy that standalone physical-copy guarantee.
+Docker Compose SDK v5.8.1 `pkg/api/api.go` explicitly states that
+`CreateOptions.Services` does not restrict convergence; callers must narrow the
+project model. Narrowing a model still selects services, not individual
+physical copies.
+
 The internal Update preparation boundary consults Compose SDK v5.8.1
 `pkg/compose/pull.go` and clean Compose Specification revision
 `6b3a2a93e77c30ded1aa8264307e74d1208a6eae`, `container_spec.md`
