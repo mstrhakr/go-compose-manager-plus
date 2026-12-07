@@ -110,6 +110,11 @@ the [verification register](../verification.md#on-demand-published-image-check-u
 
 ## Regular Check And Inline Update Direction (2026-12-04)
 
+On 2026-12-07, the owner chose to fail and visibly report a regular check
+whose Compose inputs cannot be resolved even without a waiting Update, with
+the next regular attempt at the configured interval or a manual retry. This
+standalone scheduling decision is recorded as OPS-029.
+
 On 2026-12-07, the owner chose to retain successful service results in a mixed
 regular check and show failed services as stale or inconclusive, recorded as
 UPD-029. The owner also chose the same approach for mixed physical-copy results.

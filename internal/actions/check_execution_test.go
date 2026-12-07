@@ -123,3 +123,42 @@ func TestSchedulerContinuesConfirmedUpdateAfterInputFailure(t *testing.T) {
 		t.Fatalf("missing check failure log: %s", text)
 	}
 }
+
+func TestSchedulerReportsInputFailureWithoutQueuedUpdate(t *testing.T) {
+	f := newFixture(t)
+	check, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(f.path, "compose.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	calls := make(chan Job, 1)
+	var log bytes.Buffer
+	scheduler, err := NewScheduler(f.store, func(_ context.Context, job Job, _ *types.Project) (State, error) {
+		calls <- job
+		return Succeeded, nil
+	}, slog.New(slog.NewTextHandler(&log, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel, done := runScheduler(t, scheduler)
+	waitSchedulerJob(t, f, check.Job.ID, Failed)
+	cancel()
+	if err := receiveScheduler(t, done); !errors.Is(err, context.Canceled) {
+		t.Fatalf("scheduler stop = %v", err)
+	}
+	select {
+	case job := <-calls:
+		t.Fatalf("unresolvable check executed: %+v", job)
+	default:
+	}
+	failed, err := f.store.Job(f.ctx, check.Job.ID)
+	if err != nil || failed.FailureReason != CheckInputsUnavailable {
+		t.Fatalf("check failure = %+v, %v", failed, err)
+	}
+	if text := log.String(); !strings.Contains(text, "image check failed before execution") ||
+		!strings.Contains(text, check.Job.ID) || !strings.Contains(text, ErrCheckInputsUnavailable.Error()) {
+		t.Fatalf("missing check failure log: %s", text)
+	}
+}

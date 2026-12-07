@@ -115,10 +115,18 @@ func TestCheckReservationReportsInvalidInputsAndContinues(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(f.path, "compose.yaml"), []byte("services: [invalid]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	job, blocked, err := f.store.claimScheduledCheck(f.ctx)
+	job, _, blocked, err := f.store.ClaimNext(f.ctx)
 	if err != nil || job.ID != good.Job.ID || len(blocked) != 1 ||
-		blocked[0].ID != bad.Job.ID || !errors.Is(blocked[0].Reason, ErrCheckInputsUnavailable) {
+		blocked[0].ID != bad.Job.ID || blocked[0].State != Failed || !errors.Is(blocked[0].Reason, ErrCheckInputsUnavailable) {
 		t.Fatalf("claim = %+v, blocked = %+v, err = %v", job, blocked, err)
+	}
+	failed, err := f.store.Job(f.ctx, bad.Job.ID)
+	if err != nil || failed.State != Failed || failed.CompletedAt == nil || failed.FailureReason != CheckInputsUnavailable {
+		t.Fatalf("unresolvable check = %+v, %v", failed, err)
+	}
+	next, created, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "engine")
+	if err != nil || !created || next.Job.ID == bad.Job.ID {
+		t.Fatalf("later scheduled check = %+v, created = %v, err = %v", next, created, err)
 	}
 }
 
@@ -267,12 +275,33 @@ func TestInputFailureDoesNotUseStaleDiscoveryContext(t *testing.T) {
 	if _, err := f.db.SQL.ExecContext(f.ctx, `UPDATE discovery_settings SET revision = revision + 1`); err != nil {
 		t.Fatal(err)
 	}
-	failed, err := f.store.failCheckBeforeUpdate(f.ctx, candidate)
+	failed, err := f.store.failUnresolvableCheck(f.ctx, candidate)
 	if err != nil || failed {
 		t.Fatalf("stale failure recorded: %v, %v", failed, err)
 	}
 	job, err := f.store.Job(f.ctx, check.Job.ID)
 	if err != nil || job.State != Pending || job.FailureReason != "" {
 		t.Fatalf("stale context changed check: %+v, %v", job, err)
+	}
+}
+
+func TestInputFailureDoesNotBypassNewUnknownPause(t *testing.T) {
+	f := newFixture(t)
+	check, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	candidate := checkCandidate{id: check.Job.ID, path: f.path, root: f.root, engine: "fixture-engine", position: check.Job.Position, revision: 1}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `INSERT INTO action_pauses(job_id, path, engine_id, project_name, reason)
+		VALUES ('uncertain', ?, 'fixture-engine', 'example', 'unknown')`, f.path); err != nil {
+		t.Fatal(err)
+	}
+	failed, err := f.store.failUnresolvableCheck(f.ctx, candidate)
+	if err != nil || failed {
+		t.Fatalf("paused check marked failed: %v, %v", failed, err)
+	}
+	job, err := f.store.Job(f.ctx, check.Job.ID)
+	if err != nil || job.State != Pending || job.FailureReason != "" {
+		t.Fatalf("paused check changed: %+v, %v", job, err)
 	}
 }

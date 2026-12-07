@@ -2923,3 +2923,18 @@ evidence or production scheduler integration.
 - `go vet ./...`, `go build ./...`, `make check-contracts` and
   `git diff --check`: passed.
 - Full `make check` and hosted CI were not run for this slice.
+
+## Unresolvable Regular Check Without A Waiting Update (2026-12-07)
+
+Focused action race tests passed for invalid inputs with no waiting Update,
+continued processing of another check, a later admission, safe scheduler
+reporting, the existing confirmed-Update case, storage failure, and stale
+discovery or newly uncertain-pause guards. The production interval scheduler,
+manual retry and user-facing failure indication are not implemented by this
+slice.
+
+- `go test -race -count=1 ./internal/actions` with the eight related input-failure,
+  scheduler and reservation test selectors: passed.
+- `go vet ./...`, `go build ./...`, `make check-contracts` and
+  `git diff --check`: passed.
+- Full `make check` and hosted CI were not run for this slice.

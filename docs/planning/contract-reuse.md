@@ -166,6 +166,8 @@ starts instead of using a queued snapshot.
 OPS-028 fails a pending check whose Compose inputs cannot be resolved and
 allows a confirmed Update behind it to proceed using its saved snapshot;
 membership failure and retry policies remain separate.
+OPS-029 also fails an unresolvable regular check without a waiting Update,
+with the next regular attempt at the configured interval or a manual retry.
 [RES-009](../contracts/project-resolution.md#res-009-retain-configurations-for-potentially-unreclaimed-deployments)
 and [ACT-008](../contracts/stack-actions.md#act-008-explicit-apply-configuration)
 retain potentially unreclaimed configurations and authorize explicit

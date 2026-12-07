@@ -1067,6 +1067,28 @@ failure with a secret-free error and job ID. Focused tests cover invalid and
 missing files, stale discovery context, persistence and storage failure.
 Production execution and user-visible failure reporting are not wired.
 
+### OPS-029: Fail Unresolvable Regular Checks Without A Waiting Update
+
+When an otherwise eligible regular image check cannot resolve its Compose
+inputs before starting, fail it and report the input failure even if no Update
+is waiting behind it. Do not leave it pending merely to wait for the inputs to
+be fixed or treat the failure as current-image evidence. The next regular
+attempt follows the configured interval; a user may request a manual check
+sooner. OPS-028 continues to govern a confirmed Update waiting behind the check.
+Membership failure and interrupted or uncertain execution remain separate.
+
+**Approval:** On 2026-12-07 the owner chose visible failure followed by the
+next regular interval or a manual retry, rather than leaving the check pending
+until its inputs become available.
+
+**Source provenance:** Direct standalone owner decision; no source-plugin retry
+policy is adopted.
+
+**Enforcement:** The internal dispatcher marks an eligible check with
+unresolvable inputs failed and records a safe reason even without a waiting
+Update. The internal scheduler logs the failure. Production scheduling, manual
+retry and user-visible failure reporting remain unimplemented.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
