@@ -866,6 +866,31 @@ replacement or evidence-retention policy is adopted.
 **Enforcement:** Not implemented or verified. Shared retained evidence and
 inline Update are not yet available.
 
+### UPD-031: Update Result Storage Under Pressure
+
+When storage pressure requires reclaiming detailed manual Update results,
+discard the oldest completed Update details first. Retain the job's outcome
+independently and indicate that its details are unavailable; do not imply that
+the Update was wholly successful or that its details never existed. Protect
+details for unacknowledged unknown outcomes. If enough space cannot be made
+available without discarding protected evidence, wait or explicitly reject a
+new Update before execution rather than losing its result after mutation.
+
+This decision concerns Update preparation/application result details, not
+command output or image-check evidence. OPS-012 separately owns completed-job
+history, and OPS-005 owns command output. The result storage budget, ordinary
+expiry, treatment of acknowledged unknown results and exact waiting or rejection
+mechanism remain undecided.
+
+**Approval:** On 2026-12-07 the owner selected discarding oldest completed
+Update details under pressure, retaining the job outcome and indicating
+unavailable details, with protection for unacknowledged unknown outcomes.
+
+**Source provenance:** Direct standalone owner decision; no source-plugin
+result-retention policy is adopted.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted identity and Compose
