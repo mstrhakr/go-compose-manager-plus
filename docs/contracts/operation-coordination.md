@@ -1054,8 +1054,9 @@ Do not treat the failed check as evidence that the image is current.
 and continuing the Update rather than leaving both waiting. The owner then
 confirmed the same outcome for other Compose input-resolution failures because
 the resolver does not distinguish them reliably. This does not settle
-automatic retry timing, partial results, cancellation, storage failures or
-unavailable project membership.
+other automatic retry timing, cancellation, storage failures or unavailable
+project membership. OPS-029 separately covers regular checks without a
+waiting Update.
 
 **Source provenance:** Direct standalone owner decision, not an adoption of
 source-plugin queue behavior.

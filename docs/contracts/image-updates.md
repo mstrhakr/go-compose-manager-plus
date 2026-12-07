@@ -729,7 +729,8 @@ Compose edits do not by themselves invalidate the result.
 **Approval:** On 2026-12-07 the owner chose to retain stale evidence and allow
 Update rather than require a new check after a configured image-target change.
 This does not decide other evidence invalidation, retry, or partial-result
-policies, and does not change the confirmed Update configuration.
+policies, and does not change the confirmed Update configuration. UPD-029
+subsequently addresses mixed service and copy results.
 
 **Source provenance:** Direct standalone owner decision, not an adoption of
 source-plugin freshness policy.
