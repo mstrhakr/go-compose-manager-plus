@@ -312,6 +312,11 @@ app-enforced duplicate-process guard and recovery startup wiring until executor
 integration. The lock proposal is superseded; no multi-replica guarantee is
 approved. The internal recovery primitive remains unwired.
 
+On 2026-12-07 the internal scheduler gained an SQLite ownership transaction
+and invokes recovery before dispatch. This is not application startup wiring
+or a guarantee against external Docker clients and direct store callers; the
+earlier deferral remains applicable to the incomplete production integration.
+
 2026-12-01, `feat/actions`, after `445ac97`: OPS-006/019 internal pause state is
 persisted separately from job history. Migration backfills recorded failures
 and unknown outcomes; a confirmed internal resume releases a single cause,

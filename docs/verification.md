@@ -2542,6 +2542,25 @@ selected.
   This local full gate is failed; these results neither establish Docker action
   outcomes nor prove the metrics timeout is a baseline failure.
 
+## Scheduler Ownership And Recovery Integration
+
+Date: 2026-12-07. Branch `feat/image-update-checks`, based on `bd79bbd`.
+Internal scheduler runs acquire a separate SQLite ownership transaction before
+recovering interrupted jobs and retain it until reserved work drains. The
+transaction protects cooperating schedulers using the same ownership database;
+it does not protect direct store callers, other data directories, external
+Docker clients or filesystems without reliable SQLite locking.
+
+- Focused action scheduler race tests passed, including a separate-process
+  ownership probe before and during drain, a competing scheduler, recovery
+  before dispatch, recovery write failure, and existing scheduler failure
+  and pause/drain cases. `go vet ./...`, `go build ./...`,
+  `make check-contracts` and `git diff --check` passed.
+- No production startup, mutation executor, recovery UI, Docker mutation or
+  live Docker verification was added. Full `make check` was not run on the
+  shared host; these tests do not establish native cross-platform behavior or
+  an application-level duplicate-process guard.
+
 ## Replacement Numeric History (LIVE-011, 2026-12-04)
 
 Branch `fix/observability-continuity-loading`, base `b69eff6`, Linux development

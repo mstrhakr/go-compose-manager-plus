@@ -20,7 +20,8 @@ import (
 )
 
 type Store struct {
-	db *sql.DB
+	db        *sql.DB
+	ownerPath string
 }
 
 // OpenStore owns a FULL-synchronous connection to the existing application WAL.
@@ -65,7 +66,7 @@ func OpenStore(ctx context.Context, application *sql.DB) (*Store, error) {
 	if synchronous != 2 {
 		return fail(errors.New("authoritative actions require FULL synchronous durability"))
 	}
-	return &Store{db: db}, nil
+	return &Store{db: db, ownerPath: filepath.Join(filepath.Dir(path), "actions-owner.db")}, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }

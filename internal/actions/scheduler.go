@@ -26,8 +26,7 @@ type Executor func(context.Context, Job, *types.Project) (State, error)
 // CheckExecutor returns observed per-copy results; errors must be safe for logs.
 type CheckExecutor func(context.Context, Job, *types.Project) (State, []updates.Result, error)
 
-// Scheduler is a single-use, internal execution owner. Its caller must establish
-// exclusive manager ownership before running it; application startup is unwired.
+// Scheduler is a single-use, internal execution owner. Application startup is unwired.
 type Scheduler struct {
 	store   *Store
 	execute Executor
@@ -122,7 +121,7 @@ type executionResult struct {
 // Run must use a server-owned context, never a request/viewer context. Cancellation
 // stops reservations and drains running work without canceling or retrying it.
 // A coordination failure latches the scheduler closed even if storage recovers.
-func (s *Scheduler) Run(ctx context.Context) error {
+func (s *Scheduler) Run(ctx context.Context) (runErr error) {
 	s.mu.Lock()
 	if s.started {
 		s.mu.Unlock()
@@ -136,8 +135,26 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		s.mu.Unlock()
 	}()
 
-	results := make(chan executionResult, 16)
 	executionContext := context.WithoutCancel(ctx)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	owner, err := acquireSchedulerOwnership(executionContext, s.store.ownerPath)
+	if err != nil {
+		s.halt(err)
+		return errors.Join(ErrSchedulerUnavailable, err)
+	}
+	defer func() {
+		if err := owner.close(); err != nil {
+			runErr = errors.Join(runErr, fmt.Errorf("release action scheduler ownership: %w", err))
+		}
+	}()
+	if _, err := s.store.RecoverInterrupted(executionContext); err != nil {
+		s.halt(err)
+		return errors.Join(ErrSchedulerUnavailable, err)
+	}
+
+	results := make(chan executionResult, 16)
 	done := ctx.Done()
 	stopping := false
 	active := 0

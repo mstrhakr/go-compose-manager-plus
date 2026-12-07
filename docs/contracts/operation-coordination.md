@@ -340,16 +340,19 @@ and other recovery cases remain separate decisions.
 and no fabricated completion after restart; its source contract does not prove
 reboot recovery. This standalone decision does not adopt its receipt mechanism.
 
-**Enforcement:** An internal, explicitly invoked recovery primitive marks
-persisted running jobs unknown and conservatively blocks their folder and
-runtime domains. It requires exclusive manager startup, which is not yet
-enforced. It is not wired into startup, does not request a fresh state snapshot
-or provide a warned public resumption, and does not prove that Docker work
-stopped. An internal resume primitive requires explicit uncertainty
-acknowledgement and preserves the unknown outcome.
-On 2026-12-01 the owner deferred both an app-enforced duplicate-process guard
-and startup recovery until executor integration; keep this primitive unwired
-until that slice establishes its startup safety boundary.
+**Enforcement:** The internal scheduler acquires a separate SQLite ownership
+lock before invoking recovery, marks persisted running jobs unknown and
+conservatively blocks their folder and runtime domains before dispatch.
+The lock remains held until reserved work drains; focused subprocess and
+failure tests cover cooperating scheduler instances. This protects only
+participants using the same ownership database and filesystem locking; it
+does not exclude external Docker clients or direct store callers.
+Application startup remains unwired, and recovery does not request a fresh
+state snapshot, provide a warned public resumption or prove Docker work stopped.
+An internal resume primitive requires explicit uncertainty acknowledgement
+and preserves the unknown outcome. On 2026-12-01 the owner deferred an
+app-enforced duplicate-process guard and startup recovery until executor
+integration; this internal guard does not by itself complete that integration.
 
 ### OPS-007: Confirmed Unstarted Manual Restart After App Restart
 
@@ -797,9 +800,10 @@ is adopted.
 **Enforcement:** Pending admission records the caller-supplied engine identity
 and resolved project name. Top placement and internal normal reservations
 preserve earlier folder and shared runtime-lane predecessors; reservation
-serializes both domains across database handles. Verified engine binding,
-integrated scheduler ownership, Move to top and two-identity transitions
-remain unimplemented.
+serializes both domains across database handles. Internal scheduler runs now
+hold an exclusive ownership transaction for the shared action database's data
+directory; verified engine binding, production startup integration, Move to top
+and two-identity transitions remain unimplemented.
 
 ### OPS-019: Initial Failure And Authoritative Storage Boundary
 
@@ -836,8 +840,8 @@ fails. Recorded failed runtime lanes and unknown folder/runtime domains are
 conservatively blocked by durable pauses independent of job-history retention.
 Internal resumption releases only the specified pause and requires explicit
 acknowledgement for unknown outcomes; public authentication and warning
-presentation are not wired. The primitive does not
-implement an application-wide storage-failure latch or integrated restart recovery.
+presentation are not wired. The primitive does not implement an
+application-wide storage-failure latch or production startup recovery.
 The internal single-owner scheduler now latches unexpected reservation or outcome
 storage failures, refuses Resume after failure, stops new starts and drains
 reserved work. Controlled-executor tests exercise failure/recovery interleavings;

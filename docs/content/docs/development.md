@@ -146,9 +146,10 @@ jobs within the worker limit, preserving pending folder and confirmed
 engine/project order. It returns an explicit list of pending jobs blocked by
 inactive or changed membership while allowing unrelated eligible jobs to
 proceed. It checks saved snapshot integrity before recording a running state.
-A separate internal recovery operation
-marks interrupted running jobs unknown; it must only be invoked after exclusive
-manager startup is established, which the app does not yet enforce. Failed
+A separate internal recovery operation marks interrupted running jobs unknown.
+The internal scheduler acquires its own exclusive SQLite ownership transaction
+before invoking it; direct recovery callers must establish the same boundary.
+Failed
 runtime lanes and unknown folder/runtime domains are recorded as durable pauses
 independently of job history. Internal resume removes only the selected pause;
 an unknown outcome requires explicit acknowledgement, without changing its
@@ -167,8 +168,13 @@ The owner must call Notify after committed queue or eligibility changes, includi
 admission, membership, settings or domain resume through any handle.
 Wakes coalesce; idle and paused
 schedulers do not poll or write the database.</p>
-<p>Run the scheduler only with a server-owned context under exclusive manager
-ownership. Stopping Run drains reserved work without canceling it. Unexpected
+<p>Run the scheduler only with a server-owned context. It holds a write
+transaction in <code>actions-owner.db</code> for its lifetime, acquires it
+before recovering interrupted jobs, and retains it while draining reserved
+work. This prevents a second cooperating scheduler using the same data directory
+from recovering or starting jobs concurrently. It does not guard direct store
+callers, external Docker clients, other data directories or filesystems without
+reliable SQLite locking. Unexpected
 reservation or outcome-persistence failures permanently halt new starts for that
 scheduler, even if storage later recovers; other reserved work can finish and
 attempt to record its outcomes. Run and Resume report the latched failure.
@@ -177,9 +183,9 @@ fabricated completion occurs. Invalid or contradictory executor reports are
 logged and recorded as Unknown with a durable domain pause when possible.
 Do not construct a replacement scheduler to bypass a failure latch.
 Controlled-executor race tests exercise this orchestration, not Docker effects.
-No application startup, recovery invocation, public control or real executor is
-connected; the deferred exclusive-startup/recovery boundary must be established
-before enabling any of them.</p>
+No application startup, recovery presentation, public control or real mutation
+executor is connected. The internal ownership guard does not establish a
+complete application-level startup/recovery boundary.</p>
 <p>For shorter interactive output, use <code>make check QUIET=1</code>.
 Each check announces its start and completion; output is captured and printed
 in full if that check fails. The default remains unchanged. This reduces
