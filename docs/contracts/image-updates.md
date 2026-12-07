@@ -445,8 +445,12 @@ respecting configured image references and existing build/pull policies.
 extending preparation beyond the stopped-service scenarios without wholesale
 source-plugin Update adoption.
 
-**Enforcement:** Not implemented or verified. No image preparation executor or
-readiness tracking exists.
+**Enforcement:** An internal Docker pull primitive submits one parsed image
+reference and optional platform, consumes a bounded Docker progress stream and
+rejects failed or uncertain completion. Fixture tests cover its request and
+stream handling; no live pull or Compose policy fidelity has been verified.
+It is not connected to an Update executor, policy selection, engine binding,
+readiness tracking or the UI. No image preparation workflow is available.
 
 ### UPD-017: Non-Application Preparation Failures Do Not Block Ready Targets
 

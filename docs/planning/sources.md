@@ -99,6 +99,12 @@ It excludes build-based and non-pullable services rather than overriding
 Compose policies. These are bounded support limits, not specification changes
 or proof of Docker-selected fallback behavior on every Engine/image store.
 
+On 2026-12-07 the same revision's `container_spec.md` image, platform and
+pull-policy sections were consulted for the internal Docker pull boundary.
+The specification distinguishes configured references and platform selection
+from policies such as `never`, `build` and timed pulls. The primitive does
+not implement those policies or establish Docker/Compose execution parity.
+
 The follow-up UI slice adds an authenticated, CSRF-protected on-demand check in
 the stack drawer. Inactive registered projects can be inspected under PROJ-002;
 checks do not activate them. Current-root membership and guarded Compose
