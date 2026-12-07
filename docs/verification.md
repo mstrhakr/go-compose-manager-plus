@@ -2955,9 +2955,11 @@ implemented.
 - Focused action race tests passed for real queued checker integration, mixed
   replica outcomes, failure rollback, Engine ID mismatch, preservation of a
   prior observation after a failed check, migration and existing scheduler
-  lane/failure safeguards.
+  lane/failure safeguards. A target-fingerprint test covers image and platform
+  changes versus unrelated environment edits and secret-free payloads.
 - Selected auth migration tests passed. Image-check settings tests passed after
   correcting an upgrade fixture to remove the newer failure-reason column.
-- `go vet ./...` and `go build ./...` passed. A broader local action race run
-  was stopped after more than six minutes without output; it is not a pass.
-  Full `make check` and hosted CI were not run.
+- `go vet ./...`, `go build ./...`, `make check-contracts` and
+  `git diff --check` passed. A broader local action race run was stopped after
+  more than six minutes without output; it is not a pass. Full `make check`
+  and hosted CI were not run.
