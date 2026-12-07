@@ -2910,3 +2910,16 @@ notice, including when a subsequent reservation fails. A scheduler fixture
 verifies that it logs the check ID and safe failure reason before continuing
 the Update, without logging Compose contents. This does not implement public
 failure presentation.
+
+## Running Check Input-Failure Reason (2026-12-07)
+
+Focused action race tests verify that a reserved check's input failure reason
+is persisted without pausing its lane and cannot be attached to a mutation.
+The scheduler passes the reason for resolver input failures to the same outcome
+transaction. This is internal state only; it is not user-visible check
+evidence or production scheduler integration.
+
+- `go test -race -count=1 ./internal/actions -run 'Test(RunningCheckInput|CheckInputFailureReason|UnknownCheckOutcome|FailedReadOnlyCheck|Scheduler|UnresolvableCheck)'`: passed.
+- `go vet ./...`, `go build ./...`, `make check-contracts` and
+  `git diff --check`: passed.
+- Full `make check` and hosted CI were not run for this slice.

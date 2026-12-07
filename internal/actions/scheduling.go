@@ -141,8 +141,15 @@ func (s *Store) claimManual(ctx context.Context) (Job, *types.Project, []QueueNo
 
 // Finish records only an observed result. Unknown does not assert termination.
 func (s *Store) Finish(ctx context.Context, id string, outcome State) error {
+	return s.finish(ctx, id, outcome, "")
+}
+
+func (s *Store) finish(ctx context.Context, id string, outcome State, reason FailureReason) error {
 	if outcome != Succeeded && outcome != Failed && outcome != Unknown {
 		return errors.New("invalid action outcome")
+	}
+	if reason != "" && (outcome != Failed || reason != CheckInputsUnavailable) {
+		return errors.New("invalid action failure reason")
 	}
 	var completed any
 	if outcome != Unknown {
@@ -153,8 +160,8 @@ func (s *Store) Finish(ctx context.Context, id string, outcome State) error {
 		return fmt.Errorf("begin action outcome: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	result, err := tx.ExecContext(ctx, `UPDATE action_jobs SET state = ?, completed_at_ns = ?
-		WHERE id = ? AND state = 'running'`, outcome, completed, id)
+	result, err := tx.ExecContext(ctx, `UPDATE action_jobs SET state = ?, completed_at_ns = ?, failure_reason = ?
+		WHERE id = ? AND state = 'running' AND (? = '' OR action = 'check')`, outcome, completed, reason, id, reason)
 	if err != nil {
 		return fmt.Errorf("record action outcome: %w", err)
 	}
@@ -163,6 +170,16 @@ func (s *Store) Finish(ctx context.Context, id string, outcome State) error {
 		return fmt.Errorf("verify action outcome: %w", err)
 	}
 	if count != 1 {
+		if reason != "" {
+			var runningMutation bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM action_jobs
+				WHERE id = ? AND state = 'running' AND action != 'check')`, id).Scan(&runningMutation); err != nil {
+				return fmt.Errorf("verify action failure reason: %w", err)
+			}
+			if runningMutation {
+				return errors.New("check failure reason cannot be applied to a mutation")
+			}
+		}
 		return ErrJobNotRunning
 	}
 	if outcome != Succeeded {

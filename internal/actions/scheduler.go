@@ -110,6 +110,7 @@ type executionResult struct {
 	id           string
 	outcome      State
 	err          error
+	reason       FailureReason
 	coordination bool
 }
 
@@ -175,7 +176,11 @@ func (s *Scheduler) Run(ctx context.Context) error {
 					if err != nil {
 						if errors.Is(err, ErrCheckInputsUnavailable) || errors.Is(err, ErrCheckContextChanged) ||
 							errors.Is(err, ErrCheckProjectUnavailable) {
-							results <- executionResult{id: job.ID, outcome: Failed, err: errors.New("image check inputs or context changed; check could not start")}
+							var reason FailureReason
+							if errors.Is(err, ErrCheckInputsUnavailable) {
+								reason = CheckInputsUnavailable
+							}
+							results <- executionResult{id: job.ID, outcome: Failed, reason: reason, err: errors.New("image check inputs or context changed; check could not start")}
 						} else {
 							results <- executionResult{id: job.ID, err: errors.New("could not verify reserved image check context"), coordination: true}
 						}
@@ -215,7 +220,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 			if result.err != nil {
 				s.logger.Error("action executor reported an error", "job_id", result.id, "outcome", result.outcome, "error", result.err)
 			}
-			if err := s.store.Finish(executionContext, result.id, result.outcome); err != nil {
+			if err := s.store.finish(executionContext, result.id, result.outcome, result.reason); err != nil {
 				s.halt(fmt.Errorf("persist action %s outcome: %w", result.id, err))
 				stopping = true
 			} else {

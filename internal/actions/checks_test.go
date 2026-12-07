@@ -152,6 +152,7 @@ func TestUnknownCheckOutcomeStillRequiresAcknowledgement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if _, err := f.db.SQL.ExecContext(f.ctx, `UPDATE action_jobs SET state = 'running', project_name = 'example' WHERE id = ?`, check.Job.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -160,5 +161,43 @@ func TestUnknownCheckOutcomeStillRequiresAcknowledgement(t *testing.T) {
 	}
 	if err := f.store.ResumePause(f.ctx, check.Job.ID, false); !errors.Is(err, ErrUncertaintyNotAcknowledged) {
 		t.Fatalf("unknown check resumed without acknowledgement: %v", err)
+	}
+}
+
+func TestRunningCheckInputFailureReasonPersists(t *testing.T) {
+	f := newFixture(t)
+	check, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, _, _, err := f.store.ClaimNext(f.ctx)
+	if err != nil || job.ID != check.Job.ID {
+		t.Fatalf("reserve check = %+v, %v", job, err)
+	}
+	if err := f.store.finish(f.ctx, job.ID, Failed, CheckInputsUnavailable); err != nil {
+		t.Fatal(err)
+	}
+	job, err = f.store.Job(f.ctx, job.ID)
+	if err != nil || job.State != Failed || job.CompletedAt == nil || job.FailureReason != CheckInputsUnavailable {
+		t.Fatalf("failed check = %+v, %v", job, err)
+	}
+	pauses, err := f.store.Pauses(f.ctx)
+	if err != nil || len(pauses) != 0 {
+		t.Fatalf("failed check paused lane = %+v, %v", pauses, err)
+	}
+}
+
+func TestCheckInputFailureReasonCannotBeAppliedToMutation(t *testing.T) {
+	f := newFixture(t)
+	mutation := f.confirm(t, f.prepare(t, f.path, Update), "").Job
+	if _, _, _, err := f.store.ClaimNext(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.finish(f.ctx, mutation.ID, Failed, CheckInputsUnavailable); err == nil || errors.Is(err, ErrJobNotRunning) {
+		t.Fatalf("mutation failure reason should be rejected explicitly: %v", err)
+	}
+	job, err := f.store.Job(f.ctx, mutation.ID)
+	if err != nil || job.State != Running || job.FailureReason != "" {
+		t.Fatalf("mutation changed = %+v, %v", job, err)
 	}
 }

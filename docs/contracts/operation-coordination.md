@@ -1037,7 +1037,9 @@ and refuses a changed project name. Focused fixtures cover changed inputs,
 invalid inputs and unavailable membership. The internal scheduler invokes that
 resolver before passing the model to its executor. Production dispatch and
 invalidation during or after checking remain unimplemented. OPS-028 specifies
-one pre-reservation invalid-input failure scenario.
+one pre-reservation invalid-input failure scenario. If running-check input
+resolution fails, the internal scheduler records the input failure reason with
+the failed outcome; public reporting remains unimplemented.
 
 ### OPS-028: Continue An Update After Check Input Resolution Fails
 
