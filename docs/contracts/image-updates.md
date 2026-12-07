@@ -754,8 +754,9 @@ inconclusive or retaining its prior positive result visibly stale with its
 original checked time and failure indication. Successful evidence for one copy
 does not establish the image or update status of another.
 
-This decision does not settle unsupported services, interrupted checks,
-copy-replacement identity and invalidation, retry timing or retention limits.
+UPD-030 covers the reviewed removed-or-replaced-copy boundary. This decision
+does not settle unsupported services, interrupted checks, other invalidation,
+retry timing or retention limits.
 
 **Approval:** On 2026-12-07 the owner chose to keep successful service results
 and mark failed services stale or inconclusive rather than discard the entire
@@ -768,6 +769,30 @@ partial-result behavior is adopted.
 
 **Enforcement:** Not implemented or verified. The on-demand checker can return
 per-service and per-copy results, but no shared retained evidence exists.
+
+### UPD-030: Treat A Removed Or Replaced Copy's Evidence As History
+
+When a physical container copy that previously showed an available update has
+been removed or replaced before the next check, retain its old result as
+clearly stale historical evidence. That result alone must not enable Update
+for the replacement or imply it has been checked. A successful current result
+for another copy can still establish availability, subject to normal
+confirmation and safety rules.
+
+This decision does not specify how replacement is detected, how long history
+is retained, how unavailable runtime observations are handled, or other
+evidence invalidation cases. UPD-028's configured-target-change scenario
+remains separate.
+
+**Approval:** On 2026-12-07 the owner chose stale history without enabling
+Update for a replacement from the old copy's result alone, rather than
+discarding the result or allowing Update based on it.
+
+**Source provenance:** Direct standalone owner decision; no source-plugin
+replacement or evidence-retention policy is adopted.
+
+**Enforcement:** Not implemented or verified. Shared retained evidence and
+inline Update are not yet available.
 
 ## Dependencies
 

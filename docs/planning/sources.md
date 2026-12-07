@@ -110,6 +110,11 @@ the [verification register](../verification.md#on-demand-published-image-check-u
 
 ## Regular Check And Inline Update Direction (2026-12-04)
 
+On 2026-12-07, the owner chose to retain earlier evidence for a removed or
+replaced container only as stale history, not as the sole basis for Update
+for its replacement. This standalone decision is recorded as UPD-030; detecting
+replacement and retention limits are separate.
+
 On 2026-12-07, the owner chose to fail and visibly report a regular check
 whose Compose inputs cannot be resolved even without a waiting Update, with
 the next regular attempt at the configured interval or a manual retry. This
