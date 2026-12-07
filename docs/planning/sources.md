@@ -110,6 +110,13 @@ the [verification register](../verification.md#on-demand-published-image-check-u
 
 ## Regular Check And Inline Update Direction (2026-12-04)
 
+On 2026-12-07, the owner chose retaining stale prior-positive evidence and
+allowing a normally confirmed Update after a configured image target changes,
+recorded as UPD-028. The clean local Compose Specification revision
+`6b3a2a93e77c30ded1aa8264307e74d1208a6eae` was consulted for the `image`
+and `platform` sections of `container_spec.md`; it does not prescribe manager
+evidence freshness or prove cross-architecture execution support.
+
 For the 2026-12-05 invalid-check-input decision, local Compose Specification
 revision `6b3a2a93e77c30ded1aa8264307e74d1208a6eae` was clean. The bounded
 reading covered `03-compose-file.md` and `12-interpolation.md`: Compose defines

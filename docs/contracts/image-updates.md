@@ -716,6 +716,26 @@ plugin action or stale-evidence behavior.
 **Enforcement:** Not implemented or verified. Inline Update and regular-check
 evidence do not yet exist.
 
+### UPD-028: Keep Earlier Evidence When The Configured Image Target Changes
+
+When a prior check reports an available update and that service's configured
+image reference or platform subsequently changes, retain the earlier result
+with its original checked time and clearly mark it stale. Do not imply the
+new image target has been checked. The inline Update action may remain
+available, subject to its normal confirmation and safety rules. Unrelated
+Compose edits do not by themselves invalidate the result.
+
+**Approval:** On 2026-12-07 the owner chose to retain stale evidence and allow
+Update rather than require a new check after a configured image-target change.
+This does not decide other evidence invalidation, retry, or partial-result
+policies, and does not change the confirmed Update configuration.
+
+**Source provenance:** Direct standalone owner decision, not an adoption of
+source-plugin freshness policy.
+
+**Enforcement:** Not implemented or verified. Retained evidence and inline
+Update are not yet available.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted identity and Compose
