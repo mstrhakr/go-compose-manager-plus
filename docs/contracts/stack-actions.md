@@ -122,7 +122,13 @@ option in the plugin. That source UI and its defaults are not adopted by this
 ordinary Up decision. Local Compose CLI v2.24.1 `up --help` was consulted
 without executing a lifecycle operation.
 
-**Enforcement:** Not implemented or verified.
+**Enforcement:** An internal, unwired Docker Compose SDK Up boundary supports
+only selected services with explicit `pull_policy: never` and local images;
+it refuses builds, providers, models, jobs, image volumes and API-socket
+injection. It is not a public action or a complete implementation of Up.
+The internal scheduler adapter refuses Update and marks uncertain execution
+outcomes Unknown. Fixture tests cover the selected-service SDK invocation,
+not live Engine behavior or complete Compose policy support.
 
 ### ACT-006: Optional Force Recreation In Manual Up
 

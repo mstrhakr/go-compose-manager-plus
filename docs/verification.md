@@ -2982,3 +2982,33 @@ implemented.
   `git diff --check` passed. A broader local action race run was stopped after
   more than six minutes without output; it is not a pass. Full `make check`
   and hosted CI were not run.
+
+## Internal Compose Execution Boundary (2026-12-07)
+
+Docker Compose SDK v5.8.1 is bound to the configured Unix socket without
+loading the host CLI configuration. The internal native Up boundary uses a
+copy of the saved selected project, preserves anonymous volumes on recreation,
+and verifies the expected Engine identity before and after execution. It
+refuses configurations requiring unsupported preparation or credential paths.
+The scheduler adapter rejects Update rather than treating Up as selective-copy
+application, and maps uncertain outcomes to Unknown. This is not production
+scheduler wiring or an implemented Update action.
+
+- `go test -race ./internal/runtime ./internal/actions -run '^TestCompose' -count=1`
+  passed with bounded Go parallelism. A fake Unix-socket Engine exercised the
+  real SDK's create/start requests for one selected service, a delayed mutation
+  response longer than the read-only client's timeout, and failure handling.
+  Other fixtures cover unsupported inputs, engine checks, snapshot copying,
+  Up options and the scheduler adapter's outcome mapping.
+- `go vet ./...`, `go build ./...`, `make docs`, `make check-contracts`,
+  `make check-docs` and `git diff --check` passed.
+- The first `make check-security` found GO-2026-6974 in the SDK dependency
+  graph. OpenTelemetry was upgraded to v1.47.0; the repeated security check
+  reported no vulnerabilities.
+- A disposable image built from the production Dockerfile passed the repository
+  image scan with zero findings; its dedicated validation tag was removed.
+- Full `make check` was stopped during its Go race suite when the dependency
+  vulnerability was found; it is not a pass. No live Docker mutation,
+  native Windows/macOS execution, Update targeting or production UI was
+  verified. Identity checks do not lock out external Docker clients or socket
+  replacement.

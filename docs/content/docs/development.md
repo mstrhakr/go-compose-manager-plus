@@ -50,6 +50,18 @@ evidence; closing/refreshing the drawer discards it. Manual Update is not
 implemented yet. Run
 <code>go test -race ./internal/updates ./internal/runtime -run 'TestRegistry|TestMetadataTransport|TestCheck|TestImageCheck|TestSnapshot'</code>
 for focused fixture checks. These do not establish live Docker pull parity.</p>
+<p>The internal Compose SDK execution boundary implements a narrowly supported
+native Up, not Update. It uses the configured Unix socket and checks the expected
+Engine identity before and after the operation. Only services with an image and
+explicit <code>pull_policy: never</code> are accepted; builds, providers,
+models, jobs, image volumes and API-socket injection are refused. This avoids
+the SDK's implicit credential lookup and unimplemented build/plugin paths.
+Compose can still create or start services during Up, so this boundary must not
+be used for running-copy-only Update. An internal scheduler adapter rejects
+Update and maps uncertain outcomes to the queue's Unknown state; production
+scheduling and action controls are not wired. Run
+<code>go test -race ./internal/runtime ./internal/actions -run '^TestCompose'</code>
+for the fake-engine and guard tests; they are not live Docker validation.</p>
 <p>For populated dashboard screenshots without a Docker connection, run
 <code>npx playwright test tests/e2e/dashboard-preview.spec.js --project=chromium</code>.
 This test renders the real dashboard templates and aggregate-chart builders

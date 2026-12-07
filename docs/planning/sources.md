@@ -105,6 +105,17 @@ The specification distinguishes configured references and platform selection
 from policies such as `never`, `build` and timed pulls. The primitive does
 not implement those policies or establish Docker/Compose execution parity.
 
+For the internal Compose execution boundary, Docker Compose SDK v5.8.1
+`pkg/api/api.go`, `pkg/compose/create.go`, `pkg/compose/pull.go` and
+`internal/registry/desktop.go` were inspected. Native Up reconciles its
+whole supplied model, and the SDK may consult Docker Desktop authentication
+when pulling. The boundary therefore supports only explicit `pull_policy:
+never` without image volumes, builds, providers, models, jobs or API-socket
+injection. It does not expose a credential source or establish safe Update
+targeting. The Compose Specification's `15-profiles.md` was also consulted at
+the same revision: profiles and dependencies describe deployment selection,
+not the manager's running-copy-only Update rule.
+
 The follow-up UI slice adds an authenticated, CSRF-protected on-demand check in
 the stack drawer. Inactive registered projects can be inspected under PROJ-002;
 checks do not activate them. Current-root membership and guarded Compose
