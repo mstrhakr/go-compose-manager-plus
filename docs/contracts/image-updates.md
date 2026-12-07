@@ -42,7 +42,8 @@ entire contract or automatic updates.
   project-file changes. Inaccurate or unsupported target selection must be
   inconclusive under UPD-001.
 - Manual Update prepares eligible images, then applies only to eligible running
-  copies. Stopped and missing containers remain protected; the preparation
+  service copies. Stopped and missing containers remain protected; a service
+  with mixed running/stopped replicas is skipped as a whole; the preparation
   barriers and narrowing-only revalidation remain under UPD-007/008/011 through
   UPD-018.
 - Build-only/unsupported cases require explicit reporting rather than a guessed
@@ -382,11 +383,11 @@ started during preparation was approved.
 **Source provenance:** Direct standalone owner selection of the bounded runtime
 timing proposal; source-plugin execution-time scope is not adopted wholesale.
 
-**Enforcement:** An internal, unwired preparation boundary selects observed
-running copies at execution start and revalidates the same IDs after image
-preparation, excluding stopped, replaced or changed copies. Fixture tests
-cover narrowing and missing identity; no copy-level application or protection
-against concurrent external Docker clients is implemented.
+**Enforcement:** The internal Update executor selects observed running copies
+at execution start and revalidates the complete service replica set after image
+preparation. It excludes stopped, replaced, added or otherwise changed service
+sets before using the bounded service-level SDK application. Production wiring
+and protection against concurrent external Docker clients are not implemented.
 
 ### UPD-015: Include Defined Running Services From Inactive Profiles
 
@@ -412,8 +413,10 @@ without creating or starting other inactive-profile services.
 it does not require this manager Update policy or prove executor support.
 Source STK-PROFILES-05's broader proposal is not adopted wholesale.
 
-**Enforcement:** Not implemented or verified. Snapshot fidelity and executor
-targeting must preserve the no-additional-deployment boundary.
+**Enforcement:** The internal executor explicitly enables only selected
+inactive-profile services, then narrows the project model to those targets.
+Focused SDK-model and fake-Engine tests cover this boundary; production wiring
+and live Engine behavior remain unverified.
 
 ### UPD-016: Prepare Eligible Images Across All Defined Services
 
@@ -460,11 +463,11 @@ speculatively. It uses the saved platform or saved default platform, checks
 Engine identity and records per-service prepared, failed, unsupported or
 uncertain results. Timed policies, builds, models and dependent-image
 arrangements remain unsupported. Shared references with conflicting policies
-or platforms are refused together. Focused fixtures cover targeting, failure
-and the Docker HTTP boundaries. An opt-in internal scheduler executor persists
-preparation results with the job outcome; production startup and presentation
-are not wired. Retention and cleanup are not implemented. Live pull, full
-Compose policy fidelity, application and UI integration remain unverified or
+or platforms are refused together. Focused fixtures cover targeting, failure and the Docker HTTP boundaries. An
+opt-in internal scheduler executor persists preparation and application results
+with the job outcome; production startup and presentation are not wired.
+Retention and cleanup are not implemented. Live pull, full Compose policy
+fidelity, production application and UI integration remain unverified or
 absent.
 
 ### UPD-017: Non-Application Preparation Failures Do Not Block Ready Targets
@@ -485,30 +488,40 @@ application scope.
 
 This settles the running-web/never-deployed-worker example, without changing
 UPD-013's partial application-failure behavior or promising automatic rollback.
-Exact terminal-state representation and other preparation failures remain to
-design or verify.
 
 **Approval:** On 2026-11-26 the owner selected applying web after its preparation
 succeeds despite a non-application worker's download failure, with prominent
 failure and incomplete-preparation reporting. Preparation failure of an
-application target continues to block all container application.
+application target continues to block all container application. On 2026-12-07
+the owner selected a distinct `partial` terminal outcome when eligible services
+apply but non-target preparation fails; this outcome records applied services
+and does not pause the stack's action lane.
 
 **Source provenance:** Direct standalone owner selection, extending the broader
 UPD-016 preparation scope without superseding UPD-012's two-application-target
 failure barrier.
 
-**Enforcement:** The internal preparation report blocks application if a
-revalidated target's image preparation did not succeed, and retains failures
-for services outside that target set. No application or user-facing failure
-reporting is wired; no complete Update outcome is claimed.
+**Enforcement:** The internal Update executor blocks application if a
+revalidated target's image preparation did not succeed, but may apply eligible
+services despite a non-target preparation failure. It records `partial` with
+applied-service and preparation details; this terminal state does not pause the
+action lane. User-facing reporting is not wired.
 
 ### UPD-018: Guarded Running-Copy And Dependency Application
 
 Ordinary manual Update applies only eligible running container copies under
-UPD-014, including eligible inactive-profile services under UPD-015. For a
-service with two running copies and one deliberately stopped copy, update the
-running copies while preserving the stopped copy. Do not expand application
-through dependencies into stopped, missing or otherwise excluded services.
+UPD-014, including eligible inactive-profile services under UPD-015. If any
+existing non-one-off replicas of a service are running/stopped mixed when Update
+begins, skip that entire service: do not recreate or start any of its replicas.
+Continue independently with other eligible services. Prepare images as
+specified by UPD-016, but do not report the mixed service as applied.
+
+Recheck the service's complete existing replica set before application. If a
+replica stops, starts, is replaced, is added or disappears during preparation,
+skip that whole service rather than applying a service-scoped Compose Up to a
+changed set. For an eligible all-running service, constrain Compose Up to its
+observed replica count. Do not expand application through dependencies into
+stopped, missing or otherwise excluded services.
 
 If the selected executor cannot safely preserve that application boundary,
 explicitly decline the affected application rather than starting protected
@@ -524,15 +537,23 @@ to turn ordinary Update into Up. Automatic updating is deferred.
 
 **Approval:** On 2026-11-26 the owner approved guarded running-copy-only Update,
 no dependency scope expansion and explicit refusal where safe execution is
-unsupported, as part of the remaining prototype policy package.
+unsupported, as part of the remaining prototype policy package. On 2026-12-07
+the owner amended the mixed-replica case to skip the entire mixed service while
+allowing other eligible services to proceed. This bounded decision adopts only
+the observed mixed-service skip rule, not the source plugin's include-stopped
+option or other execution policies.
 
-**Source provenance:** Direct standalone approval; no claim that a particular
-Compose SDK already supports selective-copy application.
+**Source provenance:** Direct standalone approval and amendment. The local
+Compose plugin at `495e46b5839c962a28cdea4675c400de4616c56f` independently skips
+mixed running/stopped services by default; that observation motivated the
+amendment but does not transfer its broader contract or implementation.
 
-**Enforcement:** The opt-in preparation-only scheduler executor declines
-application for eligible targets and records the refusal; it does not update
-any containers. This is not a complete implementation of running-copy Update.
-Production wiring, user-facing reporting and live behavior remain unverified.
+**Enforcement:** Internal preparation excludes mixed services and any service
+whose complete replica set changes during image preparation. An internal SDK
+boundary narrows application to explicit services, discards unneeded project
+resources, disables dependency expansion, pins observed scale and uses
+`pull_policy: never`. Production wiring and live Docker behavior remain
+unverified.
 
 ### UPD-019: Regular Read-Only Checks Cover Available In-Root Stacks
 
@@ -906,6 +927,17 @@ inline Update are not yet available.
   the never-deployed worker while updating the existing web service.
 - In the UPD-008 mixed-service example, image preparation leaves the stopped
   importer container unchanged and is not reported as applied to it.
+- If web has two running replicas and one stopped replica when Update begins,
+  all web replicas remain unchanged and web is reported as skipped; an
+  independent eligible service may still update.
+- If an independent service applies while another service is skipped for mixed
+  replicas, the completed job reports the applied service and the skipped
+  service; it is not paused as a failed action.
+- If web applies while a non-target worker's preparation fails, the job is
+  `partial`, records web as applied and the worker failure, and does not pause
+  the stack's action lane.
+- If an eligible service's replica set changes during preparation, no replica
+  of that service is applied. Other eligible, unchanged services may proceed.
 - A targeted update-and-start choice identifies its service scope and is not
   presented as the same action as stack-level Pull & Up.
 - A service-level update-and-start request follows Compose dependency handling

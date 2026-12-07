@@ -144,14 +144,25 @@ requirements.
 
 The source implementation skips an entire service when its replicas are a
 running/stopped mix by default; its manual include-stopped option can instead
-recreate and start all existing replicas. Standalone UPD-018 instead approves
-updating eligible running copies while preserving stopped copies in the same
-service. The plugin's service-scoped Compose Up plan therefore cannot be
-transferred verbatim to satisfy that standalone physical-copy guarantee.
+recreate and start all existing replicas. On 2026-12-07 the owner amended
+standalone UPD-018 to adopt only the default mixed-service skip rule. The
+include-stopped option and other plugin policies remain unadopted. The plugin's
+service-scoped Compose Up plan is not evidence that the standalone executor
+preserves physical-copy or dependency boundaries.
 Docker Compose SDK v5.8.1 `pkg/api/api.go` explicitly states that
 `CreateOptions.Services` does not restrict convergence; callers must narrow the
 project model. Narrowing a model still selects services, not individual
 physical copies.
+
+For the bounded SDK application work, the clean local Compose Specification at
+`6b3a2a93e77c30ded1aa8264307e74d1208a6eae` was consulted on 2026-12-07:
+`05-services.md` describes services as independently scalable/replaced and
+defines the default service `scale`; `06-networks.md` and `07-volumes.md`
+describe project resources explicitly referenced by services. These chapters
+do not define manager Update eligibility or guarantee selective-copy behavior.
+The SDK API contract and v5.8.1 `WithSelectedServices`/`WithoutUnnecessaryResources`
+implement the bounded service and resource scope; this remains an implementation
+choice, not a Compose Specification guarantee.
 
 The internal Update preparation boundary consults Compose SDK v5.8.1
 `pkg/compose/pull.go` and clean Compose Specification revision
