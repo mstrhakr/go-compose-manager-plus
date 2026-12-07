@@ -142,7 +142,11 @@ func (s *Store) reserveCheck(ctx context.Context, c checkCandidate, name string)
 	if running >= settings.Workers {
 		return Job{}, ErrNoEligibleJob
 	}
-	if _, err := scanJob(tx.QueryRowContext(ctx, eligibleManualJob)); err == nil {
+	available, err := updateResultCapacityAvailable(ctx, tx)
+	if err != nil {
+		return Job{}, err
+	}
+	if _, err := scanJob(tx.QueryRowContext(ctx, eligibleManualJob, available, false)); err == nil {
 		return Job{}, errManualReady
 	} else if !errors.Is(err, ErrJobNotFound) {
 		return Job{}, err

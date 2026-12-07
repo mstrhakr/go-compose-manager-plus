@@ -466,7 +466,8 @@ arrangements remain unsupported. Shared references with conflicting policies
 or platforms are refused together. Focused fixtures cover targeting, failure and the Docker HTTP boundaries. An
 opt-in internal scheduler executor persists preparation and application results
 with the job outcome; production startup and presentation are not wired.
-Retention and cleanup are not implemented. Live pull, full Compose policy
+UPD-031 bounds result payloads under pressure; ordinary retention expiry and
+public presentation remain unimplemented. Live pull, full Compose policy
 fidelity, production application and UI integration remain unverified or
 absent.
 
@@ -872,9 +873,11 @@ When storage pressure requires reclaiming detailed manual Update results,
 discard the oldest completed Update details first. Retain the job's outcome
 independently and indicate that its details are unavailable; do not imply that
 the Update was wholly successful or that its details never existed. Protect
-details for unacknowledged unknown outcomes. If enough space cannot be made
-available without discarding protected evidence, wait or explicitly reject a
-new Update before execution rather than losing its result after mutation.
+details for unacknowledged unknown outcomes. After acknowledgement, those
+details may be evicted under pressure; the outcome remains unknown. If enough
+space cannot be made available without discarding protected evidence, wait or
+explicitly reject a new Update before execution rather than losing its result
+after mutation.
 
 Start with a total budget of 32 MiB for stored Update-result payloads and
 reserve up to the existing 1 MiB per-result limit for each running Update
@@ -883,20 +886,38 @@ or filesystem quota. It is separate from the command-output budget.
 
 This decision concerns Update preparation/application result details, not
 command output or image-check evidence. OPS-012 separately owns completed-job
-history, and OPS-005 owns command output. Ordinary expiry, treatment of
-acknowledged unknown results and the exact waiting or rejection mechanism remain
-undecided.
+history, and OPS-005 owns command output. Ordinary expiry and the exact waiting
+or rejection mechanism remain undecided.
 
 **Approval:** On 2026-12-07 the owner selected discarding oldest completed
 Update details under pressure, retaining the job outcome and indicating
 unavailable details, with protection for unacknowledged unknown outcomes. The
 owner then selected the proposed starting 32 MiB payload budget and per-running
-Update reservation.
+Update reservation, and allowed acknowledged unknown details to be evicted
+under pressure without changing the unknown outcome.
 
 **Source provenance:** Direct standalone owner decision; no source-plugin
 result-retention policy is adopted.
 
-**Enforcement:** Not implemented or verified.
+**Enforcement:** The internal queue atomically reserves result capacity before
+starting Update. It marks and evicts oldest completed details first, followed by
+acknowledged unknown details ordered by job creation time; existing unknown
+records do not retain a completion timestamp. Unacknowledged unknown results are
+protected. A capacity-blocked Update stays pending with an explicit queue notice
+while independent jobs can proceed. Readers distinguish evicted details from
+results that were never recorded. Oversized application reports are refused
+before Compose application. Ordinary expiry, public presentation and production
+scheduler wiring remain unimplemented.
+
+**Verification (2026-12-07):** Focused action and migration tests cover exact
+budget accounting, concurrent reservations, rollback, protected and acknowledged
+unknown results, recovery, and oversized reports. The guarded Update live-Docker
+fixture passed after the report-size preflight was added. `make check` passed
+its Go, build, unit and HTTP stages but had four browser failures: two previously
+reproduced WebKit timeline timeouts, one WebKit observability timeout and one
+Chromium sidebar scrolling failure. The latter two passed in isolated reruns;
+179 browser cases passed and 9 were skipped in the full run. These checks do
+not verify production wiring, ordinary expiry or public presentation.
 
 ## Dependencies
 

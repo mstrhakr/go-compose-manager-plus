@@ -86,8 +86,14 @@ services and atomically saves the preparation/application report with the job
 outcome. Successful partial application is recorded as <code>partial</code>
 without pausing the action lane; uncertain Compose execution is
 <code>unknown</code>. The report excludes configured image references and raw
-errors. Results have a per-job limit but no total retention budget or cleanup,
-so this is not ready for production wiring. A bounded live-Docker fixture
+errors. The queue reserves 1 MiB per running Update against a separate 32 MiB
+result-payload budget before execution. Under pressure it evicts oldest completed
+details first, then acknowledged unknown details, while preserving job outcomes
+and marking evictions. Unknown results remain protected until acknowledgement;
+when capacity remains unavailable the Update stays pending and unrelated work
+can proceed. Oversized reports are explicitly refused before application.
+This is not a filesystem quota, ordinary result expiry is not implemented, and
+the public unavailable-details presentation is not wired. A bounded live-Docker fixture
 checks service-scoped convergence and revalidation; it does not prove safety
 against concurrent external clients. Run
 <code>go test -race ./internal/actions -run 'TestPrepareUpdate|TestComposeUpdateExecutor|TestSchedulerPersistsPartialUpdateWithoutPausingLane|TestUpdatePreparationOutcomeAndResultAreAtomic'</code>

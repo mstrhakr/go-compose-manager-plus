@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -145,6 +146,53 @@ func TestComposeUpdateExecutorBlocksTargetPreparationFailure(t *testing.T) {
 	if state != Failed || !errors.Is(err, ErrUpdateIncomplete) || applier.calls != 0 ||
 		len(report.ApplicationTargets) != 1 || !report.ApplicationBlocked {
 		t.Fatalf("target preparation failure was not a barrier: state=%s report=%+v calls=%d err=%v", state, report, applier.calls, err)
+	}
+}
+
+func TestComposeUpdateExecutorRefusesApplicationWhenResultCannotFit(t *testing.T) {
+	serviceName := strings.Repeat("a", 400)
+	copies := make([]runtime.Container, 1800)
+	for i := range copies {
+		copies[i] = updateCopy(fmt.Sprintf("container-%04d", i), serviceName, "running")
+	}
+	project := &types.Project{Name: "stack", Services: types.Services{serviceName: updateService("web:v1")}}
+	docker := &updateRuntimeFixture{engine: "engine", snapshots: []*runtime.Snapshot{
+		updateSnapshot(copies...), updateSnapshot(copies...),
+	}}
+	applier := &updateApplierFixture{}
+
+	state, report, err := ComposeUpdateExecutor(docker, applier)(t.Context(), updateJob(), project)
+	if state != Failed || !errors.Is(err, ErrUpdateResultTooLarge) || applier.calls != 0 || !report.ApplicationBlocked {
+		t.Fatalf("oversized result did not block application: state=%s report=%+v calls=%d err=%v", state, report, applier.calls, err)
+	}
+	if _, err := makeUpdatePreparationResult(report, err); err != nil {
+		t.Fatalf("refusal result cannot be persisted: %v", err)
+	}
+}
+
+func TestOversizedUncertainPreparationRemainsUnknown(t *testing.T) {
+	serviceName := strings.Repeat("a", 400)
+	copies := make([]runtime.Container, 3000)
+	for i := range copies {
+		copies[i] = updateCopy(fmt.Sprintf("container-%04d", i), serviceName, "running")
+	}
+	project := &types.Project{Name: "stack", Services: types.Services{serviceName: updateService("web:v1")}}
+	docker := &updateRuntimeFixture{
+		engine: "engine", snapshots: []*runtime.Snapshot{updateSnapshot(copies...)},
+		pullErr: map[string]error{"web:v1": errors.New("connection lost")},
+	}
+	applier := &updateApplierFixture{}
+	state, report, err := ComposeUpdateExecutor(docker, applier)(t.Context(), updateJob(), project)
+	if state != Unknown || !errors.Is(err, ErrUpdateResultTooLarge) || !errors.Is(err, ErrUpdateUncertain) || applier.calls != 0 {
+		t.Fatalf("uncertain oversized preparation: state=%s calls=%d err=%v", state, applier.calls, err)
+	}
+	payload, err := makeUpdatePreparationResult(report, err)
+	if err != nil {
+		t.Fatalf("uncertain outcome cannot be persisted: %v", err)
+	}
+	var result UpdatePreparationResult
+	if err := json.Unmarshal(payload, &result); err != nil || result.Reason != "result_too_large" {
+		t.Fatalf("oversized result reason was not recorded: %+v, %v", result, err)
 	}
 }
 

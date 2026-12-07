@@ -66,6 +66,7 @@ var (
 	ErrConfirmationExpired        = errors.New("action confirmation expired; prepare and review a new confirmation")
 	ErrAdmissionHistoryFull       = errors.New("protected canceled action history is full; wait for confirmation expiry")
 	ErrCheckContextChanged        = errors.New("image check project or runtime identity changed; retry the check")
+	ErrUpdateResultBudget         = errors.New("Update is waiting for result storage capacity")
 )
 
 type Options struct {

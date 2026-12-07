@@ -103,6 +103,27 @@ func TestMigrateV15PreservesUpdateEvidenceAndAllowsPartialState(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_foreign_key_check`).Scan(&violations); err != nil || violations != 0 {
 		t.Fatalf("foreign keys after migration: violations=%d err=%v", violations, err)
 	}
+	tx, err = db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateV16(ctx, tx); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	var evicted int
+	if err := db.QueryRowContext(ctx, `SELECT update_result_evicted FROM action_jobs WHERE id = 'job'`).Scan(&evicted); err != nil || evicted != 0 {
+		t.Fatalf("migration changed existing result marker: marker=%d err=%v", evicted, err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM update_preparation_results WHERE job_id = 'job'`).Scan(&prepared); err != nil || prepared != 1 {
+		t.Fatalf("migration lost Update evidence: count=%d err=%v", prepared, err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE action_jobs SET update_result_evicted = 2 WHERE id = 'job'`); err == nil {
+		t.Fatal("invalid eviction marker accepted")
+	}
 }
 
 func TestOpenDatabaseMigratesV6ActionStateWithoutChangingExistingData(t *testing.T) {

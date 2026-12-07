@@ -20,7 +20,11 @@ type UpdateApplier interface {
 }
 
 func ComposeUpdateExecutor(docker UpdateRuntime, applier UpdateApplier) UpdateExecutor {
-	return func(ctx context.Context, job Job, project *types.Project) (State, UpdatePreparation, error) {
+	return func(ctx context.Context, job Job, project *types.Project) (outcome State, report UpdatePreparation, resultErr error) {
+		attempted := false
+		defer func() {
+			boundUpdateResult(&outcome, &report, &resultErr, attempted)
+		}()
 		report, err := PrepareUpdate(ctx, job, project, docker)
 		if err != nil {
 			if errors.Is(err, ErrUpdateUncertain) {
@@ -44,6 +48,17 @@ func ComposeUpdateExecutor(docker UpdateRuntime, applier UpdateApplier) UpdateEx
 		for _, target := range report.ApplicationTargets {
 			targets = append(targets, runtime.UpdateService{Name: target.Service, Replicas: target.Replicas})
 		}
+		largestResult := report
+		largestResult.AppliedServices = make([]string, 0, len(report.ApplicationTargets))
+		for _, target := range report.ApplicationTargets {
+			largestResult.AppliedServices = append(largestResult.AppliedServices, target.Service)
+		}
+		if _, err := makeUpdatePreparationResult(largestResult, runtime.ErrComposeEngineUnverified); errors.Is(err, ErrUpdateResultTooLarge) {
+			return Failed, UpdatePreparation{ApplicationBlocked: true}, ErrUpdateResultTooLarge
+		} else if err != nil {
+			return Failed, report, err
+		}
+		attempted = true
 		if err := applier.ApplyUpdate(ctx, job.EngineID, project, targets); err != nil {
 			if errors.Is(err, runtime.ErrComposeOutcomeUncertain) {
 				return Unknown, report, err
@@ -75,7 +90,10 @@ func updatePreparationIncomplete(report UpdatePreparation) bool {
 // PreparationOnlyUpdateExecutor preserves the no-application behavior for
 // schedulers that are configured without a Compose application boundary.
 func PreparationOnlyUpdateExecutor(docker UpdateRuntime) UpdateExecutor {
-	return func(ctx context.Context, job Job, project *types.Project) (State, UpdatePreparation, error) {
+	return func(ctx context.Context, job Job, project *types.Project) (outcome State, report UpdatePreparation, resultErr error) {
+		defer func() {
+			boundUpdateResult(&outcome, &report, &resultErr, false)
+		}()
 		report, err := PrepareUpdate(ctx, job, project, docker)
 		if err != nil {
 			if errors.Is(err, ErrUpdateUncertain) {
@@ -88,6 +106,7 @@ func PreparationOnlyUpdateExecutor(docker UpdateRuntime) UpdateExecutor {
 				return Failed, report, ErrUpdateIncomplete
 			}
 		}
+
 		if report.ApplicationBlocked || len(report.ExcludedTargets) > 0 {
 			return Failed, report, ErrUpdateIncomplete
 		}
@@ -96,4 +115,17 @@ func PreparationOnlyUpdateExecutor(docker UpdateRuntime) UpdateExecutor {
 		}
 		return Succeeded, report, nil
 	}
+}
+
+func boundUpdateResult(outcome *State, report *UpdatePreparation, err *error, attempted bool) {
+	if _, encodeErr := makeUpdatePreparationResult(*report, *err); !errors.Is(encodeErr, ErrUpdateResultTooLarge) {
+		return
+	}
+	if *outcome == Unknown || attempted {
+		*outcome = Unknown
+	} else {
+		*outcome = Failed
+	}
+	*report = UpdatePreparation{ApplicationBlocked: !attempted}
+	*err = errors.Join(ErrUpdateResultTooLarge, *err)
 }

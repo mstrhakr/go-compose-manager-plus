@@ -246,6 +246,9 @@ func TestFailureReasonMigrationPreservesPendingCheck(t *testing.T) {
 	if _, err := tx.ExecContext(f.ctx, `DROP TABLE image_check_observations`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := tx.ExecContext(f.ctx, `ALTER TABLE action_jobs DROP COLUMN update_result_evicted`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := tx.ExecContext(f.ctx, `ALTER TABLE action_jobs DROP COLUMN failure_reason`); err != nil {
 		t.Fatal(err)
 	}

@@ -10,8 +10,10 @@ import (
 	"github.com/compose-spec/compose-go/v2/types"
 )
 
-const eligibleManualJob = `SELECT ` + jobColumns + ` FROM action_jobs j
+const eligibleManualJobs = `SELECT ` + jobColumns + ` FROM action_jobs j
 	WHERE j.state = 'pending' AND j.action != 'check'
+	AND (j.action != 'update' OR ? = 1)
+	AND (? = 0 OR j.action = 'update')
 	AND EXISTS (
 		SELECT 1 FROM discovered_projects p JOIN discovery_settings d ON d.id = 1 AND d.root = p.root
 		WHERE p.path = j.path AND p.root = j.root AND p.active = 1
@@ -32,7 +34,9 @@ const eligibleManualJob = `SELECT ` + jobColumns + ` FROM action_jobs j
 		WHERE (p.reason = 'unknown' AND p.path = j.path)
 			OR (p.engine_id = j.engine_id AND p.project_name = j.project_name)
 	)
-	ORDER BY j.queue_position, j.id LIMIT 1`
+	ORDER BY j.queue_position, j.id`
+
+const eligibleManualJob = eligibleManualJobs + ` LIMIT 1`
 
 // ClaimNext reserves an eligible job and reports pending or newly failed jobs.
 // Check jobs have no saved configuration; their reservation owner must call
@@ -114,7 +118,32 @@ func (s *Store) claimManual(ctx context.Context) (Job, *types.Project, []QueueNo
 	if running >= settings.Workers {
 		return Job{}, nil, blocked, ErrNoEligibleJob
 	}
-	job, err := scanJob(tx.QueryRowContext(ctx, eligibleManualJob))
+	available, err := updateResultCapacityAvailable(ctx, tx)
+	if err != nil {
+		return Job{}, nil, blocked, err
+	}
+	if !available {
+		rows, err := tx.QueryContext(ctx, eligibleManualJobs, true, true)
+		if err != nil {
+			return Job{}, nil, blocked, fmt.Errorf("read Updates waiting for result capacity: %w", err)
+		}
+		for rows.Next() {
+			waiting, err := scanJob(rows)
+			if err != nil {
+				_ = rows.Close()
+				return Job{}, nil, blocked, err
+			}
+			blocked = append(blocked, QueueNotice{ID: waiting.ID, State: Pending, Reason: ErrUpdateResultBudget})
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return Job{}, nil, blocked, fmt.Errorf("read Updates waiting for result capacity: %w", err)
+		}
+		if err := rows.Close(); err != nil {
+			return Job{}, nil, blocked, fmt.Errorf("close Updates waiting for result capacity: %w", err)
+		}
+	}
+	job, err := scanJob(tx.QueryRowContext(ctx, eligibleManualJob, available, false))
 	if errors.Is(err, ErrJobNotFound) {
 		return Job{}, nil, blocked, ErrNoEligibleJob
 	}
@@ -124,6 +153,11 @@ func (s *Store) claimManual(ctx context.Context) (Job, *types.Project, []QueueNo
 	project, err := configuration(ctx, tx, job.ID)
 	if err != nil {
 		return Job{}, nil, blocked, err
+	}
+	if job.Action == Update {
+		if err := reserveUpdateResultCapacity(ctx, tx); err != nil {
+			return Job{}, nil, blocked, err
+		}
 	}
 	result, err = tx.ExecContext(ctx, `UPDATE action_jobs SET state = 'running' WHERE id = ? AND state = 'pending'`, job.ID)
 	if err != nil {

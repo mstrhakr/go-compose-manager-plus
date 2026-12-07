@@ -74,6 +74,9 @@ func TestSettingsUpgradePreservesExistingApplicationState(t *testing.T) {
 	if _, err := database.SQL.ExecContext(ctx, `DROP TABLE image_check_settings`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := database.SQL.ExecContext(ctx, `ALTER TABLE action_jobs DROP COLUMN update_result_evicted`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := database.SQL.ExecContext(ctx, `ALTER TABLE action_jobs DROP COLUMN failure_reason`); err != nil {
 		t.Fatal(err)
 	}
