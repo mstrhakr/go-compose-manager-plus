@@ -748,13 +748,20 @@ UPD-026. A service failure does not turn its result into a current-image
 result. UPD-027 and UPD-028 continue to govern when prior positive evidence
 may offer a normally confirmed Update.
 
-This decision does not settle mixed outcomes among physical copies of one
-service, unsupported services, interrupted checks, other invalidation cases,
-retry timing or retention limits.
+The same principle applies when physical copies of one service have mixed
+results: keep successful copy results, while showing a failed copy as
+inconclusive or retaining its prior positive result visibly stale with its
+original checked time and failure indication. Successful evidence for one copy
+does not establish the image or update status of another.
+
+This decision does not settle unsupported services, interrupted checks,
+copy-replacement identity and invalidation, retry timing or retention limits.
 
 **Approval:** On 2026-12-07 the owner chose to keep successful service results
 and mark failed services stale or inconclusive rather than discard the entire
 mixed check.
+After discussing replicas that can run different image IDs, the owner also
+selected retaining successful copy results in a mixed service check.
 
 **Source provenance:** Direct standalone owner decision; no source-plugin
 partial-result behavior is adopted.

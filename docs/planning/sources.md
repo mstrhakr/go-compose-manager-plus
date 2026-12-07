@@ -112,8 +112,9 @@ the [verification register](../verification.md#on-demand-published-image-check-u
 
 On 2026-12-07, the owner chose to retain successful service results in a mixed
 regular check and show failed services as stale or inconclusive, recorded as
-UPD-029. This is manager evidence policy, not a Compose specification or
-source-plugin requirement.
+UPD-029. The owner also chose the same approach for mixed physical-copy results.
+This is manager evidence policy, not a Compose specification or source-plugin
+requirement.
 
 On 2026-12-07, the owner chose retaining stale prior-positive evidence and
 allowing a normally confirmed Update after a configured image target changes,

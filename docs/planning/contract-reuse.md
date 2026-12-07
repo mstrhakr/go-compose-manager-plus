@@ -149,8 +149,9 @@ UPD-027 allows the inline Update action in that prior-positive scenario without
 changing existing action safety, confirmation or eligibility rules.
 UPD-028 keeps an earlier positive result visibly stale when its configured
 image reference or platform changes, while allowing normal confirmed Update.
-UPD-029 retains successful service results from mixed regular checks while
-failed services remain stale or inconclusive; mixed per-copy outcomes remain open.
+UPD-029 retains successful service and physical-copy results from mixed regular
+checks while failed results remain stale or inconclusive; replacement identity
+and invalidation remain open.
 OPS-022 directs scheduled and manual image checks through the shared action
 queue and its worker limit; it does not adopt plugin coordination behavior.
 OPS-023 queues a scheduled check behind a running same-stack mutation.
