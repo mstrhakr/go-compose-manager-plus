@@ -112,8 +112,9 @@ the [verification register](../verification.md#on-demand-published-image-check-u
 
 On 2026-12-07, the owner chose to retain earlier evidence for a removed or
 replaced container only as stale history, not as the sole basis for Update
-for its replacement. This standalone decision is recorded as UPD-030; detecting
-replacement and retention limits are separate.
+for its replacement. The owner selected up to 24 hours for that copy history.
+This standalone decision is recorded as UPD-030; detecting replacement and
+storage limits are separate.
 
 On 2026-12-07, the owner chose to fail and visibly report a regular check
 whose Compose inputs cannot be resolved even without a waiting Update, with

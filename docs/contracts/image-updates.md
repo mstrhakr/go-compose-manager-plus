@@ -777,16 +777,19 @@ been removed or replaced before the next check, retain its old result as
 clearly stale historical evidence. That result alone must not enable Update
 for the replacement or imply it has been checked. A successful current result
 for another copy can still establish availability, subject to normal
-confirmation and safety rules.
+confirmation and safety rules. Retain removed or replaced copy history for up
+to 24 hours; this limit does not apply to the latest result for an existing
+copy or to the stale positive result retained after a failed check.
 
-This decision does not specify how replacement is detected, how long history
-is retained, how unavailable runtime observations are handled, or other
-evidence invalidation cases. UPD-028's configured-target-change scenario
-remains separate.
+This decision does not specify how replacement is detected, storage limits,
+how unavailable runtime observations are handled, or other evidence
+invalidation cases. UPD-028's configured-target-change scenario remains
+separate.
 
 **Approval:** On 2026-12-07 the owner chose stale history without enabling
 Update for a replacement from the old copy's result alone, rather than
-discarding the result or allowing Update based on it.
+discarding the result or allowing Update based on it. The owner selected up
+to 24 hours of removed or replaced copy history.
 
 **Source provenance:** Direct standalone owner decision; no source-plugin
 replacement or evidence-retention policy is adopted.

@@ -152,7 +152,8 @@ image reference or platform changes, while allowing normal confirmed Update.
 UPD-029 retains successful service and physical-copy results from mixed regular
 checks while failed results remain stale or inconclusive. UPD-030 treats a
 removed or replaced copy's earlier evidence as history rather than enabling
-Update for its replacement; other invalidation remains open.
+Update for its replacement, retained for up to 24 hours; other invalidation
+remains open.
 OPS-022 directs scheduled and manual image checks through the shared action
 queue and its worker limit; it does not adopt plugin coordination behavior.
 OPS-023 queues a scheduled check behind a running same-stack mutation.
