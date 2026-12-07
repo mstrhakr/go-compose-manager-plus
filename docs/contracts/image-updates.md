@@ -448,7 +448,7 @@ respecting configured image references and existing build/pull policies.
 extending preparation beyond the stopped-service scenarios without wholesale
 source-plugin Update adoption.
 
-**Enforcement:** An internal, unwired preparation boundary invokes the Docker
+**Enforcement:** An internal preparation boundary invokes the Docker
 pull primitive for defined active and inactive services with an image, no build
 or provider, and omitted or `always` pull policy. It uses the saved platform
 or saved default platform, checks Engine identity and records per-service
@@ -456,8 +456,11 @@ prepared, failed, unsupported or uncertain results. Other policies, builds,
 models and dependent-image arrangements are explicitly unsupported, not
 silently overridden. Shared references with conflicting policies or platforms
 are refused together. Focused fixtures cover targeting, failure and the real
-Docker HTTP boundaries; live pull, full Compose policy fidelity, application,
-durable reporting and UI integration remain unverified or absent.
+Docker HTTP boundaries. An opt-in internal scheduler executor persists
+preparation results with the job outcome; production startup and presentation
+are not wired. Retention and cleanup are not implemented. Live pull, full
+Compose policy fidelity, application and UI integration remain unverified or
+absent.
 
 ### UPD-017: Non-Application Preparation Failures Do Not Block Ready Targets
 
@@ -521,7 +524,10 @@ unsupported, as part of the remaining prototype policy package.
 **Source provenance:** Direct standalone approval; no claim that a particular
 Compose SDK already supports selective-copy application.
 
-**Enforcement:** Not implemented or verified.
+**Enforcement:** The opt-in preparation-only scheduler executor declines
+application for eligible targets and records the refusal; it does not update
+any containers. This is not a complete implementation of running-copy Update.
+Production wiring, user-facing reporting and live behavior remain unverified.
 
 ### UPD-019: Regular Read-Only Checks Cover Available In-Root Stacks
 

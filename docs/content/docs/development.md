@@ -69,9 +69,13 @@ retains per-service preparation failures and blocks application when a
 remaining target failed preparation. Only omitted or <code>always</code> pull
 policy is currently supported, and build-based and dependent-image arrangements
 are explicitly unsupported. This internal code does not apply container updates
-or expose an Update button. Run
-<code>go test -race ./internal/actions -run '^TestPrepareUpdate'</code> for
-focused fixture checks.</p>
+or expose an Update button. An opt-in scheduler executor saves the bounded
+preparation report atomically with the outcome, refuses container application,
+and records uncertain pulls as Unknown. The report excludes configured image
+references and raw errors. Results have a per-job limit but no total retention
+budget or cleanup, so this is not ready for production wiring. Run
+<code>go test -race ./internal/actions -run 'TestPrepareUpdate|TestSchedulerRecordsPreparationWithoutApplyingContainers|TestUpdatePreparationOutcomeAndResultAreAtomic'</code>
+for focused fixture checks.</p>
 <p>For populated dashboard screenshots without a Docker connection, run
 <code>npx playwright test tests/e2e/dashboard-preview.spec.js --project=chromium</code>.
 This test renders the real dashboard templates and aggregate-chart builders
@@ -177,7 +181,7 @@ independently of job history. Internal resume removes only the selected pause;
 an unknown outcome requires explicit acknowledgement, without changing its
 recorded outcome. Callers must authenticate and present the uncertainty warning;
 there is no public resume control. These primitives are not wired to public
-actions or a Docker executor. The internal scheduler below adds runtime queue
+actions. The internal scheduler below adds runtime queue
 controls and failure latching; safe startup integration, runtime/engine validation
 and actual lifecycle effects remain unfinished.</p>
 <p><code>actions.Scheduler</code> is a single-use internal owner around these
@@ -205,8 +209,8 @@ fabricated completion occurs. Invalid or contradictory executor reports are
 logged and recorded as Unknown with a durable domain pause when possible.
 Do not construct a replacement scheduler to bypass a failure latch.
 Controlled-executor race tests exercise this orchestration, not Docker effects.
-No application startup, recovery presentation, public control or real mutation
-executor is connected. The internal ownership guard does not establish a
+No application startup, recovery presentation, public control or container
+application executor is connected. The internal ownership guard does not establish a
 complete application-level startup/recovery boundary.</p>
 <p>For shorter interactive output, use <code>make check QUIET=1</code>.
 Each check announces its start and completion; output is captured and printed

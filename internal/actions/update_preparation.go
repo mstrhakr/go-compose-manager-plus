@@ -41,8 +41,8 @@ type UpdateCopy struct {
 	ContainerID string
 }
 
-// UpdatePreparation is a transient report, not evidence that an update was
-// applied. Targets must be revalidated again by a future application owner.
+// UpdatePreparation is not evidence that an update was applied. Targets must
+// be revalidated again by a future application owner.
 type UpdatePreparation struct {
 	Services           []UpdateServicePreparation
 	InitialTargets     []UpdateCopy

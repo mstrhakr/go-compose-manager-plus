@@ -174,7 +174,7 @@ func TestRunningCheckInputFailureReasonPersists(t *testing.T) {
 	if err != nil || job.ID != check.Job.ID {
 		t.Fatalf("reserve check = %+v, %v", job, err)
 	}
-	if err := f.store.finish(f.ctx, job.ID, Failed, CheckInputsUnavailable, nil); err != nil {
+	if err := f.store.finish(f.ctx, job.ID, Failed, CheckInputsUnavailable, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	job, err = f.store.Job(f.ctx, job.ID)
@@ -193,7 +193,7 @@ func TestCheckInputFailureReasonCannotBeAppliedToMutation(t *testing.T) {
 	if _, _, _, err := f.store.ClaimNext(f.ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.store.finish(f.ctx, mutation.ID, Failed, CheckInputsUnavailable, nil); err == nil || errors.Is(err, ErrJobNotRunning) {
+	if err := f.store.finish(f.ctx, mutation.ID, Failed, CheckInputsUnavailable, nil, nil); err == nil || errors.Is(err, ErrJobNotRunning) {
 		t.Fatalf("mutation failure reason should be rejected explicitly: %v", err)
 	}
 	job, err := f.store.Job(f.ctx, mutation.ID)

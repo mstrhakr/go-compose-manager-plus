@@ -31,6 +31,7 @@ type Scheduler struct {
 	store   *Store
 	execute Executor
 	check   CheckExecutor
+	update  UpdateExecutor
 	logger  *slog.Logger
 	wake    chan struct{}
 
@@ -39,6 +40,20 @@ type Scheduler struct {
 	stopped bool
 	paused  bool
 	failure error
+}
+
+// ConfigureUpdatePreparation enables the preparation-only executor before Run.
+func (s *Scheduler) ConfigureUpdatePreparation(docker UpdateRuntime) error {
+	if docker == nil {
+		return errors.New("update preparation requires a runtime")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.started {
+		return ErrSchedulerStarted
+	}
+	s.update = PreparationOnlyUpdateExecutor(docker)
+	return nil
 }
 
 func NewScheduler(store *Store, execute Executor, check CheckExecutor, logger *slog.Logger) (*Scheduler, error) {
@@ -115,6 +130,7 @@ type executionResult struct {
 	err          error
 	reason       FailureReason
 	observations *checkObservationRecord
+	preparation  []byte
 	coordination bool
 }
 
@@ -221,6 +237,16 @@ func (s *Scheduler) Run(ctx context.Context) (runErr error) {
 					results <- executionResult{id: job.ID, outcome: outcome, observations: observations, err: err}
 					return
 				}
+				if job.Action == Update && s.update != nil {
+					outcome, report, err := s.update(executionContext, job, project)
+					payload, encodeErr := makeUpdatePreparationResult(report, err)
+					if encodeErr != nil {
+						results <- executionResult{id: job.ID, err: errors.New("could not record update preparation result"), coordination: true}
+						return
+					}
+					results <- executionResult{id: job.ID, outcome: outcome, preparation: payload, err: err}
+					return
+				}
 				outcome, err := s.execute(executionContext, job, project)
 				if (outcome != Succeeded && outcome != Failed && outcome != Unknown) ||
 					(outcome == Succeeded && err != nil) {
@@ -254,7 +280,7 @@ func (s *Scheduler) Run(ctx context.Context) (runErr error) {
 			if result.err != nil {
 				s.logger.Error("action executor reported an error", "job_id", result.id, "outcome", result.outcome, "error", result.err)
 			}
-			if err := s.store.finish(executionContext, result.id, result.outcome, result.reason, result.observations); err != nil {
+			if err := s.store.finish(executionContext, result.id, result.outcome, result.reason, result.observations, result.preparation); err != nil {
 				s.halt(fmt.Errorf("persist action %s outcome: %w", result.id, err))
 				stopping = true
 			} else {

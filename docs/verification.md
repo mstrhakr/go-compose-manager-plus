@@ -3033,3 +3033,24 @@ application, production scheduling, durable result reporting or UI is wired.
   during the Go race suite; the full check is not a pass. No live Docker pull
   or mutation, external-client exclusion, complete Compose policy support or
   native-platform behavior was verified.
+
+## Internal Update Preparation Outcomes (2026-12-07)
+
+An opt-in internal scheduler executor runs saved Update preparation and stores
+its bounded, reference-free preparation report atomically with the outcome.
+It refuses running-copy application, records incomplete preparation as failure,
+and preserves uncertain pull outcomes as Unknown. A completed preparation with
+no initial targets does not imply any container was updated. This does not wire
+application startup, admission, status presentation, a safe copy-level executor
+or production scheduling. Result cleanup and a total storage bound are absent.
+
+- Focused action race tests passed for successful no-target preparation, refusal
+  of eligible application targets, ordinary and uncertain pull failures,
+  non-target preparation failure, outcome rollback, wrong-action rejection,
+  existing queued check execution and migration.
+- Selected auth and image-check settings migration tests passed. `go build
+  ./...`, `make check-contracts`, `make check-docs` and `git diff --check`
+  passed.
+- `GOFLAGS='-p=1' timeout 300s make check QUIET=1` passed vet but timed out in
+  the Go race suite; the full gate did not pass. No live pulls or container
+  mutations, production UI, native-platform behavior or hosted CI were tested.

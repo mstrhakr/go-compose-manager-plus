@@ -240,6 +240,9 @@ func TestFailureReasonMigrationPreservesPendingCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := tx.ExecContext(f.ctx, `DROP TABLE update_preparation_results`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := tx.ExecContext(f.ctx, `DROP TABLE image_check_observations`); err != nil {
 		t.Fatal(err)
 	}
