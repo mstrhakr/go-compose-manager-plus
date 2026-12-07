@@ -110,6 +110,11 @@ the [verification register](../verification.md#on-demand-published-image-check-u
 
 ## Regular Check And Inline Update Direction (2026-12-04)
 
+On 2026-12-07, the owner chose to retain successful service results in a mixed
+regular check and show failed services as stale or inconclusive, recorded as
+UPD-029. This is manager evidence policy, not a Compose specification or
+source-plugin requirement.
+
 On 2026-12-07, the owner chose retaining stale prior-positive evidence and
 allowing a normally confirmed Update after a configured image target changes,
 recorded as UPD-028. The clean local Compose Specification revision

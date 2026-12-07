@@ -686,8 +686,9 @@ earlier result as a fresh successful check.
 
 **Approval:** On 2026-12-04 the owner chose retaining the earlier result as
 stale rather than clearing it when the subsequent automatic check fails.
-UPD-027 records the availability of Update in this scenario; other invalidation
-cases, partial results and retention limits remain undecided.
+UPD-027 records the availability of Update in this scenario, and UPD-029
+addresses mixed service results. Other invalidation cases and retention limits
+remain undecided.
 
 **Source provenance:** Direct standalone owner selection, not an adoption of
 plugin result-retention policy.
@@ -735,6 +736,31 @@ source-plugin freshness policy.
 
 **Enforcement:** Not implemented or verified. Retained evidence and inline
 Update are not yet available.
+
+### UPD-029: Preserve Successful Service Results In A Mixed Regular Check
+
+When a regular check successfully checks some services but other services
+cannot be checked, retain the successful service results from that run rather
+than treating the entire run as failed. Show the affected services as
+inconclusive, or retain an earlier positive result for an affected service
+visibly stale with its original checked time and failure indication under
+UPD-026. A service failure does not turn its result into a current-image
+result. UPD-027 and UPD-028 continue to govern when prior positive evidence
+may offer a normally confirmed Update.
+
+This decision does not settle mixed outcomes among physical copies of one
+service, unsupported services, interrupted checks, other invalidation cases,
+retry timing or retention limits.
+
+**Approval:** On 2026-12-07 the owner chose to keep successful service results
+and mark failed services stale or inconclusive rather than discard the entire
+mixed check.
+
+**Source provenance:** Direct standalone owner decision; no source-plugin
+partial-result behavior is adopted.
+
+**Enforcement:** Not implemented or verified. The on-demand checker can return
+per-service and per-copy results, but no shared retained evidence exists.
 
 ## Dependencies
 
