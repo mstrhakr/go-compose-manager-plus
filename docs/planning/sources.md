@@ -116,6 +116,13 @@ targeting. The Compose Specification's `15-profiles.md` was also consulted at
 the same revision: profiles and dependencies describe deployment selection,
 not the manager's running-copy-only Update rule.
 
+For Compose container identity, SDK v5.8.1 `internal/projectloader/loader.go`
+and `pkg/compose/create.go` were inspected: its project loader supplies identity
+labels that the direct SDK Up boundary otherwise does not receive. The
+standalone boundary derives the applicable labels from its saved project,
+without invoking that loader or rereading source files. Explicit CLI
+`--env-file` metadata is not captured by the current resolver.
+
 The internal Update preparation boundary consults Compose SDK v5.8.1
 `pkg/compose/pull.go` and clean Compose Specification revision
 `6b3a2a93e77c30ded1aa8264307e74d1208a6eae`, `container_spec.md`

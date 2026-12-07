@@ -127,8 +127,10 @@ only selected services with explicit `pull_policy: never` and local images;
 it refuses builds, providers, models, jobs, image volumes and API-socket
 injection. It is not a public action or a complete implementation of Up.
 The internal scheduler adapter refuses Update and marks uncertain execution
-outcomes Unknown. Fixture tests cover the selected-service SDK invocation,
-not live Engine behavior or complete Compose policy support.
+outcomes Unknown. It supplies Compose project, service and one-off identity
+labels from the saved model to the SDK; fixture tests verify those labels on
+the create request after snapshot restoration. Live Engine behavior and
+complete Compose policy support remain unverified.
 
 ### ACT-006: Optional Force Recreation In Manual Up
 

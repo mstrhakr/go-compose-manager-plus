@@ -16,6 +16,7 @@ import (
 
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/docker/compose/v5/pkg/api"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
 )
 
 type testComposeUp struct {
@@ -51,7 +52,7 @@ func (i *testComposeIdentity) EngineID(context.Context) (string, error) {
 
 func localComposeProject() *types.Project {
 	return &types.Project{
-		Name: "example",
+		Name: "example", WorkingDir: "/fixture", ComposeFiles: []string{"/fixture/compose.yaml"},
 		Services: types.Services{"web": {
 			Name: "web",
 			ContainerSpec: types.ContainerSpec{
@@ -68,6 +69,9 @@ func TestComposeUpUsesConfirmedProjectAndNativeOptions(t *testing.T) {
 	identity := &testComposeIdentity{ids: []string{"engine", "engine"}}
 	executor := &ComposeExecutor{up: up, identity: identity}
 	project := localComposeProject()
+	service := project.Services["web"]
+	service.CustomLabels = types.Labels{api.ProjectLabel: "incorrect"}
+	project.Services["web"] = service
 	if err := executor.Up(context.Background(), "engine", project, true, true); err != nil {
 		t.Fatal(err)
 	}
@@ -76,6 +80,15 @@ func TestComposeUpUsesConfirmedProjectAndNativeOptions(t *testing.T) {
 		!up.options.Create.Inherit || !up.options.Create.IgnoreOrphans ||
 		up.options.Create.RemoveOrphans || up.options.Start.Attach != nil || !up.options.Start.Wait {
 		t.Fatalf("unexpected Compose invocation: %#v", up.options)
+	}
+	labels := up.project.Services["web"].CustomLabels
+	if labels[api.ProjectLabel] != "example" || labels[api.ServiceLabel] != "web" ||
+		labels[api.OneoffLabel] != "False" || labels[api.VersionLabel] != api.ComposeVersion ||
+		labels[api.WorkingDirLabel] != "/fixture" || labels[api.ConfigFilesLabel] != "/fixture/compose.yaml" {
+		t.Fatalf("Compose identity labels are missing or inconsistent: %#v", labels)
+	}
+	if project.Services["web"].CustomLabels[api.ProjectLabel] != "incorrect" {
+		t.Fatal("SDK identity labels changed the saved project")
 	}
 	if _, changed := project.Services["other"]; changed {
 		t.Fatal("SDK mutated the saved project")
@@ -112,6 +125,11 @@ func TestComposeUpRejectsUnsupportedConfigurationsBeforeDocker(t *testing.T) {
 		"models":      func(p *types.Project) { p.Models = types.Models{"model": {}} },
 		"jobs":        func(p *types.Project) { p.Jobs = types.Jobs{"job": {}} },
 		"no services": func(p *types.Project) { p.Services = nil },
+		"wrong service identity": func(p *types.Project) {
+			service := p.Services["web"]
+			service.Name = "other"
+			p.Services["web"] = service
+		},
 	}
 	for name, modify := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -165,6 +183,7 @@ func TestComposeSDKUpCreatesAndStartsSelectedService(t *testing.T) {
 	var mu sync.Mutex
 	var requests []string
 	var createdImage string
+	var createdLabels map[string]string
 	var creates int
 	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -183,12 +202,16 @@ func TestComposeSDKUpCreatesAndStartsSelectedService(t *testing.T) {
 		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/volumes"):
 			_, _ = io.WriteString(w, `{"Volumes":[]}`)
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/containers/create"):
-			var body struct{ Image string }
+			var body struct {
+				Image  string
+				Labels map[string]string
+			}
 			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 				http.Error(w, "bad body", http.StatusBadRequest)
 				return
 			}
 			createdImage = body.Image
+			createdLabels = body.Labels
 			creates++
 			time.Sleep(dockerResponseHeaderTimeout + 100*time.Millisecond)
 			w.WriteHeader(http.StatusCreated)
@@ -212,6 +235,14 @@ func TestComposeSDKUpCreatesAndStartsSelectedService(t *testing.T) {
 	project.DisabledServices = types.Services{"worker": {
 		Name: "worker", ContainerSpec: types.ContainerSpec{Image: "example/worker:v1"},
 	}}
+	saved, err := discovery.MarshalConfiguration(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err = discovery.UnmarshalConfiguration(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	err = executor.Up(ctx, "test-engine", project, false, false)
@@ -222,6 +253,11 @@ func TestComposeSDKUpCreatesAndStartsSelectedService(t *testing.T) {
 	}
 	if creates != 1 || createdImage != "example/web:v1" {
 		t.Fatalf("creates = %d, image = %q; requests=%v", creates, createdImage, requests)
+	}
+	if createdLabels[api.ProjectLabel] != "example" || createdLabels[api.ServiceLabel] != "web" ||
+		createdLabels[api.OneoffLabel] != "False" || createdLabels[api.ContainerNumberLabel] != "1" ||
+		createdLabels[api.WorkingDirLabel] != "/fixture" || createdLabels[api.ConfigFilesLabel] != "/fixture/compose.yaml" {
+		t.Fatalf("saved project did not create an identifiable Compose container: %#v", createdLabels)
 	}
 	var starts int
 	for _, request := range requests {

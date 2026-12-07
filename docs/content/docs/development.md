@@ -56,6 +56,8 @@ Engine identity before and after the operation. Only services with an image and
 explicit <code>pull_policy: never</code> are accepted; builds, providers,
 models, jobs, image volumes and API-socket injection are refused. This avoids
 the SDK's implicit credential lookup and unimplemented build/plugin paths.
+The boundary adds Compose project, service and one-off identity labels to its
+copy of the saved project before SDK execution; it does not rewrite the snapshot.
 Compose can still create or start services during Up, so this boundary must not
 be used for running-copy-only Update. An internal scheduler adapter rejects
 Update and maps uncertain outcomes to the queue's Unknown state; production

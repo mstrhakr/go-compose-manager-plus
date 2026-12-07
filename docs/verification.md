@@ -3077,3 +3077,19 @@ Application and production scheduling are still not wired.
 - `GOFLAGS='-p=1' timeout 300s make check QUIET=1` passed vet but timed out in
   Go race tests; the full gate did not pass. Live pulls, container mutations,
   production UI and hosted CI were not tested.
+
+## Internal Compose Identity Labels (2026-12-07)
+
+The internal native Up boundary now supplies the identity labels normally
+added by the SDK's CLI project loader, without modifying the saved project.
+It refuses inconsistent service names before contacting Docker. This does not
+enable Up or Update in production or provide selective-copy targeting.
+
+- `go test -race ./internal/runtime ./internal/actions -run '^TestCompose' -count=1`
+  passed. The fake Engine verified identity and container-number labels on a
+  real SDK create request after the project snapshot was restored.
+- `go vet ./...`, `go build ./...`, `make docs`, `make check-docs`,
+  `make check-contracts` and `git diff --check` passed.
+- Full `make check` was not rerun for this slice after the prior repeated
+  timeouts. Live Docker mutations, native-platform behavior and hosted CI were
+  not tested.

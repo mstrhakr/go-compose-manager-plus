@@ -115,7 +115,10 @@ func (c *ComposeExecutor) Up(ctx context.Context, engineID string, project *type
 	if len(project.Jobs) != 0 || len(project.Models) != 0 {
 		return fmt.Errorf("%w: jobs and models are not supported", ErrComposeUnsupported)
 	}
-	for _, service := range project.Services {
+	for name, service := range project.Services {
+		if name == "" || service.Name != name {
+			return fmt.Errorf("%w: service identity is inconsistent", ErrComposeUnsupported)
+		}
 		if service.Build != nil || service.Provider != nil || service.UseAPISocket {
 			return fmt.Errorf("%w: builds, providers and API-socket injection are not supported", ErrComposeUnsupported)
 		}
@@ -135,6 +138,17 @@ func (c *ComposeExecutor) Up(ctx context.Context, engineID string, project *type
 	copy, err := project.WithServicesEnabled()
 	if err != nil {
 		return ErrComposeUnsupported
+	}
+	for name, service := range copy.Services {
+		service.CustomLabels = types.Labels{
+			api.ProjectLabel:     copy.Name,
+			api.ServiceLabel:     name,
+			api.VersionLabel:     api.ComposeVersion,
+			api.WorkingDirLabel:  copy.WorkingDir,
+			api.ConfigFilesLabel: strings.Join(copy.ComposeFiles, ","),
+			api.OneoffLabel:      "False",
+		}
+		copy.Services[name] = service
 	}
 	options := api.UpOptions{
 		Create: api.CreateOptions{Inherit: true, IgnoreOrphans: true},
