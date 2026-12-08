@@ -11,11 +11,22 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/docker/compose/v5/pkg/api"
 	"github.com/google/go-containerregistry/pkg/name"
 )
 
 const maxPullMessageBytes = 1 << 20
 const maxPullOutputBytes = 64 << 20
+
+type pullProgressKey struct{}
+
+// WithPullProgress associates an event processor with one image-pull operation.
+func WithPullProgress(ctx context.Context, processor api.EventProcessor) (context.Context, error) {
+	if ctx == nil || processor == nil {
+		return nil, errors.New("image pull progress requires a context and event processor")
+	}
+	return context.WithValue(ctx, pullProgressKey{}, processor), nil
+}
 
 var (
 	ErrImagePullFailed    = errors.New("Docker reported that image preparation failed")
@@ -45,12 +56,39 @@ func (c *Client) PullImage(ctx context.Context, image, platform string) error {
 	if err != nil {
 		return errors.New("could not create Docker image pull request")
 	}
+	processor, _ := ctx.Value(pullProgressKey{}).(api.EventProcessor)
+	if processor != nil {
+		processor.Start(ctx, "pull image")
+	}
+	success := false
+	outcomeReported := false
+	report := func(resource api.Resource) {
+		if processor == nil {
+			return
+		}
+		processor.On(resource)
+		if resource.Status == api.Warning || resource.Status == api.Error {
+			outcomeReported = true
+		}
+	}
+	defer func() {
+		if processor != nil {
+			if !success && !outcomeReported {
+				report(api.Resource{ID: ref.Name(), Text: "Image pull outcome uncertain", Status: api.Warning})
+			}
+			processor.Done("pull image", success)
+		}
+	}()
 	response, err := c.stream.Do(request)
 	if err != nil {
 		return ErrImagePullUncertain
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
+		report(api.Resource{
+			ID: ref.Name(), Text: "Image pull outcome uncertain",
+			Details: fmt.Sprintf("Docker returned HTTP %d", response.StatusCode), Status: api.Warning,
+		})
 		return fmt.Errorf("%w: Docker returned HTTP %d", ErrImagePullUncertain, response.StatusCode)
 	}
 	scanner := bufio.NewScanner(response.Body)
@@ -63,7 +101,13 @@ func (c *Client) PullImage(ctx context.Context, image, platform string) error {
 			return ErrImagePullUncertain
 		}
 		var message struct {
-			Status      string `json:"status"`
+			ID             string `json:"id"`
+			Status         string `json:"status"`
+			Progress       string `json:"progress"`
+			ProgressDetail struct {
+				Current int64 `json:"current"`
+				Total   int64 `json:"total"`
+			} `json:"progressDetail"`
 			Error       string `json:"error"`
 			ErrorDetail *struct {
 				Message string `json:"message"`
@@ -73,10 +117,39 @@ func (c *Client) PullImage(ctx context.Context, image, platform string) error {
 			return ErrImagePullUncertain
 		}
 		if message.Error != "" || message.ErrorDetail != nil && message.ErrorDetail.Message != "" {
+			detail := message.Error
+			if detail == "" {
+				detail = message.ErrorDetail.Message
+			}
+			report(api.Resource{ID: ref.Name(), Text: "Image pull failed", Details: detail, Status: api.Error})
 			return ErrImagePullFailed
 		}
 		if message.ErrorDetail != nil {
+			report(api.Resource{ID: ref.Name(), Text: "Image pull outcome uncertain", Status: api.Warning})
 			return ErrImagePullUncertain
+		}
+		if processor != nil && message.Status != "" {
+			resourceID := message.ID
+			if resourceID == "" {
+				resourceID = ref.Name()
+			}
+			status := api.Working
+			if message.Status == "Pull complete" || message.Status == "Already exists" {
+				status = api.Done
+			}
+			percent := 0
+			if message.ProgressDetail.Total > 0 && message.ProgressDetail.Current >= 0 {
+				if message.ProgressDetail.Current >= message.ProgressDetail.Total {
+					percent = 100
+				} else {
+					percent = int(float64(message.ProgressDetail.Current) * 100 / float64(message.ProgressDetail.Total))
+				}
+			}
+			report(api.Resource{
+				ID: resourceID, ParentID: ref.Name(), Text: message.Status, Details: message.Progress,
+				Status: status, Current: message.ProgressDetail.Current,
+				Total: message.ProgressDetail.Total, Percent: percent,
+			})
 		}
 		target, downloaded := strings.CutPrefix(message.Status, "Status: Downloaded newer image for ")
 		if !downloaded {
@@ -85,13 +158,17 @@ func (c *Client) PullImage(ctx context.Context, image, platform string) error {
 		if downloaded {
 			reported, err := name.ParseReference(target)
 			if err != nil || reported.Name() != ref.Name() {
+				report(api.Resource{ID: ref.Name(), Text: "Image pull outcome uncertain", Status: api.Warning})
 				return ErrImagePullUncertain
 			}
 			completed = true
 		}
 	}
 	if scanner.Err() != nil || ctx.Err() != nil || !completed {
+		report(api.Resource{ID: ref.Name(), Text: "Image pull outcome uncertain", Status: api.Warning})
 		return ErrImagePullUncertain
 	}
+	success = true
+	report(api.Resource{ID: ref.Name(), Text: "Image ready", Status: api.Done})
 	return nil
 }

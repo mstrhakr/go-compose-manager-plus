@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/docker/compose/v5/pkg/api"
 )
 
 func TestPullImageRequestsOnlyTheSelectedReference(t *testing.T) {
@@ -33,6 +35,40 @@ func TestPullImageRequestsOnlyTheSelectedReference(t *testing.T) {
 				t.Fatalf("pull failed: %v", err)
 			}
 		})
+	}
+}
+
+func TestPullImagePublishesPerLayerProgress(t *testing.T) {
+	body := strings.Join([]string{
+		`{"status":"Pulling fs layer","id":"layer-a"}`,
+		`{"status":"Downloading","progressDetail":{"current":25,"total":100},"progress":"[==> ] 25%","id":"layer-a"}`,
+		`{"status":"Pull complete","id":"layer-a"}`,
+		`{"status":"Status: Downloaded newer image for example/app:stable"}`,
+	}, "\n") + "\n"
+	client := &Client{stream: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}}
+	processor := &testComposeProgress{}
+	ctx, err := WithPullProgress(t.Context(), processor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.PullImage(ctx, "example/app:stable", ""); err != nil {
+		t.Fatal(err)
+	}
+	processor.mu.Lock()
+	defer processor.mu.Unlock()
+	var download *api.Resource
+	for i := range processor.resources {
+		if processor.resources[i].ID == "layer-a" && processor.resources[i].Text == "Downloading" {
+			download = &processor.resources[i]
+		}
+	}
+	if download == nil || download.Current != 25 || download.Total != 100 || download.Percent != 25 {
+		t.Fatalf("download progress was not reported: %+v", processor.resources)
+	}
+	if len(processor.starts) != 1 || len(processor.finished) != 1 || !processor.finished[0] {
+		t.Fatalf("pull lifecycle events were not reported: starts=%v finished=%v", processor.starts, processor.finished)
 	}
 }
 

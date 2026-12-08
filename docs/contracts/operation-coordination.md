@@ -310,11 +310,13 @@ best-effort file-size pressure, marking incomplete output. It includes SQLite
 database, WAL, shared-memory and journal file lengths in the target; this is
 not a hard filesystem quota. It reports write failures and attempts to mark
 recording unavailable. Completed output can be explicitly expired after 24
-hours. The Compose execution boundary can attach a separate SDK event
-processor to each invocation; it does not persist or expose those events.
-No production maintenance, output capture, live viewer, resource lookup,
-interrupted output recovery or cross-database recovery is wired. Progress
-framing and safe draining when output storage fails remain unimplemented.
+hours. An internal progress processor accepts Compose and Docker pull events,
+coalesces same-phase snapshots into per-resource retained state, and exposes
+latest per-resource snapshots to an in-process consumer. Its queue and resource
+count are bounded; storage pressure is reported without blocking event
+producers. It is not wired to the scheduler or a live viewer. No production
+maintenance, resource lookup, interrupted output recovery or cross-database
+recovery is wired.
 
 **Verification (2026-12-08):** On Linux/amd64, focused race-enabled tests on
 the implementation based on `5cc14e2` exercised exact per-job retention, the
@@ -328,9 +330,12 @@ production output capture and replay.
 
 **Progress boundary verification (2026-12-08):** Linux/amd64 race-enabled
 fixtures exercised isolated processors for concurrent invocations, safe
-pre-execution initialization failure, and actual Compose SDK progress events
-against a simulated Docker socket. This does not verify output persistence,
-Docker image-pull output or failure-safe draining.
+pre-execution initialization failure, Compose SDK progress against a simulated
+Docker socket, per-resource latest snapshots, phase retention, queue pressure
+and Docker image-pull progress parsing. Output-store progress replacement and
+schema migration have focused tests but were not run locally; local SQLite
+race suites were skipped after repeated `fsync` stalls. Production scheduler
+and viewer integration remain unverified.
 
 ### OPS-006: Unknown Manual Job Outcome After App Restart
 

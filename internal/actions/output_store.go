@@ -128,16 +128,30 @@ func OpenOutputStore(ctx context.Context, dataDir string) (*OutputStore, error) 
 			`CREATE TABLE output_chunks (
 				sequence INTEGER PRIMARY KEY AUTOINCREMENT,
 				job_id TEXT NOT NULL REFERENCES output_jobs(job_id) ON DELETE CASCADE,
-				data BLOB NOT NULL CHECK (length(data) BETWEEN 1 AND 1048576)
+				data BLOB NOT NULL CHECK (length(data) BETWEEN 1 AND 1048576),
+				progress_key TEXT
 			)`,
 			`CREATE INDEX output_chunks_job ON output_chunks(job_id, sequence)`,
-			`PRAGMA user_version = 1`,
+			`CREATE UNIQUE INDEX output_chunks_progress ON output_chunks(job_id, progress_key)
+				WHERE progress_key IS NOT NULL`,
+			`PRAGMA user_version = 2`,
 		} {
 			if _, err := tx.ExecContext(ctx, statement); err != nil {
 				return failTx(fmt.Errorf("initialize action output schema: %w", err))
 			}
 		}
-	} else if version != 1 {
+	} else if version == 1 {
+		for _, statement := range []string{
+			`ALTER TABLE output_chunks ADD COLUMN progress_key TEXT`,
+			`CREATE UNIQUE INDEX output_chunks_progress ON output_chunks(job_id, progress_key)
+				WHERE progress_key IS NOT NULL`,
+			`PRAGMA user_version = 2`,
+		} {
+			if _, err := tx.ExecContext(ctx, statement); err != nil {
+				return failTx(fmt.Errorf("upgrade action output schema: %w", err))
+			}
+		}
+	} else if version != 2 {
 		return failTx(fmt.Errorf("unsupported action output schema version %d", version))
 	}
 	var vacuum int
@@ -248,6 +262,79 @@ func (s *OutputStore) Append(ctx context.Context, id string, data []byte) (resul
 	}
 	if err := s.maintainTarget(ctx); err != nil {
 		return err
+	}
+	return nil
+}
+
+// WriteProgress replaces the current snapshot for a resource phase. When final
+// is true, it seals the current snapshot as history or appends data when key is
+// empty. The transaction keeps each job's retained bytes within its limit.
+func (s *OutputStore) WriteProgress(ctx context.Context, id, key string, data []byte, final bool) (resultErr error) {
+	if id == "" || len(data) == 0 || len(data) > maxJobOutputBytes || key == "" && !final {
+		return errors.New("invalid action progress record")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return errors.Join(ErrOutputUnavailable, fmt.Errorf("begin action progress write: %w", err), s.markUnavailable(ctx, id))
+	}
+	recording := true
+	defer func() {
+		rollbackErr := tx.Rollback()
+		if recording && resultErr != nil {
+			if rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
+				resultErr = errors.Join(resultErr, fmt.Errorf("roll back action progress write: %w", rollbackErr))
+			}
+			resultErr = errors.Join(ErrOutputUnavailable, resultErr, s.markUnavailable(ctx, id))
+		}
+	}()
+	var completed sql.NullInt64
+	var unavailable bool
+	if err := tx.QueryRowContext(ctx, `SELECT completed_ns, unavailable FROM output_jobs WHERE job_id = ?`, id).
+		Scan(&completed, &unavailable); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			recording = false
+			return ErrOutputNotFound
+		}
+		return fmt.Errorf("read action progress state: %w", err)
+	}
+	if completed.Valid {
+		recording = false
+		return errors.New("cannot write progress to a completed job")
+	}
+	if unavailable {
+		recording = false
+		return ErrOutputUnavailable
+	}
+	if key != "" {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM output_chunks WHERE job_id = ? AND progress_key = ?`, id, key); err != nil {
+			return fmt.Errorf("replace action progress: %w", err)
+		}
+	}
+	var progressKey any
+	if !final {
+		progressKey = key
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO output_chunks(job_id, data, progress_key) VALUES (?, ?, ?)`,
+		id, data, progressKey); err != nil {
+		return fmt.Errorf("write action progress: %w", err)
+	}
+	var size int64
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(length(data)), 0) FROM output_chunks WHERE job_id = ?`, id).
+		Scan(&size); err != nil {
+		return fmt.Errorf("measure action progress: %w", err)
+	}
+	if size > maxJobOutputBytes {
+		if _, err := evictOutput(ctx, tx, id, size-maxJobOutputBytes); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit action progress: %w", err)
+	}
+	if err := s.maintainTarget(ctx); err != nil {
+		return errors.Join(ErrOutputUnavailable, err, s.markUnavailable(ctx, id))
 	}
 	return nil
 }

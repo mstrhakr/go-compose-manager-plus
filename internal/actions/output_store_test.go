@@ -3,6 +3,7 @@ package actions
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -58,6 +59,85 @@ func TestOutputStoreRetainsNewestBytesAndSurvivesReopen(t *testing.T) {
 	}
 	if err := reopened.Append(t.Context(), job.ID, []byte("late")); err == nil {
 		t.Fatal("completed output accepted a new chunk")
+	}
+}
+
+func TestOutputStoreReplacesActiveProgressAndSealsPhaseHistory(t *testing.T) {
+	store := openTestOutputStore(t, t.TempDir())
+	job := outputJob("progress")
+	if err := store.Start(t.Context(), job); err != nil {
+		t.Fatal(err)
+	}
+	key := "resource-phase"
+	first := []byte("{\"current\":10}\n")
+	latest := []byte("{\"current\":25}\n")
+	if err := store.WriteProgress(t.Context(), job.ID, key, first, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.WriteProgress(t.Context(), job.ID, key, latest, false); err != nil {
+		t.Fatal(err)
+	}
+	output, err := store.Read(t.Context(), job.ID)
+	if err != nil || !bytes.Equal(output.Data, latest) {
+		t.Fatalf("active progress was not replaced: %q, %v", output.Data, err)
+	}
+	final := []byte("{\"current\":100}\n")
+	if err := store.WriteProgress(t.Context(), job.ID, key, final, true); err != nil {
+		t.Fatal(err)
+	}
+	output, err = store.Read(t.Context(), job.ID)
+	if err != nil || !bytes.Equal(output.Data, final) {
+		t.Fatalf("final progress was not retained once: %q, %v", output.Data, err)
+	}
+}
+
+func TestOutputStoreMigratesExistingOutputSchemaForProgress(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "action-output.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`PRAGMA auto_vacuum = FULL`,
+		`PRAGMA journal_mode = WAL`,
+		`CREATE TABLE output_jobs (
+			job_id TEXT PRIMARY KEY NOT NULL, user_id TEXT NOT NULL, path TEXT NOT NULL,
+			engine_id TEXT NOT NULL, project_name TEXT NOT NULL,
+			action TEXT NOT NULL CHECK (action IN ('up', 'down', 'update')),
+			completed_ns INTEGER, truncated INTEGER NOT NULL DEFAULT 0 CHECK (truncated IN (0, 1)),
+			unavailable INTEGER NOT NULL DEFAULT 0 CHECK (unavailable IN (0, 1))
+		)`,
+		`CREATE TABLE output_chunks (
+			sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+			job_id TEXT NOT NULL REFERENCES output_jobs(job_id) ON DELETE CASCADE,
+			data BLOB NOT NULL CHECK (length(data) BETWEEN 1 AND 1048576)
+		)`,
+		`CREATE INDEX output_chunks_job ON output_chunks(job_id, sequence)`,
+		`INSERT INTO output_jobs (job_id, user_id, path, engine_id, project_name, action)
+			VALUES ('legacy', 'user', '/projects/stack', 'engine', 'stack', 'update')`,
+		`INSERT INTO output_chunks (job_id, data) VALUES ('legacy', CAST('previous output' AS BLOB))`,
+		`PRAGMA user_version = 1`,
+	} {
+		if _, err := db.ExecContext(t.Context(), statement); err != nil {
+			_ = db.Close()
+			t.Fatalf("create legacy output database: %v", err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store := openTestOutputStore(t, dir)
+	var version int
+	if err := store.db.QueryRowContext(t.Context(), `PRAGMA user_version`).Scan(&version); err != nil || version != 2 {
+		t.Fatalf("output schema version = %d, err=%v", version, err)
+	}
+	output, err := store.Read(t.Context(), "legacy")
+	if err != nil || string(output.Data) != "previous output" {
+		t.Fatalf("legacy output was not preserved: %+v, %v", output, err)
+	}
+	if err := store.WriteProgress(t.Context(), "legacy", "phase", []byte("current progress\n"), false); err != nil {
+		t.Fatal(err)
 	}
 }
 
