@@ -32,7 +32,7 @@ export default defineConfig({
       APP_BOOTSTRAP_PASSWORD: 'playwright-temporary-bootstrap-password',
     },
     reuseExistingServer: false,
-    timeout: 60_000,
+    timeout: 180_000,
   },
   projects: [
     { name: 'js', testMatch: 'js/**/*.spec.js' },
