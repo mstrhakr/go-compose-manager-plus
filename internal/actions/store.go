@@ -581,11 +581,11 @@ func (s *Store) admit(ctx context.Context, c *Confirmation, replaceID string) (A
 			folderPending--
 		}
 	}
-	if pending >= MaxPending {
-		return Admission{}, ErrQueueFull
-	}
 	if folderPending >= limit {
 		return Admission{}, ErrPendingLimit
+	}
+	if pending >= MaxPending {
+		return Admission{}, ErrQueueFull
 	}
 	digest := sha256.Sum256(c.payload)
 	snapshotID := hex.EncodeToString(digest[:])

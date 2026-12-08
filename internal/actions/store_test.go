@@ -475,6 +475,35 @@ func TestReplacementIDDoesNotCancelWhenPendingLimitHasRoom(t *testing.T) {
 	}
 }
 
+func TestSameStackReplacementCanUseTheFinalGlobalQueueSlot(t *testing.T) {
+	f := newFixture(t)
+	first := f.confirm(t, f.prepare(t, f.path, Up), "")
+	if _, err := f.db.SQL.ExecContext(f.ctx, `WITH RECURSIVE sequence(n) AS (
+		VALUES(1) UNION ALL SELECT n + 1 FROM sequence WHERE n < ?
+	) INSERT INTO action_jobs
+		(id, user_id, path, root, engine_id, project_name, action, options, snapshot_id, state, queue_position, created_at_ns)
+		SELECT 'fixture-' || n, NULL, '/fixture/' || n, ?, 'engine', '', 'check',
+			'{"ForceRecreate":false,"Wait":false,"Rebuild":false}', NULL, 'pending', n + 1, 1
+		FROM sequence`, MaxPending-1, f.root); err != nil {
+		t.Fatal(err)
+	}
+	replacement := f.prepare(t, f.path, Down)
+	if _, err := f.store.Confirm(f.ctx, replacement, ""); !errors.Is(err, ErrPendingLimit) {
+		t.Fatalf("full same-stack limit error = %v, want explicit replacement", err)
+	}
+	job, err := f.store.Job(f.ctx, first.Job.ID)
+	if err != nil || job.State != Pending {
+		t.Fatalf("rejected admission changed existing pending action: %v", err)
+	}
+
+	admission := f.confirm(t, replacement, first.Job.ID)
+	job, err = f.store.Job(f.ctx, first.Job.ID)
+	if err != nil || job.State != Canceled || admission.PendingCount != MaxPending {
+		t.Fatalf("accepted replacement did not fit within the global ceiling: state=%q count=%d err=%v",
+			job.State, admission.PendingCount, err)
+	}
+}
+
 func TestConcurrentAdmissionsAndRetriesAcrossDatabaseHandles(t *testing.T) {
 	f := newFixture(t)
 	second, err := auth.OpenDatabase(f.ctx, filepath.Join(f.dir, "state"))
