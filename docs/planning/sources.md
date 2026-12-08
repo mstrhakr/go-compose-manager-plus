@@ -1590,6 +1590,9 @@ restart without automatically reopening its viewer, and requested access to
 the latest command output from stack and container details. OPS-005 records
 the bounded restart behavior; [LIVE-009](../contracts/live-state.md#live-009-last-command-output-in-resource-details)
 records drawer access without deciding resource-to-job association.
+On 2026-12-08 the owner approved output access following current signed-in
+access to registered projects, enforced through one replaceable project-access
+check; a general RBAC system is deferred until its permission model is designed.
 The owner next selected an interrupted/unknown outcome, fresh stack
 observation and no automatic rerun if app restart interrupts observation of
 a running Up and its outcome cannot be confirmed.

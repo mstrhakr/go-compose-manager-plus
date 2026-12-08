@@ -941,8 +941,12 @@ command's output there.
 command's output from stack and container details, including after app restart
 within the retention window, then selected stack-drawer navigation rather
 than displaying stack-wide output in the container drawer. Exact layout,
-resource-to-job association, permissions, expired/unavailable output and other
-history navigation remain to refine.
+resource-to-job association, expired/unavailable output and other history
+navigation remain to refine. On 2026-12-08 the owner approved an authorization
+boundary that follows current signed-in access to registered projects, behind
+one replaceable project-access check. Defer a general RBAC system until its
+permissions model is separately designed; the current application has no
+per-project access distinctions.
 
 **Enforcement:** Last-command output and associated-stack navigation are not
 implemented or verified. The current container drawer shows a project label
