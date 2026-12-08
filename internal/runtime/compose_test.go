@@ -17,6 +17,7 @@ import (
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/docker/compose/v5/pkg/api"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/testutil"
 )
 
 type testComposeUp struct {
@@ -355,7 +356,7 @@ func TestComposeSDKApplyUpdateCreatesAndStartsOnlySelectedService(t *testing.T) 
 	if goruntime.GOOS == "windows" {
 		t.Skip("Compose execution boundary currently uses Unix sockets")
 	}
-	socket := filepath.Join(t.TempDir(), "docker.sock")
+	socket := testutil.SocketPath(t)
 	listener, err := net.Listen("unix", socket)
 	if err != nil {
 		t.Fatal(err)
@@ -480,7 +481,7 @@ func TestComposeSDKUsesConfiguredSocketAndReportsFailure(t *testing.T) {
 	if goruntime.GOOS == "windows" {
 		t.Skip("Compose execution boundary currently uses Unix sockets")
 	}
-	socket := filepath.Join(t.TempDir(), "docker.sock")
+	socket := testutil.SocketPath(t)
 	listener, err := net.Listen("unix", socket)
 	if err != nil {
 		t.Fatal(err)

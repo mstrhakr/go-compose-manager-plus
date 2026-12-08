@@ -7,7 +7,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"path/filepath"
 	"reflect"
 	goruntime "runtime"
 	"strings"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/testutil"
 )
 
 type updateRuntimeFixture struct {
@@ -379,7 +379,7 @@ func TestPrepareUpdateUsesDockerPullAndSnapshotBoundaries(t *testing.T) {
 	if goruntime.GOOS == "windows" {
 		t.Skip("Docker runtime uses Unix sockets")
 	}
-	socket := filepath.Join(t.TempDir(), "docker.sock")
+	socket := testutil.SocketPath(t)
 	listener, err := net.Listen("unix", socket)
 	if err != nil {
 		t.Fatal(err)
@@ -440,7 +440,7 @@ func TestPrepareUpdateUsesLocalPolicyDockerBoundaries(t *testing.T) {
 	if goruntime.GOOS == "windows" {
 		t.Skip("Docker runtime uses Unix sockets")
 	}
-	socket := filepath.Join(t.TempDir(), "docker.sock")
+	socket := testutil.SocketPath(t)
 	listener, err := net.Listen("unix", socket)
 	if err != nil {
 		t.Fatal(err)

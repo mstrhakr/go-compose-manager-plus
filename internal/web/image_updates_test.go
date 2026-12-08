@@ -22,6 +22,7 @@ import (
 	"github.com/mstrhakr/go-compose-manager-plus/internal/auth"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/testutil"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/updates"
 )
 
@@ -43,7 +44,7 @@ func TestImageCheckRegisteredProjectReadOnlyPipeline(t *testing.T) {
 	if goruntime.GOOS == "windows" {
 		t.Skip("Unix Docker socket fixture")
 	}
-	socket := filepath.Join(t.TempDir(), "docker.sock")
+	socket := testutil.SocketPath(t)
 	listener, err := net.Listen("unix", socket)
 	if err != nil {
 		t.Fatal(err)
