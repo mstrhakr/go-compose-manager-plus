@@ -65,6 +65,9 @@ func TestSettingsUpgradePreservesExistingApplicationState(t *testing.T) {
 	if _, err := database.SQL.ExecContext(ctx, `INSERT INTO discovery_settings VALUES (1, '/projects', 5)`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := database.SQL.ExecContext(ctx, `DROP TABLE action_confirmations`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := database.SQL.ExecContext(ctx, `DROP TABLE update_preparation_results`); err != nil {
 		t.Fatal(err)
 	}
