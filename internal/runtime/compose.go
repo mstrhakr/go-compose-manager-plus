@@ -41,8 +41,35 @@ type UpdateService struct {
 // The caller owns confirmation, eligibility, scheduling and the saved snapshot.
 type ComposeExecutor struct {
 	up       composeUpAPI
+	newUp    func(api.EventProcessor) (composeUpAPI, error)
 	identity composeEngineIdentity
 	client   *client.Client
+}
+
+type composeProgressKey struct{}
+
+// WithComposeProgress associates a concurrency-safe SDK event processor with
+// one invocation. The processor must not block Compose on output storage.
+func WithComposeProgress(ctx context.Context, processor api.EventProcessor) (context.Context, error) {
+	if ctx == nil || processor == nil {
+		return nil, errors.New("Compose progress requires a context and event processor")
+	}
+	return context.WithValue(ctx, composeProgressKey{}, processor), nil
+}
+
+func (c *ComposeExecutor) upForContext(ctx context.Context) (composeUpAPI, error) {
+	processor, ok := ctx.Value(composeProgressKey{}).(api.EventProcessor)
+	if !ok {
+		return c.up, nil
+	}
+	if c.newUp == nil {
+		return nil, fmt.Errorf("%w: Compose progress is unavailable", ErrComposeUnsupported)
+	}
+	up, err := c.newUp(processor)
+	if err != nil {
+		return nil, fmt.Errorf("%w: could not initialize Compose progress", ErrComposeUnsupported)
+	}
+	return up, nil
 }
 
 // composeCLI prevents the Compose SDK from loading the host Docker CLI config
@@ -85,15 +112,22 @@ func NewComposeExecutor(socket string) (*ComposeExecutor, error) {
 	if err != nil {
 		return nil, errors.Join(errors.New("could not configure Compose streams"), engine.Close())
 	}
-	service, err := compose.NewComposeService(&composeCLI{
+	boundCLI := &composeCLI{
 		DockerCli: cli, engine: engine, config: configfile.New(""),
-	}, compose.WithProxyConfig(map[string]string{}), compose.WithPrompt(func(string, bool) (bool, error) {
-		return false, errors.New("interactive Compose prompts are unavailable")
-	}))
+	}
+	newUp := func(events api.EventProcessor) (composeUpAPI, error) {
+		return compose.NewComposeService(boundCLI,
+			compose.WithProxyConfig(map[string]string{}),
+			compose.WithPrompt(func(string, bool) (bool, error) {
+				return false, errors.New("interactive Compose prompts are unavailable")
+			}),
+			compose.WithEventProcessor(events))
+	}
+	service, err := newUp(nil)
 	if err != nil {
 		return nil, errors.Join(errors.New("could not initialize Compose execution"), engine.Close())
 	}
-	return &ComposeExecutor{up: service, identity: NewClient(socket), client: engine}, nil
+	return &ComposeExecutor{up: service, newUp: newUp, identity: NewClient(socket), client: engine}, nil
 }
 
 func (c *ComposeExecutor) Close() error {
@@ -155,7 +189,11 @@ func (c *ComposeExecutor) Up(ctx context.Context, engineID string, project *type
 	if forceRecreate {
 		options.Create.Recreate = api.RecreateForce
 	}
-	if err := c.up.Up(ctx, copy, options); err != nil {
+	up, err := c.upForContext(ctx)
+	if err != nil {
+		return err
+	}
+	if err := up.Up(ctx, copy, options); err != nil {
 		return ErrComposeOutcomeUncertain
 	}
 	actual, err = c.identity.EngineID(ctx)
@@ -226,7 +264,11 @@ func (c *ComposeExecutor) ApplyUpdate(ctx context.Context, engineID string, proj
 			Inherit: true, IgnoreOrphans: true, Services: append([]string(nil), selectedNames...),
 		},
 	}
-	if err := c.up.Up(ctx, selected, options); err != nil {
+	up, err := c.upForContext(ctx)
+	if err != nil {
+		return err
+	}
+	if err := up.Up(ctx, selected, options); err != nil {
 		return ErrComposeOutcomeUncertain
 	}
 	actual, err = c.identity.EngineID(ctx)

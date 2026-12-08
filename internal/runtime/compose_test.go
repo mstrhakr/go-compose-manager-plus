@@ -41,6 +41,48 @@ type testComposeIdentity struct {
 	err error
 }
 
+type fixedComposeIdentity string
+
+func (i fixedComposeIdentity) EngineID(context.Context) (string, error) { return string(i), nil }
+
+type testComposeProgress struct {
+	mu        sync.Mutex
+	resources []api.Resource
+	starts    []string
+	finished  []bool
+}
+
+func (p *testComposeProgress) Start(_ context.Context, operation string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.starts = append(p.starts, operation)
+}
+
+func (p *testComposeProgress) On(events ...api.Resource) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.resources = append(p.resources, events...)
+}
+
+func (p *testComposeProgress) Done(_ string, success bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.finished = append(p.finished, success)
+}
+
+type progressComposeUp struct {
+	processor api.EventProcessor
+	ready     chan<- struct{}
+	release   <-chan struct{}
+}
+
+func (u progressComposeUp) Up(_ context.Context, project *types.Project, _ api.UpOptions) error {
+	u.ready <- struct{}{}
+	<-u.release
+	u.processor.On(api.Resource{ID: project.Name})
+	return nil
+}
+
 func (i *testComposeIdentity) EngineID(context.Context) (string, error) {
 	if i.err != nil || len(i.ids) == 0 {
 		return "", i.err
@@ -59,6 +101,66 @@ func localComposeProject() *types.Project {
 				Image: "example/web:v1", PullPolicy: types.PullPolicyNever,
 			},
 		}},
+	}
+}
+
+func TestComposeProgressIsIsolatedPerConcurrentInvocation(t *testing.T) {
+	ready := make(chan struct{}, 2)
+	release := make(chan struct{})
+	executor := &ComposeExecutor{
+		up:       &testComposeUp{},
+		identity: fixedComposeIdentity("engine"),
+		newUp: func(processor api.EventProcessor) (composeUpAPI, error) {
+			return progressComposeUp{processor: processor, ready: ready, release: release}, nil
+		},
+	}
+	processors := []*testComposeProgress{{}, {}}
+	results := make(chan error, len(processors))
+	for i, processor := range processors {
+		ctx, err := WithComposeProgress(context.Background(), processor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		project := localComposeProject()
+		project.Name = []string{"first", "second"}[i]
+		go func() {
+			results <- executor.ApplyUpdate(ctx, "engine", project, []UpdateService{{Name: "web", Replicas: 1}})
+		}()
+	}
+	<-ready
+	<-ready
+	close(release)
+	for range processors {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, expected := range []string{"first", "second"} {
+		if got := processors[i].resources; len(got) != 1 || got[0].ID != expected {
+			t.Fatalf("processor %d received wrong events: %+v", i, got)
+		}
+	}
+}
+
+func TestComposeProgressInitializationFailureDoesNotExecute(t *testing.T) {
+	if _, err := WithComposeProgress(context.Background(), nil); err == nil {
+		t.Fatal("nil progress processor accepted")
+	}
+	up := &testComposeUp{}
+	executor := &ComposeExecutor{
+		up:       up,
+		identity: fixedComposeIdentity("engine"),
+		newUp: func(api.EventProcessor) (composeUpAPI, error) {
+			return nil, errors.New("private initialization detail")
+		},
+	}
+	ctx, err := WithComposeProgress(context.Background(), &testComposeProgress{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = executor.Up(ctx, "engine", localComposeProject(), false, false)
+	if !errors.Is(err, ErrComposeUnsupported) || strings.Contains(err.Error(), "private") || up.calls != 0 {
+		t.Fatalf("progress initialization: err=%v calls=%d", err, up.calls)
 	}
 }
 
@@ -333,11 +435,22 @@ func TestComposeSDKApplyUpdateCreatesAndStartsOnlySelectedService(t *testing.T) 
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	progress := &testComposeProgress{}
+	ctx, err = WithComposeProgress(ctx, progress)
+	if err != nil {
+		t.Fatal(err)
+	}
 	err = executor.ApplyUpdate(ctx, "test-engine", project, []UpdateService{{Name: "web", Replicas: 1}})
 	mu.Lock()
 	defer mu.Unlock()
 	if err != nil {
 		t.Fatalf("Compose SDK Update failed: %v; requests=%v", err, requests)
+	}
+	progress.mu.Lock()
+	defer progress.mu.Unlock()
+	if len(progress.starts) == 0 || len(progress.finished) == 0 || len(progress.resources) == 0 {
+		t.Fatalf("Compose SDK did not emit progress: starts=%v finished=%v resources=%v",
+			progress.starts, progress.finished, progress.resources)
 	}
 	if creates != 1 || createdImage != "example/web:v1" {
 		t.Fatalf("creates = %d, image = %q; requests=%v", creates, createdImage, requests)

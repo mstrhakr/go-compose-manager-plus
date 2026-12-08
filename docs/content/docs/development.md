@@ -104,10 +104,12 @@ marks truncation, and evicts globally oldest output under a best-effort 32 MiB
 SQLite-file target. File lengths include the database and SQLite sidecars; this
 is not a hard filesystem quota. Recording failures are returned and marked
 unavailable when possible. Completed output can be expired explicitly after
-24 hours. The store is not wired to the scheduler or a viewer: SDK progress
-capture, safe draining on storage failure, maintenance scheduling, interrupted
-job recovery, resource lookup and cross-database recovery remain outstanding.
-Output can contain sensitive data and is not yet exposed to browsers.</p>
+24 hours. The Compose boundary supports a separate SDK event processor per
+invocation, but does not yet persist those events. The store is not wired to
+the scheduler or a viewer: output capture, safe draining on storage failure,
+maintenance scheduling, interrupted job recovery, resource lookup and
+cross-database recovery remain outstanding. Output can contain sensitive data
+and is not yet exposed to browsers.</p>
 <p>For populated dashboard screenshots without a Docker connection, run
 <code>npx playwright test tests/e2e/dashboard-preview.spec.js --project=chromium</code>.
 This test renders the real dashboard templates and aggregate-chart builders

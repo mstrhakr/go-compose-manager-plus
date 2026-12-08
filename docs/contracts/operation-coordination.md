@@ -302,10 +302,11 @@ best-effort file-size pressure, marking incomplete output. It includes SQLite
 database, WAL, shared-memory and journal file lengths in the target; this is
 not a hard filesystem quota. It reports write failures and attempts to mark
 recording unavailable. Completed output can be explicitly expired after 24
-hours; no production maintenance, SDK output capture, live viewer, resource
-lookup, interrupted output recovery or cross-database recovery is wired.
-Progress framing and safe draining when output storage fails remain
-unimplemented.
+hours. The Compose execution boundary can attach a separate SDK event
+processor to each invocation; it does not persist or expose those events.
+No production maintenance, output capture, live viewer, resource lookup,
+interrupted output recovery or cross-database recovery is wired. Progress
+framing and safe draining when output storage fails remain unimplemented.
 
 **Verification (2026-12-08):** On Linux/amd64, focused race-enabled tests on
 the implementation based on `5cc14e2` exercised exact per-job retention, the
@@ -316,6 +317,12 @@ actions/metrics race suites did not pass: SQLite `fsync` stalls and test
 timeouts prevented completion. The exclusive ownership test passed again
 in isolation. These tests do not establish a hard filesystem quota or
 production output capture and replay.
+
+**Progress boundary verification (2026-12-08):** Linux/amd64 race-enabled
+fixtures exercised isolated processors for concurrent invocations, safe
+pre-execution initialization failure, and actual Compose SDK progress events
+against a simulated Docker socket. This does not verify output persistence,
+Docker image-pull output or failure-safe draining.
 
 ### OPS-006: Unknown Manual Job Outcome After App Restart
 
