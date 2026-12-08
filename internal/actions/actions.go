@@ -59,6 +59,7 @@ var (
 	ErrSnapshotTooLarge           = errors.New("resolved configuration snapshot exceeds the per-snapshot limit")
 	ErrSnapshotBudget             = errors.New("saved configuration snapshot budget is exhausted")
 	ErrJobNotFound                = errors.New("action job was not found")
+	ErrConfirmationNotFound       = errors.New("action confirmation was not found")
 	ErrNoEligibleJob              = errors.New("no action job is eligible to start")
 	ErrJobNotRunning              = errors.New("action job is not running")
 	ErrPauseNotFound              = errors.New("action pause was not found")
@@ -119,6 +120,7 @@ type Confirmation struct {
 	payload     []byte
 	projectName string
 	expiresAt   time.Time
+	stored      bool
 }
 
 func (c *Confirmation) checkExpiry(now time.Time) error {
@@ -133,6 +135,7 @@ func (c *Confirmation) String() string {
 }
 
 func (c *Confirmation) Fingerprint() string { return c.fingerprint }
+func (c *Confirmation) ID() string          { return c.id }
 func (c *Confirmation) Options() Options    { return c.options }
 
 // Configuration returns a fresh copy for trusted consumers, not browser output.

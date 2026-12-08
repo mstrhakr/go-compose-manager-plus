@@ -831,11 +831,14 @@ snapshot timing or queue policy. No source-plugin snapshot mechanism is adopted.
 every unaccepted confirmation and returns a refreshed confirmation without
 admitting changed configuration. Accepted jobs persist their final snapshot;
 focused tests restore it after source deletion and database reopening.
+Stored manual Update confirmations are bound to the current user/auth version,
+retain their original one-hour deadline when refreshed, and are consumed
+atomically with admission.
 The fingerprint now includes the resolved `DOCKER_DEFAULT_PLATFORM`, which
 can affect image preparation. Previously accepted snapshots using the older
 fingerprint remain readable, but their original confirmation did not compare
 that default platform.
-Public reconfirmation/diff UI, queue consumption and lifecycle execution
+Public reconfirmation/diff UI, queue notification and lifecycle execution
 without source re-resolution remain unimplemented and unverified.
 
 ### OPS-018: Folder And Confirmed Runtime Project Execution Domains
@@ -942,11 +945,13 @@ protected retention, failure behavior and secret-bearing storage qualification.
 
 **Enforcement:** Protected application SQLite storage enforces per-snapshot
 size, configured total payload accounting and byte-identical deduplication
-before admission. Focused tests cover exactly 1 MiB, one byte over, budget
+before admission. Unexpired manual Update confirmation payloads also count
+toward that configured budget and release their payload on cancellation,
+admission or expiry. Focused tests cover exactly 1 MiB, one byte over, budget
 failure without replacement loss, integrity and restoration fidelity.
-All snapshots are conservatively retained even when canceled metadata expires;
-safe snapshot reclamation and deployment protection remain unimplemented.
-No raw snapshot HTTP surface or lifecycle executor exists.
+Accepted snapshots are conservatively retained even when canceled metadata
+expires; safe snapshot reclamation and deployment protection remain
+unimplemented. No raw snapshot HTTP surface or lifecycle executor exists.
 
 ### OPS-021: Bounded Confirmation Lifetime And Retry Protection
 
@@ -976,9 +981,13 @@ writer ownership. Schema 9 preserves actual accepted deadlines; cleanup skips
 protected IDs, and admission rejects the full protected-history boundary without
 replacing pending work. Focused race regressions cover expiry, retained retries,
 reclamation and the actual 10,000-record cap, with prior-schema migrations.
-See the [verification record](../verification.md#one-hour-action-confirmation-and-retry-protection)
-for executed checks and browser/native qualifications. No public action
-confirmation surface or executor is authorized by this decision.
+Schema 17 persists user/auth-version-bound manual Update confirmations;
+reconfirmation preserves their original deadline, while cancellation,
+admission and periodic expiry remove unaccepted payloads. The public action
+confirmation surface remains unimplemented. See the
+[verification record](../verification.md#one-hour-action-confirmation-and-retry-protection)
+for prior executed checks and the manual Update confirmation foundation record
+for this partial implementation and its validation limits.
 
 ### OPS-022: Image Checks Use The Shared Action Queue
 

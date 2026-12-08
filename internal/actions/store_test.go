@@ -294,6 +294,84 @@ func TestConfirmationLoopFreezesOptionsAndPersistsSnapshot(t *testing.T) {
 	}
 }
 
+func TestStoredUpdateConfirmationRefreshesAndIsConsumedByAdmission(t *testing.T) {
+	f := newFixture(t)
+	confirmation := f.prepare(t, f.path, Update)
+	if err := f.store.SaveConfirmation(f.ctx, confirmation); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := f.store.LoadConfirmation(f.ctx, confirmation.ID(), f.user.ID, f.user.AuthVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Fingerprint() != confirmation.Fingerprint() || loaded.Options() != confirmation.Options() {
+		t.Fatal("reloaded confirmation changed its reviewed configuration or options")
+	}
+	if err := os.WriteFile(filepath.Join(f.path, "compose.override.yaml"),
+		[]byte("services:\n  web:\n    image: example:two\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.store.Confirm(f.ctx, loaded, "")
+	var changed *ConfigurationChangedError
+	if !errors.As(err, &changed) || changed.Confirmation.ID() != loaded.ID() {
+		t.Fatalf("configuration change did not refresh the stored confirmation: %v", err)
+	}
+	refreshed, err := f.store.LoadConfirmation(f.ctx, loaded.ID(), f.user.ID, f.user.AuthVersion)
+	if err != nil || refreshed.Fingerprint() != changed.Confirmation.Fingerprint() {
+		t.Fatalf("refreshed confirmation was not persisted: %v", err)
+	}
+	admission, err := f.store.Confirm(f.ctx, refreshed, "")
+	if err != nil || admission.Job.ID != refreshed.ID() {
+		t.Fatalf("refreshed confirmation was not admitted: job=%q err=%v", admission.Job.ID, err)
+	}
+	if _, err := f.store.LoadConfirmation(f.ctx, refreshed.ID(), f.user.ID, f.user.AuthVersion); !errors.Is(err, ErrConfirmationNotFound) {
+		t.Fatalf("accepted confirmation remained reusable: %v", err)
+	}
+	repeated, err := f.store.Confirm(f.ctx, refreshed, "")
+	if err != nil || repeated.Job.ID != admission.Job.ID {
+		t.Fatalf("accepted confirmation retry was not idempotent: job=%q err=%v", repeated.Job.ID, err)
+	}
+}
+
+func TestStoredUpdateConfirmationBudgetCancellationAndExpiry(t *testing.T) {
+	f := newFixture(t)
+	first := f.prepare(t, f.path, Update)
+	settings, err := f.store.Settings(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.SnapshotBudgetBytes = int64(len(first.payload))
+	if err := f.store.SetSettings(f.ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.SaveConfirmation(f.ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	second := f.prepare(t, f.path, Update)
+	if err := f.store.SaveConfirmation(f.ctx, second); !errors.Is(err, ErrSnapshotBudget) {
+		t.Fatalf("confirmation snapshots did not share the storage budget: %v", err)
+	}
+	if err := f.store.CancelConfirmation(f.ctx, first.ID(), f.user.ID, f.user.AuthVersion); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.LoadConfirmation(f.ctx, first.ID(), f.user.ID, f.user.AuthVersion); !errors.Is(err, ErrConfirmationNotFound) {
+		t.Fatalf("canceled confirmation remained available: %v", err)
+	}
+	if err := f.store.SaveConfirmation(f.ctx, second); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `UPDATE action_confirmations SET expires_at_ns = 1 WHERE id = ?`, second.ID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.LoadConfirmation(f.ctx, second.ID(), f.user.ID, f.user.AuthVersion); !errors.Is(err, ErrConfirmationExpired) {
+		t.Fatalf("expired confirmation was not rejected: %v", err)
+	}
+	expired, err := f.store.ExpireConfirmations(f.ctx, time.Now().UTC())
+	if err != nil || expired != 1 {
+		t.Fatalf("expired confirmation cleanup = %d, %v", expired, err)
+	}
+}
+
 func TestAdmissionRechecksMembershipAndIdentityUnderWriterOwnership(t *testing.T) {
 	tests := []struct {
 		name     string

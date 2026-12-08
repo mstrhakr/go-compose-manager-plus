@@ -3153,3 +3153,20 @@ action submission controls are still absent.
   Production startup/recovery was compile-checked, not run end-to-end. Live
   Docker actions, Firefox/WebKit/mobile-browser runs and hosted CI were not
   verified.
+
+## Manual Update Confirmation Storage Foundation (2026-12-08)
+
+The `feat/image-update-checks` worktree adds schema-v17 storage for opaque,
+user/auth-version-bound Update confirmations. Configuration refresh preserves
+the initial expiry; cancellation, admission and periodic expiry remove the
+unaccepted snapshot. Pending confirmation payloads share the existing snapshot
+budget with accepted action snapshots. Public routes and confirmation UI are
+not part of this foundation yet.
+
+- `go test -run '^$' ./internal/actions ./internal/auth ./internal/web ./cmd/server`
+  passed, compiling the new focused store and migration regressions without
+  executing the SQLite-backed tests.
+- `git diff --check` passed.
+- SQLite-backed store/migration tests and the full `make check` were not run,
+  per owner direction. Runtime persistence, migration execution, browser
+  behavior and Docker execution remain unverified.

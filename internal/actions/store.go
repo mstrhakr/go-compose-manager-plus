@@ -198,6 +198,169 @@ func (s *Store) Prepare(ctx context.Context, request Request) (*Confirmation, er
 	return confirmation, nil
 }
 
+func (s *Store) SaveConfirmation(ctx context.Context, confirmation *Confirmation) error {
+	if confirmation == nil || confirmation.action != Update || confirmation.stored ||
+		!validActionID(confirmation.id) || len(confirmation.payload) == 0 || len(confirmation.payload) > MaxSnapshotBytes {
+		return errors.New("only a fresh, bounded Update confirmation can be saved")
+	}
+	options, err := json.Marshal(confirmation.options)
+	if err != nil {
+		return fmt.Errorf("encode action confirmation options: %w", err)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin action confirmation save: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, `UPDATE action_settings SET id = id WHERE id = 1`)
+	if err != nil {
+		return fmt.Errorf("serialize action confirmation save: %w", err)
+	}
+	if err := requireUpdated(result, "action settings are unavailable"); err != nil {
+		return err
+	}
+	if err := validateActor(ctx, tx, confirmation.userID, confirmation.authVersion); err != nil {
+		return err
+	}
+	root, err := projectRoot(ctx, tx, confirmation.path)
+	if err != nil {
+		return err
+	}
+	if root != confirmation.root {
+		return ErrProjectUnavailable
+	}
+	now := time.Now().UTC()
+	if err := confirmation.checkExpiry(now); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM action_confirmations WHERE expires_at_ns <= ?`, now.UnixNano()); err != nil {
+		return fmt.Errorf("expire old action confirmations: %w", err)
+	}
+	settings, err := readSettings(ctx, tx)
+	if err != nil {
+		return err
+	}
+	used, err := savedSnapshotBytes(ctx, tx, "")
+	if err != nil {
+		return err
+	}
+	if used > settings.SnapshotBudgetBytes || int64(len(confirmation.payload)) > settings.SnapshotBudgetBytes-used {
+		return ErrSnapshotBudget
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO action_confirmations
+		(id, user_id, auth_version, path, root, engine_id, action, options, fingerprint, payload, project_name, expires_at_ns)
+		VALUES (?, ?, ?, ?, ?, ?, 'update', ?, ?, ?, ?, ?)`,
+		confirmation.id, confirmation.userID, confirmation.authVersion, confirmation.path, confirmation.root,
+		confirmation.engineID, options, confirmation.fingerprint, confirmation.payload, confirmation.projectName,
+		confirmation.expiresAt.UnixNano())
+	if err != nil {
+		return fmt.Errorf("save action confirmation: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit action confirmation save: %w", err)
+	}
+	confirmation.stored = true
+	return nil
+}
+
+func (s *Store) LoadConfirmation(ctx context.Context, id, userID string, authVersion int64) (*Confirmation, error) {
+	if !validActionID(id) {
+		return nil, ErrConfirmationNotFound
+	}
+	var confirmation Confirmation
+	var optionsJSON []byte
+	var expiresAt int64
+	err := s.db.QueryRowContext(ctx, `SELECT id, user_id, auth_version, path, root, engine_id, action,
+		options, fingerprint, payload, project_name, expires_at_ns FROM action_confirmations
+		WHERE id = ? AND user_id = ? AND auth_version = ?`,
+		id, userID, authVersion).Scan(
+		&confirmation.id, &confirmation.userID, &confirmation.authVersion, &confirmation.path, &confirmation.root,
+		&confirmation.engineID, &confirmation.action, &optionsJSON, &confirmation.fingerprint, &confirmation.payload,
+		&confirmation.projectName, &expiresAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrConfirmationNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read saved action confirmation: %w", err)
+	}
+	if err := json.Unmarshal(optionsJSON, &confirmation.options); err != nil {
+		return nil, fmt.Errorf("decode saved action confirmation options: %w", err)
+	}
+	confirmation.expiresAt = time.Unix(0, expiresAt).UTC()
+	confirmation.stored = true
+	if confirmation.action != Update || len(confirmation.payload) == 0 || len(confirmation.payload) > MaxSnapshotBytes ||
+		!filepath.IsAbs(confirmation.path) || filepath.Clean(confirmation.path) != confirmation.path ||
+		confirmation.engineID == "" || len(confirmation.engineID) > 256 ||
+		confirmation.options.ForceRecreate || confirmation.options.Wait {
+		return nil, errors.New("saved action confirmation is inconsistent")
+	}
+	if err := validateActor(ctx, s.db, confirmation.userID, confirmation.authVersion); err != nil {
+		return nil, err
+	}
+	if err := confirmation.checkExpiry(time.Now().UTC()); err != nil {
+		return nil, err
+	}
+	project, err := discovery.UnmarshalConfiguration(confirmation.payload)
+	if err != nil {
+		return nil, fmt.Errorf("restore saved action confirmation configuration: %w", err)
+	}
+	fingerprint, err := discovery.ConfigurationFingerprint(project)
+	if err != nil || fingerprint != confirmation.fingerprint || project.Name != confirmation.projectName ||
+		project.WorkingDir != confirmation.path {
+		return nil, errors.New("saved action confirmation configuration is inconsistent")
+	}
+	return &confirmation, nil
+}
+
+func (s *Store) CancelConfirmation(ctx context.Context, id, userID string, authVersion int64) error {
+	if !validActionID(id) {
+		return ErrConfirmationNotFound
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin action confirmation cancellation: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, `UPDATE action_settings SET id = id WHERE id = 1`)
+	if err != nil {
+		return fmt.Errorf("serialize action confirmation cancellation: %w", err)
+	}
+	if err := requireUpdated(result, "action settings are unavailable"); err != nil {
+		return err
+	}
+	if err := validateActor(ctx, tx, userID, authVersion); err != nil {
+		return err
+	}
+	result, err = tx.ExecContext(ctx, `DELETE FROM action_confirmations
+		WHERE id = ? AND user_id = ? AND auth_version = ?`, id, userID, authVersion)
+	if err != nil {
+		return fmt.Errorf("cancel action confirmation: %w", err)
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("verify action confirmation cancellation: %w", err)
+	}
+	if count != 1 {
+		return ErrConfirmationNotFound
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit action confirmation cancellation: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) ExpireConfirmations(ctx context.Context, now time.Time) (int64, error) {
+	result, err := s.db.ExecContext(ctx, `DELETE FROM action_confirmations WHERE expires_at_ns <= ?`, now.UTC().UnixNano())
+	if err != nil {
+		return 0, fmt.Errorf("expire action confirmations: %w", err)
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("count expired action confirmations: %w", err)
+	}
+	return count, nil
+}
+
 func optionValue(value *bool, fallback bool) bool {
 	if value != nil {
 		return *value
@@ -258,9 +421,78 @@ func (s *Store) Confirm(ctx context.Context, c *Confirmation, replaceID string) 
 		return Admission{}, err
 	}
 	if current.fingerprint != c.fingerprint {
+		if c.stored {
+			if err := s.refreshConfirmation(ctx, c, &current); err != nil {
+				return Admission{}, err
+			}
+			current.stored = true
+		}
 		return Admission{}, &ConfigurationChangedError{Confirmation: &current}
 	}
 	return s.admit(ctx, &current, replaceID)
+}
+
+func (s *Store) refreshConfirmation(ctx context.Context, previous, current *Confirmation) error {
+	if previous.action != Update || current.action != previous.action || previous.id != current.id || previous.userID != current.userID ||
+		previous.authVersion != current.authVersion || previous.path != current.path ||
+		previous.root != current.root || previous.engineID != current.engineID ||
+		previous.options != current.options || previous.expiresAt != current.expiresAt ||
+		len(current.payload) == 0 || len(current.payload) > MaxSnapshotBytes || current.projectName == "" {
+		return errors.New("updated action confirmation is inconsistent")
+	}
+	options, err := json.Marshal(current.options)
+	if err != nil {
+		return fmt.Errorf("encode updated action confirmation options: %w", err)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin action confirmation refresh: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, `UPDATE action_settings SET id = id WHERE id = 1`)
+	if err != nil {
+		return fmt.Errorf("serialize action confirmation refresh: %w", err)
+	}
+	if err := requireUpdated(result, "action settings are unavailable"); err != nil {
+		return err
+	}
+	if err := validateActor(ctx, tx, previous.userID, previous.authVersion); err != nil {
+		return err
+	}
+	var settings Settings
+	settings, err = readSettings(ctx, tx)
+	if err != nil {
+		return err
+	}
+	used, err := savedSnapshotBytes(ctx, tx, previous.id)
+	if err != nil {
+		return err
+	}
+	if used > settings.SnapshotBudgetBytes || int64(len(current.payload)) > settings.SnapshotBudgetBytes-used {
+		return ErrSnapshotBudget
+	}
+	result, err = tx.ExecContext(ctx, `UPDATE action_confirmations SET fingerprint = ?, payload = ?,
+		project_name = ?, options = ? WHERE id = ? AND user_id = ? AND auth_version = ? AND path = ?
+		AND root = ? AND engine_id = ? AND action = 'update' AND options = ? AND fingerprint = ?
+		AND payload = ? AND project_name = ? AND expires_at_ns = ? AND expires_at_ns > ?`,
+		current.fingerprint, current.payload, current.projectName, options,
+		previous.id, previous.userID, previous.authVersion, previous.path, previous.root, previous.engineID,
+		options, previous.fingerprint, previous.payload, previous.projectName, previous.expiresAt.UnixNano(),
+		time.Now().UTC().UnixNano())
+	if err != nil {
+		return fmt.Errorf("refresh action confirmation: %w", err)
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("verify action confirmation refresh: %w", err)
+	}
+	if count != 1 {
+		return ErrConfirmationNotFound
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit action confirmation refresh: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) admit(ctx context.Context, c *Confirmation, replaceID string) (Admission, error) {
@@ -285,6 +517,11 @@ func (s *Store) admit(ctx context.Context, c *Confirmation, replaceID string) (A
 	}
 	if err := c.checkExpiry(time.Now().UTC()); err != nil {
 		return Admission{}, err
+	}
+	if c.stored {
+		if err := requireStoredConfirmation(ctx, tx, c); err != nil {
+			return Admission{}, err
+		}
 	}
 	root, err := projectRoot(ctx, tx, c.path)
 	if err != nil {
@@ -352,9 +589,13 @@ func (s *Store) admit(ctx context.Context, c *Confirmation, replaceID string) (A
 		}
 		additional = 0
 	}
-	var used int64
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(length(payload)), 0) FROM action_snapshots`).Scan(&used); err != nil {
-		return Admission{}, fmt.Errorf("measure saved configuration payloads: %w", err)
+	excludeConfirmation := ""
+	if c.stored {
+		excludeConfirmation = c.id
+	}
+	used, err := savedSnapshotBytes(ctx, tx, excludeConfirmation)
+	if err != nil {
+		return Admission{}, err
 	}
 	if used > settings.SnapshotBudgetBytes || int64(additional) > settings.SnapshotBudgetBytes-used {
 		return Admission{}, ErrSnapshotBudget
@@ -395,6 +636,21 @@ func (s *Store) admit(ctx context.Context, c *Confirmation, replaceID string) (A
 		job.ID, job.UserID, job.Path, job.Root, job.EngineID, job.ProjectName, job.Action, options, job.SnapshotID,
 		job.Position, now.UnixNano(), c.expiresAt.UnixNano()); err != nil {
 		return Admission{}, fmt.Errorf("save pending action: %w", err)
+	}
+	if c.stored {
+		result, err := tx.ExecContext(ctx, `DELETE FROM action_confirmations
+			WHERE id = ? AND user_id = ? AND auth_version = ? AND fingerprint = ? AND payload = ?`,
+			c.id, c.userID, c.authVersion, c.fingerprint, c.payload)
+		if err != nil {
+			return Admission{}, fmt.Errorf("consume saved action confirmation: %w", err)
+		}
+		count, err := result.RowsAffected()
+		if err != nil {
+			return Admission{}, fmt.Errorf("verify saved action confirmation consumption: %w", err)
+		}
+		if count != 1 {
+			return Admission{}, ErrConfirmationNotFound
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM action_jobs WHERE state = 'canceled'
 		AND confirmation_expires_at_ns <= ? AND completed_at_ns < ?`,
@@ -440,6 +696,50 @@ func requireUpdated(result sql.Result, message string) error {
 	}
 	if count != 1 {
 		return errors.New(message)
+	}
+	return nil
+}
+
+func validActionID(id string) bool {
+	if len(id) != 32 {
+		return false
+	}
+	_, err := hex.DecodeString(id)
+	return err == nil
+}
+
+func savedSnapshotBytes(ctx context.Context, db rowReader, excludeConfirmationID string) (int64, error) {
+	var accepted, confirmations int64
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(SUM(length(payload)), 0) FROM action_snapshots`).Scan(&accepted); err != nil {
+		return 0, fmt.Errorf("measure saved configuration snapshots: %w", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(SUM(length(payload)), 0) FROM action_confirmations
+		WHERE id != ?`, excludeConfirmationID).Scan(&confirmations); err != nil {
+		return 0, fmt.Errorf("measure pending action confirmation snapshots: %w", err)
+	}
+	if accepted < 0 || confirmations < 0 || accepted > math.MaxInt64-confirmations {
+		return 0, errors.New("saved configuration snapshot size is invalid")
+	}
+	return accepted + confirmations, nil
+}
+
+func requireStoredConfirmation(ctx context.Context, db rowReader, c *Confirmation) error {
+	options, err := json.Marshal(c.options)
+	if err != nil {
+		return fmt.Errorf("encode action confirmation options: %w", err)
+	}
+	var exists bool
+	err = db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM action_confirmations WHERE id = ?
+		AND user_id = ? AND auth_version = ? AND path = ? AND root = ? AND engine_id = ?
+		AND action = ? AND options = ? AND fingerprint = ? AND payload = ? AND project_name = ?
+		AND expires_at_ns = ? AND expires_at_ns > ?)`,
+		c.id, c.userID, c.authVersion, c.path, c.root, c.engineID, c.action, options,
+		c.fingerprint, c.payload, c.projectName, c.expiresAt.UnixNano(), time.Now().UTC().UnixNano()).Scan(&exists)
+	if err != nil {
+		return fmt.Errorf("verify saved action confirmation: %w", err)
+	}
+	if !exists {
+		return ErrConfirmationNotFound
 	}
 	return nil
 }

@@ -14,7 +14,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 16
+const schemaVersion = 17
 
 var (
 	ErrBootstrapComplete = errors.New("initial administrator is already provisioned")
@@ -284,9 +284,42 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version) VALUES (16)`); err != nil {
 			return fmt.Errorf("record database schema version: %w", err)
 		}
+		currentVersion = 16
+	}
+	if currentVersion == 16 {
+		if err := migrateV17(ctx, tx); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version) VALUES (17)`); err != nil {
+			return fmt.Errorf("record database schema version: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit application database migration: %w", err)
+	}
+	return nil
+}
+
+func migrateV17(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE action_confirmations (
+		id TEXT PRIMARY KEY NOT NULL,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		auth_version INTEGER NOT NULL CHECK (auth_version > 0),
+		path TEXT NOT NULL,
+		root TEXT NOT NULL,
+		engine_id TEXT NOT NULL,
+		action TEXT NOT NULL CHECK (action = 'update'),
+		options BLOB NOT NULL,
+		fingerprint TEXT NOT NULL,
+		payload BLOB NOT NULL CHECK (length(payload) BETWEEN 1 AND 1048576),
+		project_name TEXT NOT NULL,
+		expires_at_ns INTEGER NOT NULL CHECK (expires_at_ns > 0)
+	)`); err != nil {
+		return fmt.Errorf("apply database migration v17: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `CREATE INDEX action_confirmations_expiry
+		ON action_confirmations(expires_at_ns)`); err != nil {
+		return fmt.Errorf("index database migration v17: %w", err)
 	}
 	return nil
 }

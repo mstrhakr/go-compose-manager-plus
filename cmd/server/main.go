@@ -104,6 +104,9 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if err := outputStore.Expire(ctx, time.Now().UTC()); err != nil {
 		logger.WarnContext(ctx, "expire retained action output", "error", err)
 	}
+	if _, err := actionStore.ExpireConfirmations(ctx, time.Now().UTC()); err != nil {
+		logger.WarnContext(ctx, "expire action confirmations", "error", err)
+	}
 	maintenanceContext, stopMaintenance := context.WithCancel(ctx)
 	maintenanceDone := make(chan struct{})
 	go func() {
@@ -117,6 +120,9 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			case now := <-ticker.C:
 				if err := outputStore.Expire(maintenanceContext, now.UTC()); err != nil {
 					logger.WarnContext(maintenanceContext, "expire retained action output", "error", err)
+				}
+				if _, err := actionStore.ExpireConfirmations(maintenanceContext, now.UTC()); err != nil {
+					logger.WarnContext(maintenanceContext, "expire action confirmations", "error", err)
 				}
 			}
 		}

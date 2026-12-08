@@ -14,6 +14,7 @@ func TestMigrateV15PreservesUpdateEvidenceAndAllowsPartialState(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	db.SetMaxOpenConns(1)
 	if _, err := db.ExecContext(ctx, `PRAGMA foreign_keys = ON`); err != nil {
 		t.Fatal(err)
 	}
@@ -123,6 +124,32 @@ func TestMigrateV15PreservesUpdateEvidenceAndAllowsPartialState(t *testing.T) {
 	}
 	if _, err := db.ExecContext(ctx, `UPDATE action_jobs SET update_result_evicted = 2 WHERE id = 'job'`); err == nil {
 		t.Fatal("invalid eviction marker accepted")
+	}
+	tx, err = db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateV17(ctx, tx); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO action_confirmations
+		VALUES ('confirmation', 'user', 1, '/project', '/root', 'engine', 'update',
+			X'7B7D', 'fingerprint', X'01', 'stack', 100)`); err != nil {
+		t.Fatalf("valid Update confirmation rejected: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO action_confirmations
+		VALUES ('invalid-action', 'user', 1, '/project', '/root', 'engine', 'up',
+			X'7B7D', 'fingerprint', X'01', 'stack', 100)`); err == nil {
+		t.Fatal("non-Update confirmation accepted")
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO action_confirmations
+		VALUES ('invalid-user', 'missing', 1, '/project', '/root', 'engine', 'update',
+			X'7B7D', 'fingerprint', X'01', 'stack', 100)`); err == nil {
+		t.Fatal("confirmation for a missing user accepted")
 	}
 }
 
