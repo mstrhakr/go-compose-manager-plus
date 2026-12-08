@@ -70,7 +70,11 @@ func OpenOutputStore(ctx context.Context, dataDir string) (*OutputStore, error) 
 		return nil, fmt.Errorf("inspect action output database: %w", err)
 	}
 	options := url.Values{"_pragma": {"foreign_keys(ON)", "busy_timeout(5000)", "synchronous(FULL)"}}
-	dsn := (&url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: options.Encode()}).String()
+	uriPath := filepath.ToSlash(path)
+	if uriPath[0] != '/' {
+		uriPath = "/" + uriPath
+	}
+	dsn := (&url.URL{Scheme: "file", Path: uriPath, RawQuery: options.Encode()}).String()
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open action output database: %w", err)
