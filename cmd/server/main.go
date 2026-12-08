@@ -188,7 +188,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Handler:           web.Handler(authManager, discovery.NewStore(database.SQL), metricsSettings, collector, cfg.PublicURL, cfg.TrustedProxyRanges, logger, docker, actionStore, scheduler, outputStore),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      15 * time.Second,
+		WriteTimeout:      45 * time.Second, // Exceeds the 35-second image-check deadline.
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
