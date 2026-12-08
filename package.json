@@ -22,6 +22,8 @@
     "yaml": "2.9.1"
   },
   "dependencies": {
+    "ace-builds": "1.43.6",
+    "ace-diff": "4.0.0",
     "htmx.org": "2.0.11"
   }
 }
