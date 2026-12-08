@@ -1,0 +1,290 @@
+package actions
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+)
+
+func outputJob(id string) Job {
+	return Job{ID: id, UserID: "user", Path: "/projects/stack", EngineID: "engine", ProjectName: "stack", Action: Update}
+}
+
+func openTestOutputStore(t *testing.T, dir string) *OutputStore {
+	t.Helper()
+	store, err := OpenOutputStore(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	return store
+}
+
+func TestOutputStoreRetainsNewestBytesAndSurvivesReopen(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	store := openTestOutputStore(t, dir)
+	job := outputJob("first")
+	if err := store.Start(t.Context(), job); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Append(t.Context(), job.ID, []byte("before")); err != nil {
+		t.Fatal(err)
+	}
+	input := append(bytes.Repeat([]byte("x"), maxJobOutputBytes), []byte("end")...)
+	if err := store.Append(t.Context(), job.ID, input); err != nil {
+		t.Fatal(err)
+	}
+	completed := time.Now().UTC().Truncate(time.Second)
+	if err := store.Complete(t.Context(), job.ID, completed); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened := openTestOutputStore(t, dir)
+	output, err := reopened.Read(t.Context(), job.ID)
+	if err != nil || !output.Truncated || output.Unavailable || output.CompletedAt == nil ||
+		!output.CompletedAt.Equal(completed) || output.Path != job.Path || output.UserID != job.UserID ||
+		!bytes.Equal(output.Data, input[len(input)-maxJobOutputBytes:]) {
+		t.Fatalf("reopened output: bytes=%d truncated=%v unavailable=%v completed=%v err=%v",
+			len(output.Data), output.Truncated, output.Unavailable, output.CompletedAt, err)
+	}
+	if err := reopened.Append(t.Context(), job.ID, []byte("late")); err == nil {
+		t.Fatal("completed output accepted a new chunk")
+	}
+}
+
+func TestOutputStoreEvictsOldestAcrossJobs(t *testing.T) {
+	store := openTestOutputStore(t, t.TempDir())
+	for _, id := range []string{"running", "completed", "new"} {
+		if err := store.Start(t.Context(), outputJob(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data := bytes.Repeat([]byte("a"), maxJobOutputBytes)
+	if err := store.Append(t.Context(), "running", data); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Append(t.Context(), "completed", data); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Complete(t.Context(), "completed", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.ExecContext(t.Context(), `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		t.Fatal(err)
+	}
+	size, err := store.fileBytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.target = size - 256<<10
+	if err := store.Append(t.Context(), "new", []byte("newest")); err != nil {
+		t.Fatal(err)
+	}
+	first, err := store.Read(t.Context(), "running")
+	if err != nil || !first.Truncated || len(first.Data) >= len(data) {
+		t.Fatalf("oldest running output not evicted: bytes=%d truncated=%v err=%v", len(first.Data), first.Truncated, err)
+	}
+	second, err := store.Read(t.Context(), "completed")
+	if err != nil || second.Truncated || !bytes.Equal(second.Data, data) {
+		t.Fatalf("newer completed output changed: bytes=%d truncated=%v err=%v", len(second.Data), second.Truncated, err)
+	}
+	newest, err := store.Read(t.Context(), "new")
+	if err != nil || newest.Truncated || string(newest.Data) != "newest" {
+		t.Fatalf("newest output changed: %+v err=%v", newest, err)
+	}
+	size, err = store.fileBytes()
+	if err != nil || size > store.target {
+		t.Fatalf("reclaimed files: bytes=%d target=%d err=%v", size, store.target, err)
+	}
+}
+
+func TestOutputStoreActualTargetAndUnavailablePressure(t *testing.T) {
+	store := openTestOutputStore(t, t.TempDir())
+	data := bytes.Repeat([]byte("x"), maxJobOutputBytes)
+	if err := store.Start(t.Context(), outputJob("job-32")); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := store.db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	for i := range 32 {
+		id := fmt.Sprintf("job-%02d", i)
+		if _, err := tx.ExecContext(t.Context(), `INSERT INTO output_jobs
+			(job_id, user_id, path, engine_id, project_name, action)
+			VALUES (?, 'user', '/projects/stack', 'engine', 'stack', 'update')`, id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.ExecContext(t.Context(), `INSERT INTO output_chunks(job_id, data) VALUES (?, ?)`, id, data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Append(t.Context(), "job-32", data); err != nil {
+		t.Fatal(err)
+	}
+	size, err := store.fileBytes()
+	if err != nil || size > outputTargetBytes {
+		t.Fatalf("output files = %d, target %d, err=%v", size, outputTargetBytes, err)
+	}
+	oldest, err := store.Read(t.Context(), "job-00")
+	if err != nil || !oldest.Truncated {
+		t.Fatalf("oldest output was not marked truncated: %+v err=%v", oldest, err)
+	}
+	newest, err := store.Read(t.Context(), "job-32")
+	if err != nil || newest.Truncated || len(newest.Data) != maxJobOutputBytes {
+		t.Fatalf("newest output not retained: bytes=%d truncated=%v err=%v", len(newest.Data), newest.Truncated, err)
+	}
+
+	small := openTestOutputStore(t, t.TempDir())
+	if err := small.Start(t.Context(), outputJob("blocked")); err != nil {
+		t.Fatal(err)
+	}
+	small.target = 1
+	if err := small.Append(t.Context(), "blocked", []byte("more")); !errors.Is(err, ErrOutputUnavailable) {
+		t.Fatalf("unreclaimable pressure = %v", err)
+	}
+	newest, err = small.Read(t.Context(), "blocked")
+	if err != nil || !newest.Unavailable || !newest.Truncated {
+		t.Fatalf("unavailable output was not marked: %+v err=%v", newest, err)
+	}
+}
+
+func TestOutputStoreConcurrentWritesAndExpiry(t *testing.T) {
+	store := openTestOutputStore(t, t.TempDir())
+	job := outputJob("job")
+	if err := store.Start(t.Context(), job); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Start(t.Context(), outputJob("running")); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Append(t.Context(), "running", []byte("still running")); err != nil {
+		t.Fatal(err)
+	}
+	var workers sync.WaitGroup
+	failures := make(chan error, 8)
+	for range 8 {
+		workers.Go(func() {
+			failures <- store.Append(t.Context(), job.ID, bytes.Repeat([]byte("x"), 200<<10))
+		})
+	}
+	workers.Wait()
+	close(failures)
+	for err := range failures {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	output, err := store.Read(t.Context(), job.ID)
+	if err != nil || len(output.Data) != maxJobOutputBytes || !output.Truncated {
+		t.Fatalf("concurrent output: bytes=%d truncated=%v err=%v", len(output.Data), output.Truncated, err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	if err := store.Complete(t.Context(), job.ID, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Expire(t.Context(), now.Add(outputRetention-time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Read(t.Context(), job.ID); err != nil {
+		t.Fatalf("output expired early: %v", err)
+	}
+	if err := store.Expire(t.Context(), now.Add(outputRetention)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Read(t.Context(), job.ID); !errors.Is(err, ErrOutputNotFound) {
+		t.Fatalf("completed output did not expire: %v", err)
+	}
+	if running, err := store.Read(t.Context(), "running"); err != nil || string(running.Data) != "still running" {
+		t.Fatalf("expiry changed unfinished output: %+v, %v", running, err)
+	}
+}
+
+func TestOutputStoreFailureIsExplicitAndCanBeMarked(t *testing.T) {
+	store := openTestOutputStore(t, t.TempDir())
+	if err := store.Start(t.Context(), outputJob("job")); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Append(t.Context(), "job", []byte("kept")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.ExecContext(t.Context(), `CREATE TRIGGER reject_output BEFORE INSERT ON output_chunks
+		BEGIN SELECT RAISE(ABORT, 'fixture failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Append(t.Context(), "job", []byte("lost")); !errors.Is(err, ErrOutputUnavailable) {
+		t.Fatal("write failure was hidden")
+	}
+	output, err := store.Read(t.Context(), "job")
+	if err != nil || !output.Truncated || !output.Unavailable || string(output.Data) != "kept" {
+		t.Fatalf("recording failure not reported: %+v err=%v", output, err)
+	}
+	if err := store.Append(t.Context(), "job", []byte("later")); !errors.Is(err, ErrOutputUnavailable) {
+		t.Fatalf("unavailable recording resumed silently: %v", err)
+	}
+}
+
+func TestOutputStoreRequiresExclusiveOwner(t *testing.T) {
+	dir := t.TempDir()
+	store := openTestOutputStore(t, dir)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	other, err := OpenOutputStore(ctx, dir)
+	if err == nil {
+		_ = other.Close()
+		t.Fatal("second output owner acquired the database")
+	}
+	probe := func(expect string) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestOutputStoreProcessProbe$")
+		cmd.Env = append(os.Environ(), "CMP_OUTPUT_OWNER_PROBE="+dir, "CMP_OUTPUT_OWNER_EXPECT="+expect)
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("output ownership probe %s: %v: %s", expect, err, output)
+		}
+	}
+	probe("blocked")
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	probe("allowed")
+	reopened := openTestOutputStore(t, dir)
+	if err := reopened.Start(t.Context(), outputJob("after-close")); err != nil {
+		t.Fatalf("output ownership not released: %v", err)
+	}
+}
+
+func TestOutputStoreProcessProbe(t *testing.T) {
+	dir := os.Getenv("CMP_OUTPUT_OWNER_PROBE")
+	if dir == "" {
+		t.Skip("subprocess helper")
+	}
+	store, err := OpenOutputStore(t.Context(), dir)
+	if os.Getenv("CMP_OUTPUT_OWNER_EXPECT") == "blocked" {
+		if err == nil {
+			_ = store.Close()
+			t.Fatal("second process acquired output ownership")
+		}
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+}

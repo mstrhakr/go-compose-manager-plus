@@ -295,7 +295,27 @@ hard filesystem cap, with explicit reporting when space cannot be reclaimed.
 explicit retention/missing-evidence concerns; this standalone decision does
 not adopt its terminal, receipt or cleanup mechanisms wholesale.
 
-**Enforcement:** Not implemented or verified.
+**Enforcement:** An internal, independently owned output database stores
+manual-job identification and byte chunks separately from job outcomes. It
+retains the newest 1 MiB per job and evicts globally oldest bytes under
+best-effort file-size pressure, marking incomplete output. It includes SQLite
+database, WAL, shared-memory and journal file lengths in the target; this is
+not a hard filesystem quota. It reports write failures and attempts to mark
+recording unavailable. Completed output can be explicitly expired after 24
+hours; no production maintenance, SDK output capture, live viewer, resource
+lookup, interrupted output recovery or cross-database recovery is wired.
+Progress framing and safe draining when output storage fails remain
+unimplemented.
+
+**Verification (2026-12-08):** On Linux/amd64, focused race-enabled tests on
+the implementation based on `5cc14e2` exercised exact per-job retention, the
+actual 32 MiB file target, global FIFO eviction, unreclaimable pressure,
+recording failures, explicit expiry, concurrent writes, reopening and
+exclusive ownership across processes. Subsequent full checks and serial
+actions/metrics race suites did not pass: SQLite `fsync` stalls and test
+timeouts prevented completion. The exclusive ownership test passed again
+in isolation. These tests do not establish a hard filesystem quota or
+production output capture and replay.
 
 ### OPS-006: Unknown Manual Job Outcome After App Restart
 

@@ -98,6 +98,16 @@ checks service-scoped convergence and revalidation; it does not prove safety
 against concurrent external clients. Run
 <code>go test -race ./internal/actions -run 'TestPrepareUpdate|TestComposeUpdateExecutor|TestSchedulerPersistsPartialUpdateWithoutPausingLane|TestUpdatePreparationOutcomeAndResultAreAtomic'</code>
 for focused fixture checks.</p>
+<p>The internal action-output store uses its own SQLite database and preserves
+job identity independently of job outcomes. It keeps the newest 1 MiB per job,
+marks truncation, and evicts globally oldest output under a best-effort 32 MiB
+SQLite-file target. File lengths include the database and SQLite sidecars; this
+is not a hard filesystem quota. Recording failures are returned and marked
+unavailable when possible. Completed output can be expired explicitly after
+24 hours. The store is not wired to the scheduler or a viewer: SDK progress
+capture, safe draining on storage failure, maintenance scheduling, interrupted
+job recovery, resource lookup and cross-database recovery remain outstanding.
+Output can contain sensitive data and is not yet exposed to browsers.</p>
 <p>For populated dashboard screenshots without a Docker connection, run
 <code>npx playwright test tests/e2e/dashboard-preview.spec.js --project=chromium</code>.
 This test renders the real dashboard templates and aggregate-chart builders
