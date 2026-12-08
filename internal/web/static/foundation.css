@@ -99,7 +99,7 @@ tr[data-resource-row] { cursor: pointer; }
 .resource-details-request button { margin-left: 12px; padding: 4px 8px; color: var(--blue); background: var(--raised); border: 1px solid var(--border); border-radius: 3px; }
 .resource-details-feedback { margin: 0 0 16px; padding: 10px; background: var(--danger-bg); color: var(--danger); border-radius: 4px; line-height: 1.5; }
 .configuration-diff-editor { position: relative; min-width: 0; height: min(60vh, 36rem); min-height: 18rem; overflow: hidden; border: 1px solid var(--border); }
-.configuration-diff textarea { display: none; }
+.configuration-diff > textarea { display: none; }
 .configuration-diff-labels { display: grid; grid-template-columns: 1fr 1fr; gap: 60px; padding: 6px 8px; color: var(--muted); font-size: 11px; }
 .configuration-diff-labels span:last-child { text-align: left; }
 .manual-update-replacements { display: grid; gap: .5rem; margin: .75rem 0; border: 1px solid var(--border); padding: .75rem; }

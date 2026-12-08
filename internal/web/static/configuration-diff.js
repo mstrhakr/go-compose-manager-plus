@@ -1,7 +1,23 @@
 (() => {
   const scripts = new Map();
   const styles = new Map();
+  const activeDiffs = new Map();
   let aceDiffModule;
+
+  function disposeDiff(container) {
+    const state = activeDiffs.get(container);
+    if (!state) return;
+    activeDiffs.delete(container);
+    clearTimeout(state.timeout);
+    // AceDiff installs its resize handler asynchronously after construction.
+    setTimeout(() => state.diff.destroy(), 10);
+  }
+
+  new MutationObserver(() => {
+    for (const container of activeDiffs.keys()) {
+      if (!container.isConnected) disposeDiff(container);
+    }
+  }).observe(document.documentElement, { childList: true, subtree: true });
 
   function loadScript(path) {
     if (scripts.has(path)) return scripts.get(path);
@@ -64,6 +80,7 @@
     container.dataset.initialized = 'loading';
     const error = container.querySelector('[data-configuration-diff-error]');
     const confirm = container.parentElement.querySelector('[data-confirm-updated-configuration]');
+    let diff;
     try {
       const { AceDiff } = await loadEditorAssets();
       if (!container.isConnected) return;
@@ -80,7 +97,7 @@
       const right = container.querySelector('[data-configuration-diff-current]').value;
       let ready = false;
       let configured = false;
-      const diff = new AceDiff({
+      diff = new AceDiff({
         ace,
         element: container.querySelector('[data-configuration-diff-editor]'),
         mode: 'ace/mode/text',
@@ -89,6 +106,7 @@
         right: { content: right, mode: 'ace/mode/text', theme, editable: false, copyLinkEnabled: false },
         maxDiffs: 5000,
         onDiffReady: () => {
+          if (!container.isConnected || !activeDiffs.has(container)) return;
           ready = true;
           if (configured) {
             container.dataset.initialized = 'true';
@@ -96,6 +114,7 @@
           }
         },
       });
+      activeDiffs.set(container, { diff, timeout: null });
       const editors = diff.getEditors();
       editors.left.container.setAttribute('aria-label', 'Prepared resolved configuration');
       editors.right.container.setAttribute('aria-label', 'Current resolved configuration');
@@ -109,15 +128,18 @@
         container.dataset.initialized = 'true';
         if (confirm) confirm.disabled = false;
       }
-      window.setTimeout(() => {
+      const state = activeDiffs.get(container);
+      state.timeout = window.setTimeout(() => {
         if (ready || !container.isConnected) return;
         container.dataset.initialized = 'failed';
+        disposeDiff(container);
         if (error) {
           error.textContent = 'The comparison could not be initialized. Confirmation remains disabled; cancel and prepare again.';
           error.hidden = false;
         }
       }, 5000);
     } catch {
+      if (diff) disposeDiff(container);
       if (confirm) confirm.disabled = true;
       container.dataset.initialized = 'failed';
       if (error) {

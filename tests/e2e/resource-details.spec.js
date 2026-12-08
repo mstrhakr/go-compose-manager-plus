@@ -51,7 +51,7 @@ async function routeInventory(page) {
   await page.route('**/containers*', route => serve(route));
 }
 
-test('manual Update reconfirmation loads a read-only diff under the production CSP', async ({ page }) => {
+test('manual Update reconfirmation loads a read-only diff under the production CSP', async ({ page }, testInfo) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => {
@@ -59,6 +59,10 @@ test('manual Update reconfirmation loads a read-only diff under the production C
   });
   await routeInventory(page);
   await page.route('**/projects/update/prepare', route => route.fulfill({
+    contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+    body: fixtures['manual-update-reconfirm'],
+  }));
+  await page.route('**/projects/update/confirm', route => route.fulfill({
     contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
     body: fixtures['manual-update-reconfirm'],
   }));
@@ -77,6 +81,19 @@ test('manual Update reconfirmation loads a read-only diff under the production C
     editors.map(editor => window.ace.edit(editor).getValue()));
   expect(contents[0]).toContain('synthetic-old');
   expect(contents[1]).toContain('synthetic-new');
+  const input = diff.locator('.ace_text-input').first();
+  await expect(input).not.toHaveCSS('display', 'none');
+  await input.focus();
+  await expect(input).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await diff.locator('.ace_editor').evaluateAll(editors => {
+    window.destroyedDiffEditors = 0;
+    for (const element of editors) {
+      const editor = window.ace.edit(element);
+      const destroy = editor.destroy.bind(editor);
+      editor.destroy = () => { window.destroyedDiffEditors++; destroy(); };
+    }
+  });
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
@@ -85,8 +102,22 @@ test('manual Update reconfirmation loads a read-only diff under the production C
         elements.map(element => getComputedStyle(element, '::after').content));
       expect(labels).toEqual(['" (top)"', '" (bottom)"']);
     }
-    await page.screenshot({ path: `test-results/manual-update-diff-${width}.png` });
+    if (testInfo.project.name === 'chromium') {
+      await page.screenshot({ path: `test-results/manual-update-diff-${width}.png` });
+    }
   }
+  await dialog.getByRole('button', { name: 'Confirm updated configuration' }).click();
+  await expect.poll(() => page.evaluate(() => window.destroyedDiffEditors)).toBe(2);
+  await expect(diff).toHaveAttribute('data-initialized', 'true');
+  await diff.locator('.ace_editor').evaluateAll(editors => {
+    for (const element of editors) {
+      const editor = window.ace.edit(element);
+      const destroy = editor.destroy.bind(editor);
+      editor.destroy = () => { window.destroyedDiffEditors++; destroy(); };
+    }
+  });
+  await dialog.getByRole('link', { name: 'Close details' }).click();
+  await expect.poll(() => page.evaluate(() => window.destroyedDiffEditors)).toBe(4);
   expect(errors).toEqual([]);
 });
 
