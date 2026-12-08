@@ -455,6 +455,26 @@ func TestReplacementIsAtomicAcrossBudgetAndStorageFailures(t *testing.T) {
 	}
 }
 
+func TestReplacementIDDoesNotCancelWhenPendingLimitHasRoom(t *testing.T) {
+	f := newFixture(t)
+	first := f.confirm(t, f.prepare(t, f.path, Up), "")
+	settings, err := f.store.Settings(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.PendingLimit = 2
+	if err := f.store.SetSettings(f.ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+
+	admission := f.confirm(t, f.prepare(t, f.path, Down), first.Job.ID)
+	job, err := f.store.Job(f.ctx, first.Job.ID)
+	if err != nil || job.State != Pending || admission.PendingCount != 2 {
+		t.Fatalf("unnecessary replacement changed the existing job: state=%q pending=%d err=%v",
+			job.State, admission.PendingCount, err)
+	}
+}
+
 func TestConcurrentAdmissionsAndRetriesAcrossDatabaseHandles(t *testing.T) {
 	f := newFixture(t)
 	second, err := auth.OpenDatabase(f.ctx, filepath.Join(f.dir, "state"))

@@ -550,24 +550,36 @@ func (s *Store) admit(ctx context.Context, c *Confirmation, replaceID string) (A
 	if protected >= maxCanceledHistory {
 		return Admission{}, ErrAdmissionHistoryFull
 	}
-	if replaceID != "" {
-		result, err := tx.ExecContext(ctx, `UPDATE action_jobs SET state = 'canceled', completed_at_ns = ?
-			WHERE id = ? AND path = ? AND state = 'pending' AND user_id IS NOT NULL`, now.UnixNano(), replaceID, c.path)
-		if err != nil {
-			return Admission{}, fmt.Errorf("reserve pending action replacement: %w", err)
-		}
-		updated, err := result.RowsAffected()
-		if err != nil {
-			return Admission{}, fmt.Errorf("verify pending action replacement: %w", err)
-		}
-		if updated != 1 {
-			return Admission{}, ErrReplacementUnavailable
-		}
-	}
 	var pending, folderPending int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(CASE WHEN path = ? AND user_id IS NOT NULL THEN 1 ELSE 0 END), 0)
 		FROM action_jobs WHERE state = 'pending'`, c.path).Scan(&pending, &folderPending); err != nil {
 		return Admission{}, fmt.Errorf("count pending actions: %w", err)
+	}
+	if replaceID != "" {
+		var replaceable int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM action_jobs
+			WHERE id = ? AND path = ? AND state = 'pending' AND user_id IS NOT NULL`, replaceID, c.path).Scan(&replaceable); err != nil {
+			return Admission{}, fmt.Errorf("check pending action replacement: %w", err)
+		}
+		if replaceable != 1 {
+			return Admission{}, ErrReplacementUnavailable
+		}
+		if folderPending >= limit {
+			result, err := tx.ExecContext(ctx, `UPDATE action_jobs SET state = 'canceled', completed_at_ns = ?
+				WHERE id = ? AND path = ? AND state = 'pending' AND user_id IS NOT NULL`, now.UnixNano(), replaceID, c.path)
+			if err != nil {
+				return Admission{}, fmt.Errorf("reserve pending action replacement: %w", err)
+			}
+			updated, err := result.RowsAffected()
+			if err != nil {
+				return Admission{}, fmt.Errorf("verify pending action replacement: %w", err)
+			}
+			if updated != 1 {
+				return Admission{}, ErrReplacementUnavailable
+			}
+			pending--
+			folderPending--
+		}
 	}
 	if pending >= MaxPending {
 		return Admission{}, ErrQueueFull
