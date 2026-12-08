@@ -268,7 +268,9 @@ progress display even when same-phase snapshots are coalesced from retained
 replay. Represent replace-in-place progress as updates rather than accumulating
 repeated redraws as separate output. Do not remove genuine repeated messages
 or meaningful failure information merely because their text is repeated.
-Exact progress framing and storage remain to refine.
+Present progress independently for each reported resource; do not imply one
+stack-wide percentage from independent resource totals. Exact progress framing
+and storage remain to refine.
 
 **Approval:** On 2026-11-25 the owner selected bounded replay during the job
 and after completion, with an indication of truncation, then selected a
@@ -293,7 +295,9 @@ completed-job history cap removes its job record. On 2026-12-08 the owner
 selected best-effort enforcement of the overall storage target, rather than a
 hard filesystem cap, with explicit reporting when space cannot be reclaimed.
 The owner also selected using progress updates to refresh the live display
-without requiring every same-phase progress snapshot to be retained.
+without requiring every same-phase progress snapshot to be retained, and
+presenting concurrent progress independently per reported resource rather than
+as an inferred stack-wide percentage.
 
 **Source provenance:** Source UI-OPS describes viewer independence and
 explicit retention/missing-evidence concerns; this standalone decision does
