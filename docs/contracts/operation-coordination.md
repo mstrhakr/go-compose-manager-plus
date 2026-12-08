@@ -242,8 +242,10 @@ and container-log databases. This does not decide where job status is stored.
 The starting overall job-output storage target is 32 MiB (33,554,432 bytes),
 accounting for the database and applicable SQLite overhead, including WAL
 and shared-memory files. Output payload bytes alone do not prove a disk bound;
-this target is not yet a verified hard filesystem quota. Total-budget
-enforcement and cross-database recovery remain to be decided.
+this target is not a hard filesystem quota. Apply it as a best-effort target:
+account for SQLite files, evict oldest output under pressure, and explicitly
+report unavailable or incomplete output if space cannot be reclaimed.
+Cross-database recovery remains to be decided.
 
 When total-budget pressure requires discarding retained output, use global
 first-in, first-out ordering: discard the oldest retained output first,
@@ -285,7 +287,9 @@ restart without automatically reopening the viewer. Job-status storage,
 other in-flight job restart cases, handling of expired output and future
 longer-retention behavior remain separate decisions.
 The owner later selected retaining available output independently when the
-completed-job history cap removes its job record.
+completed-job history cap removes its job record. On 2026-12-08 the owner
+selected best-effort enforcement of the overall storage target, rather than a
+hard filesystem cap, with explicit reporting when space cannot be reclaimed.
 
 **Source provenance:** Source UI-OPS describes viewer independence and
 explicit retention/missing-evidence concerns; this standalone decision does
