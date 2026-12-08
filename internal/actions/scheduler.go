@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/updates"
@@ -32,6 +33,7 @@ type Scheduler struct {
 	execute Executor
 	check   CheckExecutor
 	update  UpdateExecutor
+	output  *OutputStore
 	logger  *slog.Logger
 	wake    chan struct{}
 
@@ -67,6 +69,20 @@ func (s *Scheduler) ConfigureUpdateExecution(docker UpdateRuntime, applier Updat
 		return ErrSchedulerStarted
 	}
 	s.update = ComposeUpdateExecutor(docker, applier)
+	return nil
+}
+
+// ConfigureOutputStore enables best-effort progress capture before Run.
+func (s *Scheduler) ConfigureOutputStore(output *OutputStore) error {
+	if output == nil {
+		return errors.New("action output store is required")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.started {
+		return ErrSchedulerStarted
+	}
+	s.output = output
 	return nil
 }
 
@@ -222,58 +238,39 @@ func (s *Scheduler) Run(ctx context.Context) (runErr error) {
 			}
 			active++
 			go func() {
-				if job.Action == Check {
-					var err error
-					project, err = s.store.ResolveRunningCheck(executionContext, job.ID)
-					if err != nil {
-						if errors.Is(err, ErrCheckInputsUnavailable) || errors.Is(err, ErrCheckContextChanged) ||
-							errors.Is(err, ErrCheckProjectUnavailable) {
-							var reason FailureReason
-							if errors.Is(err, ErrCheckInputsUnavailable) {
-								reason = CheckInputsUnavailable
-							}
-							results <- executionResult{id: job.ID, outcome: Failed, reason: reason, err: errors.New("image check inputs or context changed; check could not start")}
-						} else {
-							results <- executionResult{id: job.ID, err: errors.New("could not verify reserved image check context"), coordination: true}
+				executionCtx := executionContext
+				var progress *ProgressProcessor
+				if s.output != nil && job.Action != Check {
+					if err := s.output.Start(executionContext, job); err != nil {
+						s.logger.Warn("action output recording unavailable", "job_id", job.ID, "error", err)
+					} else {
+						var err error
+						progress, err = NewProgressProcessor(executionContext, s.output, job.ID)
+						if err == nil {
+							executionCtx, err = progress.Context(executionContext)
 						}
-						return
+						if err != nil {
+							if markErr := s.output.MarkUnavailable(executionContext, job.ID); markErr != nil {
+								err = errors.Join(err, markErr)
+							}
+							s.logger.Warn("action output recording unavailable", "job_id", job.ID, "error", err)
+							progress = nil
+						}
 					}
-					outcome, rows, err := s.check(executionContext, job, project)
-					if (outcome != Succeeded && outcome != Failed) || (outcome == Succeeded && err != nil) {
-						results <- executionResult{id: job.ID, outcome: Unknown, err: errors.New("image check did not report a consistent observed outcome")}
-						return
-					}
-					observations, encodeErr := makeCheckObservationRecord(project, rows)
-					if encodeErr != nil {
-						results <- executionResult{id: job.ID, err: errors.New("could not record image check observations"), coordination: true}
-						return
-					}
-					results <- executionResult{id: job.ID, outcome: outcome, observations: observations, err: err}
-					return
 				}
-				if job.Action == Update && s.update != nil {
-					outcome, report, err := s.update(executionContext, job, project)
-					validOutcome := outcome == Succeeded || outcome == Partial || outcome == Failed || outcome == Unknown
-					if !validOutcome || outcome == Partial && err != nil || outcome == Succeeded && err != nil ||
-						outcome == Unknown && err == nil {
-						outcome = Unknown
-						err = ErrUpdateOutcomeUncertain
+				result := s.executeClaimed(executionCtx, job, project)
+				if progress != nil {
+					if err := progress.Finish(time.Now().UTC()); err != nil {
+						s.logger.Warn("action output finalization unavailable", "job_id", job.ID, "error", err)
+					} else {
+						go func() {
+							if err := progress.Wait(context.Background()); err != nil {
+								s.logger.Warn("action output recording incomplete", "job_id", job.ID, "error", err)
+							}
+						}()
 					}
-					payload, encodeErr := makeUpdatePreparationResult(report, err)
-					if encodeErr != nil {
-						results <- executionResult{id: job.ID, err: errors.New("could not record update preparation result"), coordination: true}
-						return
-					}
-					results <- executionResult{id: job.ID, outcome: outcome, preparation: payload, err: err}
-					return
 				}
-				outcome, err := s.execute(executionContext, job, project)
-				if (outcome != Succeeded && outcome != Failed && outcome != Unknown) ||
-					(outcome == Succeeded && err != nil) {
-					outcome = Unknown
-					err = errors.Join(err, errors.New("executor did not report a consistent observed outcome"))
-				}
-				results <- executionResult{id: job.ID, outcome: outcome, err: err}
+				results <- result
 			}()
 		}
 		if stopping && active == 0 {
@@ -307,5 +304,54 @@ func (s *Scheduler) Run(ctx context.Context) (runErr error) {
 				s.logger.Info("action outcome recorded", "job_id", result.id, "outcome", result.outcome)
 			}
 		}
+
 	}
+}
+
+func (s *Scheduler) executeClaimed(ctx context.Context, job Job, project *types.Project) executionResult {
+	if job.Action == Check {
+		var err error
+		project, err = s.store.ResolveRunningCheck(ctx, job.ID)
+		if err != nil {
+			if errors.Is(err, ErrCheckInputsUnavailable) || errors.Is(err, ErrCheckContextChanged) ||
+				errors.Is(err, ErrCheckProjectUnavailable) {
+				var reason FailureReason
+				if errors.Is(err, ErrCheckInputsUnavailable) {
+					reason = CheckInputsUnavailable
+				}
+				return executionResult{id: job.ID, outcome: Failed, reason: reason, err: errors.New("image check inputs or context changed; check could not start")}
+			}
+			return executionResult{id: job.ID, err: errors.New("could not verify reserved image check context"), coordination: true}
+		}
+		outcome, rows, err := s.check(ctx, job, project)
+		if (outcome != Succeeded && outcome != Failed) || (outcome == Succeeded && err != nil) {
+			return executionResult{id: job.ID, outcome: Unknown, err: errors.New("image check did not report a consistent observed outcome")}
+		}
+		observations, encodeErr := makeCheckObservationRecord(project, rows)
+		if encodeErr != nil {
+			return executionResult{id: job.ID, err: errors.New("could not record image check observations"), coordination: true}
+		}
+		return executionResult{id: job.ID, outcome: outcome, observations: observations, err: err}
+	}
+	if job.Action == Update && s.update != nil {
+		outcome, report, err := s.update(ctx, job, project)
+		validOutcome := outcome == Succeeded || outcome == Partial || outcome == Failed || outcome == Unknown
+		if !validOutcome || outcome == Partial && err != nil || outcome == Succeeded && err != nil ||
+			outcome == Unknown && err == nil {
+			outcome = Unknown
+			err = ErrUpdateOutcomeUncertain
+		}
+		payload, encodeErr := makeUpdatePreparationResult(report, err)
+		if encodeErr != nil {
+			return executionResult{id: job.ID, err: errors.New("could not record update preparation result"), coordination: true}
+		}
+		return executionResult{id: job.ID, outcome: outcome, preparation: payload, err: err}
+	}
+	outcome, err := s.execute(ctx, job, project)
+	if (outcome != Succeeded && outcome != Failed && outcome != Unknown) ||
+		(outcome == Succeeded && err != nil) {
+		outcome = Unknown
+		err = errors.Join(err, errors.New("executor did not report a consistent observed outcome"))
+	}
+	return executionResult{id: job.ID, outcome: outcome, err: err}
 }

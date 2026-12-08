@@ -53,6 +53,8 @@ func (s *progressStoreFixture) MarkUnavailable(context.Context, string) error {
 	return nil
 }
 
+func (s *progressStoreFixture) Complete(context.Context, string, time.Time) error { return nil }
+
 func TestProgressProcessorCoalescesPhasesAndPublishesPerResourceSnapshots(t *testing.T) {
 	store := &progressStoreFixture{}
 	processor, err := NewProgressProcessor(t.Context(), store, "job")

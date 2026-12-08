@@ -7,10 +7,12 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/compose-spec/compose-go/v2/types"
+	"github.com/docker/compose/v5/pkg/api"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/updates"
 )
 
@@ -207,6 +209,69 @@ func TestSchedulerRunsChecksWithCurrentInputsAndSerializesMutations(t *testing.T
 	cancel()
 	if err := receiveScheduler(t, done); !errors.Is(err, context.Canceled) {
 		t.Fatalf("scheduler stop = %v", err)
+	}
+}
+
+func TestSchedulerCapturesProgressWithoutChangingActionOutcome(t *testing.T) {
+	for _, failStorage := range []bool{false, true} {
+		t.Run(map[bool]string{false: "stored", true: "storage failure"}[failStorage], func(t *testing.T) {
+			f := newFixture(t)
+			job := f.confirm(t, f.prepare(t, f.path, Up), "").Job
+			output, err := OpenOutputStore(t.Context(), filepath.Join(f.dir, "outputs"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = output.Close() })
+			if failStorage {
+				if _, err := output.db.ExecContext(t.Context(), `CREATE TRIGGER reject_progress
+					BEFORE INSERT ON output_chunks BEGIN SELECT RAISE(ABORT, 'fixture output failure'); END`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			seen := make(chan bool, 1)
+			scheduler := testScheduler(t, f, func(ctx context.Context, _ Job, _ *types.Project) (State, error) {
+				progress, ok := progressFromContext(ctx)
+				seen <- ok
+				if ok {
+					progress.On(api.Resource{ID: "service", Text: "Creating", Status: api.Working, Percent: 50})
+					progress.On(api.Resource{ID: "service", Text: "Created", Status: api.Done, Percent: 100})
+				}
+				return Succeeded, nil
+			})
+			if err := scheduler.ConfigureOutputStore(output); err != nil {
+				t.Fatal(err)
+			}
+			cancel, done := runScheduler(t, scheduler)
+			if !receiveScheduler(t, seen) {
+				t.Fatal("scheduler did not attach per-job progress")
+			}
+			waitSchedulerJob(t, f, job.ID, Succeeded)
+			deadline := time.Now().Add(time.Minute)
+			for {
+				record, err := output.Read(t.Context(), job.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if failStorage && record.Unavailable {
+					break
+				}
+				if !failStorage && record.CompletedAt != nil {
+					if !strings.Contains(string(record.Data), `"Text":"Created"`) {
+						t.Fatalf("terminal progress missing: %s", record.Data)
+					}
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("progress output did not finalize: %+v", record)
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			cancel()
+			if err := receiveScheduler(t, done); !errors.Is(err, context.Canceled) {
+				t.Fatalf("scheduler stop = %v", err)
+			}
+			waitSchedulerJob(t, f, job.ID, Succeeded)
+		})
 	}
 }
 

@@ -26,6 +26,7 @@ const (
 type progressWriter interface {
 	WriteProgress(context.Context, string, string, []byte, bool) error
 	MarkUnavailable(context.Context, string) error
+	Complete(context.Context, string, time.Time) error
 }
 
 type ProgressRecord struct {
@@ -53,8 +54,11 @@ type ProgressProcessor struct {
 	failed    bool
 	current   map[string]ProgressRecord
 	result    error
+	completed *time.Time
 	closeOnce sync.Once
 }
+
+type progressContextKey struct{}
 
 func NewProgressProcessor(ctx context.Context, store progressWriter, jobID string) (*ProgressProcessor, error) {
 	if ctx == nil || store == nil || jobID == "" {
@@ -73,11 +77,20 @@ func (p *ProgressProcessor) Context(ctx context.Context) (context.Context, error
 	if p == nil {
 		return nil, errors.New("action progress processor is required")
 	}
+	if ctx == nil {
+		return nil, errors.New("action progress context is required")
+	}
+	ctx = context.WithValue(ctx, progressContextKey{}, p)
 	ctx, err := runtime.WithComposeProgress(ctx, p)
 	if err != nil {
 		return nil, err
 	}
 	return runtime.WithPullProgress(ctx, p)
+}
+
+func progressFromContext(ctx context.Context) (*ProgressProcessor, bool) {
+	processor, ok := ctx.Value(progressContextKey{}).(*ProgressProcessor)
+	return processor, ok
 }
 
 func (p *ProgressProcessor) Start(_ context.Context, operation string) {
@@ -166,6 +179,26 @@ func (p *ProgressProcessor) Close() {
 		close(p.queue)
 		p.mu.Unlock()
 	})
+}
+
+func (p *ProgressProcessor) Finish(completed time.Time) error {
+	if completed.IsZero() {
+		return errors.New("progress completion time is required")
+	}
+	finished := false
+	p.closeOnce.Do(func() {
+		p.mu.Lock()
+		completed = completed.UTC()
+		p.completed = &completed
+		p.closed = true
+		close(p.queue)
+		finished = true
+		p.mu.Unlock()
+	})
+	if !finished {
+		return errors.New("progress processor is already closed")
+	}
+	return nil
 }
 
 // Wait reports persistence failures without requiring action execution to
@@ -276,10 +309,22 @@ func (p *ProgressProcessor) run() {
 			}
 		}
 	}
+	if !failed {
+		p.mu.RLock()
+		completed := p.completed
+		p.mu.RUnlock()
+		if completed != nil {
+			if err := p.store.Complete(p.ctx, p.jobID, *completed); err != nil {
+				p.fail(err)
+				failed = true
+			}
+		}
+	}
 	if failed || p.recordingFailed() {
 		if err := p.store.MarkUnavailable(p.ctx, p.jobID); err != nil {
 			p.fail(fmt.Errorf("mark action progress unavailable: %w", err))
 		}
+
 	}
 }
 
@@ -298,6 +343,7 @@ func (p *ProgressProcessor) write(key string, record ProgressRecord, final bool)
 func (p *ProgressProcessor) fail(err error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.failed = true
 	p.result = errors.Join(p.result, err)
 }
 
