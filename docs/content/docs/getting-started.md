@@ -117,7 +117,33 @@ without architecture variants. Build-based and non-pullable services are
 earlier results retain their original checked time and are not a fresh success.
 Partial checks are explicitly marked. Closing or refreshing details discards
 the results. Checking never pulls images, starts/recreates containers or edits
-project files. Manual Update and scheduled checks are not available yet.</p>
+project files. Scheduled checks are not available yet.</p>
+
+## Apply a manual Update
+
+<p>On an active, available stack with Docker configured, open
+<strong>Updates</strong> and choose <strong>Prepare Update</strong>. Review the
+captured rebuild option, then choose <strong>Queue Update</strong>. The initial
+rebuild default is Off. Queueing confirms acceptance only; it does not mean the
+action has started or succeeded.</p>
+<p>If the resolved Compose configuration changes during confirmation, the app
+shows a read-only comparison that can include sensitive values. Review it and
+confirm the updated configuration; if it changes again, review the new
+comparison. Confirmation remains disabled if the comparison cannot initialize.
+Preparations expire after one hour, and canceling a preparation queues nothing.</p>
+<p>If this stack's pending manual-action limit is full, the Updates tab shows
+the queued action and offers explicit replacement. The existing action is not
+canceled unless the replacement Update is accepted. A queued Update waits behind
+same-stack work rather than running concurrently.</p>
+<p>After acceptance, the Updates tab follows that specific job and displays
+per-resource progress and its final outcome while the drawer remains open.
+When available, the result lists applied and skipped services and image
+preparation status; older details may be removed under storage pressure.
+Progress snapshots are not terminal logs. Only eligible running copies are
+updated: stopped copies are not started, and a service with mixed running and
+stopped replicas is skipped as a whole. A failed application may leave partial
+changes; the app does not automatically roll them back. Review the reported
+applied and skipped services before taking further action.</p>
 
 ## Metrics and container observability
 

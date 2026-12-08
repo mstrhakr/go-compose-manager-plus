@@ -491,6 +491,13 @@ is implemented or verified by this documentation-only approval.
 `make check-contracts`, `make check-docs` and `git diff --check` passed for this
 record. No app tests or Docker lifecycle checks were run.
 
+2026-12-08: the owner superseded the LIVE-010 redaction decision for manual
+Update reconfirmation. The signed-in administrator may see full configuration
+values in the comparison; configuration values must not be logged and the
+response must not be cached. This is a narrow exception to OPS-020's browser
+disclosure restriction, not a change to snapshot storage or action output.
+Implementation and verification are tracked separately.
+
 2026-11-22: the owner selected opt-in per-container metrics collection and
 history, tstorage for metrics with SQLite retained for other application state,
 and a low-power-friendly settings approach to be refined. Docker socket

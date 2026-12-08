@@ -98,9 +98,23 @@ tr[data-resource-row] { cursor: pointer; }
 .resource-details-request { position: fixed; z-index: 25; right: 16px; bottom: 16px; max-width: calc(100vw - 32px); margin: 0; padding: 12px 16px; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 20px #0003; font-size: 12px; }
 .resource-details-request button { margin-left: 12px; padding: 4px 8px; color: var(--blue); background: var(--raised); border: 1px solid var(--border); border-radius: 3px; }
 .resource-details-feedback { margin: 0 0 16px; padding: 10px; background: var(--danger-bg); color: var(--danger); border-radius: 4px; line-height: 1.5; }
+.configuration-diff-editor { position: relative; min-width: 0; height: min(60vh, 36rem); min-height: 18rem; overflow: hidden; border: 1px solid var(--border); }
+.configuration-diff textarea { display: none; }
+.configuration-diff-labels { display: grid; grid-template-columns: 1fr 1fr; gap: 60px; padding: 6px 8px; color: var(--muted); font-size: 11px; }
+.configuration-diff-labels span:last-child { text-align: left; }
+.manual-update-replacements { display: grid; gap: .5rem; margin: .75rem 0; border: 1px solid var(--border); padding: .75rem; }
+.manual-update-replacements label { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; }
 @media (max-width: 620px) {
   .resource-details { inset: 0; width: 100vw; height: 100dvh; border: 0; }
   .resource-details-header { padding-top: max(20px, env(safe-area-inset-top)); }
+  .configuration-diff-labels { grid-template-columns: 1fr; gap: 2px; }
+  .configuration-diff-labels span:last-child { text-align: left; }
+  .configuration-diff-labels span:first-child::after { content: " (top)"; }
+  .configuration-diff-labels span:last-child::after { content: " (bottom)"; }
+  .configuration-diff-editor { height: min(68dvh, 38rem); min-height: 22rem; }
+  .configuration-diff-editor .acediff__wrap { flex-direction: column; }
+  .configuration-diff-editor .acediff__gutter { display: none; }
+  .configuration-diff-editor .acediff__left, .configuration-diff-editor .acediff__right { height: 50%; min-height: 11rem; flex: 0 0 50%; }
   .resource-details-body { padding-bottom: max(28px, env(safe-area-inset-bottom)); }
   .resource-details-close { width: 44px; height: 44px; }
   .resource-details-tabs a { min-height: 44px; }

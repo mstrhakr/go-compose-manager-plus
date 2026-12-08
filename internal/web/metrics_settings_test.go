@@ -45,7 +45,7 @@ func TestMetricsSettingsAuthenticatedConfiguration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := Handler(manager, discovery.NewStore(db.SQL), store, collector, origin, nil, logger, nil, nil, nil)
+	handler := Handler(manager, discovery.NewStore(db.SQL), store, collector, origin, nil, logger, nil, nil, nil, nil)
 	cookies := map[string]*http.Cookie{}
 	response := performLoaded(handler, http.MethodGet, "/settings", nil, cookies, "")
 	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/login" {

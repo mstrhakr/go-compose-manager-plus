@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mstrhakr/go-compose-manager-plus/internal/actions"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/updates"
@@ -118,6 +119,7 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 	notice := "Synthetic preview only. No Docker connection or production data."
 	stack := stackDetails(project, nil, notice)
 	stack.Updates = newImageCheckView(project, discovery.Settings{Root: "/projects"}, "synthetic-csrf-token", true)
+	stack.ManualUpdate = newManualUpdateView(project, discovery.Settings{Root: "/projects"}, "synthetic-csrf-token", true)
 	first, second := containerDetails(containers[0], nil, notice, ""), containerDetails(containers[1], nil, notice, "")
 	long := containers[0]
 	long.Name = strings.Repeat("very-long-container-name-", 8)
@@ -160,8 +162,20 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 	save("action-output-active", "action-output", output)
 	output.State, output.Notice, output.Refreshing = "Succeeded", "Synthetic completed preview only.", false
 	output.Resources[0].Status, output.Resources[0].Progress = "Done", 100
+	output.UpdateResult = newUpdateResultView(actions.UpdatePreparationResult{
+		Preparation: actions.UpdatePreparation{
+			AppliedServices: []string{"web"},
+			SkippedServices: []actions.UpdateServiceSkip{{Service: "worker", Reason: "mixed_replicas"}},
+		},
+	})
 	save("action-output-done", "action-output", output)
 	save("image-check-initial", "image-check", stack.Updates)
+	save("manual-update-reconfirm", "manual-update", &manualUpdateView{
+		Path: project.Path, CSRFToken: "synthetic-csrf-token", Stage: "reconfirm",
+		ConfirmationID: strings.Repeat("a", 32), Fingerprint: "synthetic-fingerprint",
+		Previous: "{\n  \"image\": \"example:old\",\n  \"environment\": {\"API_TOKEN\": \"synthetic-old\"}\n}",
+		Current:  "{\n  \"image\": \"example:new\",\n  \"environment\": {\"API_TOKEN\": \"synthetic-new\"}\n}",
+	})
 	checked := newImageCheckView(project, discovery.Settings{Root: "/projects"}, "synthetic-csrf-token", true)
 	checked.setResults([]updates.Result{
 		{Service: "web", ContainerID: containers[0].ID, ObservedImage: "sha256:" + strings.Repeat("a", 64), RegistryImage: "sha256:" + strings.Repeat("b", 64), Platform: "linux/amd64", Status: updates.Available},

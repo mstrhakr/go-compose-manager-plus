@@ -105,10 +105,12 @@ the global warning/ceiling, per-folder limit and atomic pending replacement
 under SQLite writer ownership. An internal reservation primitive also uses
 writer ownership to prevent concurrent normal claims of the same folder or
 confirmed runtime project. Focused two-handle tests cover admission and
-reservation. An internal scheduler consumes these reservations with controlled
-executors; no public submission route, production scheduler wiring, runtime exclusion
-across external clients, exactly-once execution or complete participant coverage
-is claimed.
+reservation. Production startup wires the scheduler and guarded Update executor.
+Authenticated manual Update preparation, confirmation, cancellation and accepted-
+job progress are exposed in stack details; this slice's route/browser and live
+Docker behavior remain unverified. General Up/Down submission, external-client
+runtime exclusion, exactly-once execution and complete participant coverage are
+not claimed.
 
 ### OPS-002: Manual Jobs Independent Of Their Viewer
 
@@ -692,7 +694,9 @@ the confirmed resolved configuration for initial manual action jobs.
 **Enforcement:** Internal preparation retains displayed effective options
 through reconfirmation and admission; persisted jobs preserve them across
 database reopening. Focused tests cover changes to inherited defaults.
-Public confirmation UI and executor consumption remain unimplemented.
+The authenticated manual Update confirmation UI and production Update executor
+are implemented; general Up/Down confirmation and browser verification remain
+incomplete.
 
 ### OPS-014: Reconfirm Queued Up After Image Reference Changes
 
@@ -838,8 +842,10 @@ The fingerprint now includes the resolved `DOCKER_DEFAULT_PLATFORM`, which
 can affect image preparation. Previously accepted snapshots using the older
 fingerprint remain readable, but their original confirmation did not compare
 that default platform.
-Public reconfirmation/diff UI, queue notification and lifecycle execution
-without source re-resolution remain unimplemented and unverified.
+The authenticated manual Update reconfirmation flow and read-only diff
+are implemented, and admission notifies the production scheduler. General Up/Down
+confirmation remains absent; browser/CSP behavior and live Docker execution
+remain unverified.
 
 ### OPS-018: Folder And Confirmed Runtime Project Execution Domains
 
@@ -870,8 +876,8 @@ and resolved project name. Top placement and internal normal reservations
 preserve earlier folder and shared runtime-lane predecessors; reservation
 serializes both domains across database handles. Internal scheduler runs now
 hold an exclusive ownership transaction for the shared action database's data
-directory; verified engine binding, production startup integration, Move to top
-and two-identity transitions remain unimplemented.
+directory; the production scheduler is wired with verified engine binding.
+Move to top and two-identity transitions remain unimplemented.
 
 ### OPS-019: Initial Failure And Authoritative Storage Boundary
 
@@ -912,9 +918,10 @@ presentation are not wired. The primitive does not implement an
 application-wide storage-failure latch or production startup recovery.
 The internal single-owner scheduler now latches unexpected reservation or outcome
 storage failures, refuses Resume after failure, stops new starts and drains
-reserved work. Controlled-executor tests exercise failure/recovery interleavings;
-no production owner or Docker executor is wired. Exactly-once execution across
-the database and Docker is not promised.
+reserved work. Controlled-executor tests exercise failure/recovery interleavings.
+Production startup wires the scheduler and guarded Update executor; startup
+recovery behavior and exactly-once execution across the database and Docker are
+not promised.
 
 ### OPS-020: Bounded Protected Configuration Snapshots
 
@@ -932,14 +939,17 @@ Unneeded history may be removed within the independent job-history policy;
 ordinary completed-history expiry does not authorize losing a required
 deployment configuration.
 
-Treat snapshots as secret-bearing protected application data. Do not send raw
-values to browsers or logs; LIVE-010's redacted diff is a separate presentation.
+Treat snapshots as secret-bearing protected application data. Do not log raw
+values. Do not send them to browsers except for LIVE-010's authenticated
+manual Update reconfirmation comparison, subject to its no-store policy.
 No encryption-at-rest guarantee is implied. Storage layout, actual enforcement,
 safe retention and snapshot round-trip fidelity must be verified before public
 execution is enabled.
 
 **Approval:** On 2026-11-26 the owner approved the proposed snapshot caps,
 protected retention, failure behavior and secret-bearing storage qualification.
+On 2026-12-08 the owner approved the narrowly scoped LIVE-010 browser
+disclosure exception, superseding the earlier prohibition for that comparison.
 
 **Source provenance:** Direct standalone approval.
 
@@ -983,8 +993,9 @@ replacing pending work. Focused race regressions cover expiry, retained retries,
 reclamation and the actual 10,000-record cap, with prior-schema migrations.
 Schema 17 persists user/auth-version-bound manual Update confirmations;
 reconfirmation preserves their original deadline, while cancellation,
-admission and periodic expiry remove unaccepted payloads. The public action
-confirmation surface remains unimplemented. See the
+admission and periodic expiry remove unaccepted payloads. The authenticated
+manual Update confirmation surface is implemented; general action confirmation
+and browser verification remain incomplete. See the
 [verification record](../verification.md#one-hour-action-confirmation-and-retry-protection)
 for prior executed checks and the manual Update confirmation foundation record
 for this partial implementation and its validation limits.
@@ -1015,7 +1026,8 @@ current inputs and passes them to a read-only image-check executor. Its
 job-time observations and outcome are committed together, with protected
 observation records preventing job deletion. These raw records are not
 current-result presentation: reconciliation, bounded cleanup, manual check
-admission and production scheduler wiring remain unimplemented.
+admission and regular-check scheduling remain unimplemented. Production startup
+does wire the shared scheduler and image-check executor.
 
 ### OPS-023: Scheduled Image Check Waits For Same-Stack Mutation
 
@@ -1035,8 +1047,8 @@ source-plugin queue behavior.
 
 **Enforcement:** Internal reservation prevents a check from overlapping a
 running mutation in the same folder or runtime lane. A focused test exercises
-an independent check while the mutation is running. Production wiring remains
-unimplemented.
+an independent check while the mutation is running. Production startup wires
+the shared scheduler; automatic regular-check scheduling remains unimplemented.
 
 ### OPS-024: Manual Update Waits For A Same-Stack Check
 
@@ -1056,7 +1068,8 @@ source-plugin queue behavior.
 
 **Enforcement:** An internal scheduler test queues an Update sharing a running
 check's runtime lane and verifies that it starts only after the check finishes,
-while another stack proceeds. Production wiring remains unimplemented.
+while another stack proceeds. Production startup wires the shared scheduler;
+automatic regular-check scheduling remains unimplemented.
 
 ### OPS-025: Continue Queued Work After A Read-Only Check Failure
 

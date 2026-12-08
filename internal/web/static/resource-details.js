@@ -1,6 +1,7 @@
 (() => {
   let opener = null;
   let actionOutputState = null;
+  let manualUpdateRestoreFocus = false;
   const narrow = window.matchMedia('(max-width: 620px)');
   const host = () => document.getElementById('resource-details-host');
   const notice = () => document.querySelector('[data-resource-details-request]');
@@ -64,6 +65,7 @@
         panel.hidden = panel.dataset.resourcePanel !== tab.dataset.resourceTab;
         panel.tabIndex = 0;
       }
+      dialog.dispatchEvent(new CustomEvent('resource-details:tab-selected', { bubbles: true }));
       if (focus) tab.focus();
     }
     for (const [index, tab] of tabs.entries()) {
@@ -116,6 +118,11 @@
       event.detail.target.setAttribute('aria-busy', 'true');
       return;
     }
+    if (event.detail.target?.id === 'manual-update') {
+      manualUpdateRestoreFocus = event.detail.target.contains(document.activeElement);
+      event.detail.target.setAttribute('aria-busy', 'true');
+      return;
+    }
     if (event.detail.target?.id === 'image-check') {
       event.detail.target.dataset.restoreFocus = String(event.detail.target.contains(document.activeElement));
       event.detail.target.setAttribute('aria-busy', 'true');
@@ -131,6 +138,7 @@
   });
   document.addEventListener('htmx:beforeSwap', event => {
     const target = event.detail.target;
+    if (target?.id === 'manual-update') return;
     if (target?.id !== 'action-output') return;
     const active = document.activeElement;
     actionOutputState = {
@@ -144,6 +152,14 @@
     };
   });
   document.addEventListener('htmx:afterSwap', event => {
+    if (event.detail.target?.id === 'manual-update') {
+      const target = document.getElementById('manual-update');
+      if (target && manualUpdateRestoreFocus && document.activeElement === document.body) {
+        target.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
+      }
+      manualUpdateRestoreFocus = false;
+      return;
+    }
     if (event.detail.target?.id === 'action-output') {
       const target = document.getElementById('action-output');
       if (!target || !actionOutputState) return;
@@ -174,6 +190,11 @@
   });
   document.addEventListener('htmx:afterRequest', event => {
     const target = event.detail.target;
+    if (target?.id === 'manual-update') {
+      if (target.isConnected) target.setAttribute('aria-busy', 'false');
+      manualUpdateRestoreFocus = false;
+      return;
+    }
     if (target?.id === 'action-output') {
       if (target.isConnected) target.setAttribute('aria-busy', 'false');
       return;
@@ -186,6 +207,15 @@
   });
   for (const name of ['htmx:responseError', 'htmx:sendError', 'htmx:timeout']) {
     document.addEventListener(name, event => {
+      if (event.detail.target?.id === 'manual-update') {
+        const feedback = event.detail.target.querySelector('[data-manual-update-feedback]');
+        if (feedback) {
+          feedback.textContent = 'Update request failed. Refresh details and retry; no new success is implied.';
+          feedback.hidden = false;
+        }
+        event.detail.target.setAttribute('aria-busy', 'false');
+        return;
+      }
       if (event.detail.target?.id === 'action-output') {
         const feedback = event.detail.target.querySelector('[data-action-output-feedback]');
         if (feedback) {

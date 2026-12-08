@@ -974,10 +974,9 @@ repeat the comparison and confirmation flow; viewing the diff does not admit
 or execute the action.
 
 Compare resolved configuration rather than source-file text so effective
-interpolation and override changes are visible without comment-only noise.
-Redact sensitive values on the server before sending the comparison to the
-browser. Indicate that a sensitive field changed even when its old and new
-values are both hidden; redaction must not suppress OPS-017's change detection.
+interpolation and override changes are visible without comment-only noise. The
+signed-in administrator may see sensitive values in the comparison. Do not log
+configuration values, and send the comparison with a no-store cache policy.
 
 Bring read-only diff viewing into the initial action slice, not a full editor.
 Ace/ace-diff is the selected presentation direction, subject to dependency
@@ -989,13 +988,21 @@ design and verify.
 **Approval:** On 2026-11-26 the owner approved read-only resolved-configuration
 diff viewing during repeated confirmation, with server-side sensitive-value
 redaction and the full editor kept separate. Ace/ace-diff was recommended
-subject to dependency review; no package has been added or verified.
+subject to dependency review. On 2026-12-08 the owner superseded the diff's
+server-side redaction requirement: show full values to the signed-in
+administrator, while avoiding configuration logging and response caching. This
+does not change action-output policy, snapshot retention or editor scope.
 
 **Source provenance:** Direct standalone owner approval of the bounded
 presentation recommendation; no source-plugin editor implementation is adopted.
 
-**Enforcement:** Not implemented or verified. OPS-017's confirmation and snapshot
-persistence are also unimplemented; a mock diff cannot prove execution fidelity.
+**Enforcement:** The work-in-progress manual Update reconfirmation flow renders
+a read-only diff and notifies the production scheduler after admission. The web
+handler applies no-store to responses and request logging records route metadata
+rather than configuration values. Synthetic Chromium coverage exercises diff
+initialization under the production CSP; authenticated end-to-end, other
+browsers, accessibility and live Docker remain unverified.
+This does not implement a full editor or general Up/Down UI.
 
 ### LIVE-011: Numeric History Across Proven Container Replacements
 

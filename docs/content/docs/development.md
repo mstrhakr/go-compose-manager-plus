@@ -49,9 +49,13 @@ The check uses the Compose service platform before
 Action confirmation fingerprints also track the resolved default platform.
 The stack drawer's Updates tab runs this checker on demand through the shared
 guarded resolver. Its authenticated, CSRF-protected POST returns only escaped
-evidence; closing/refreshing the drawer discards it. Manual Update execution is
-configured for the production scheduler, but public action controls are not
-available yet. Run
+evidence; closing/refreshing the drawer discards it. Manual Update uses a
+persisted, authenticated confirmation and the production scheduler; its
+read-only reconfirmation diff can include sensitive values for the signed-in
+administrator. Responses use no-store; the comparison and request diagnostics
+do not log configuration values.
+The drawer follows the
+accepted job's progress without treating queue acceptance as success. Run
 <code>go test -race ./internal/updates ./internal/runtime -run 'TestRegistry|TestMetadataTransport|TestCheck|TestImageCheck|TestSnapshot'</code>
 for focused fixture checks. These do not establish live Docker pull parity.</p>
 <p>The internal Compose SDK execution boundary supports native Up and a separate,
@@ -67,8 +71,9 @@ unsupported selected services before calling SDK Up. Both operations add
 Compose identity labels to a copy, not the saved snapshot. The Update boundary
 does not independently establish eligibility or exclude races from external
 Docker clients. Production startup configures the guarded executor and starts
-the scheduler when Docker is configured; public action controls remain
-unavailable. Run
+the scheduler when Docker is configured. The stack Updates tab exposes manual
+Update preparation and confirmation; general Up/Down controls and automatic
+regular-check scheduling remain unavailable. Run
 <code>go test -race ./internal/runtime ./internal/actions -run '^TestCompose'</code>
 for the fake-engine and guard tests; they are not live Docker validation.</p>
 <p>Internal Update preparation is separate from native Up. It reads the saved
@@ -118,8 +123,8 @@ Updates tab reads the latest retained output by exact registered project path
 and polls every two seconds while capture is running or finalizing; the
 container drawer links to stack details only for a unique Compose-name match.
 The viewer currently renders per-resource progress records, not arbitrary
-command stdout. Public action controls are not wired, so users cannot submit
-Up/Down/Update actions through the UI yet. The action and output databases are
+command stdout. The stack Updates tab can submit a manual Update and follow its
+accepted job; general Up/Down controls are not wired. The action and output databases are
 separate; cross-database recovery remains unresolved, and interrupted output
 may be incomplete. Output can contain sensitive data and is shown only through
 the authenticated, registered-project access check.</p>
@@ -207,12 +212,13 @@ inactive service/job selection and resolved config contents are preserved.
 Live action capture resolves inactive service environment/label files without
 enabling those services or changing ordinary inventory discovery. Restoration
 does not reread environment or label files.
-Never render or log raw snapshots. Payload caps are 1 MiB each and initially
+Never log raw snapshots. LIVE-010 permits an authenticated manual Update
+reconfirmation comparison to display resolved values. Payload caps are 1 MiB each and initially
 64 MiB total, not filesystem quotas. Snapshots are conservatively retained;
 deployment pins and safe reclamation are still pending. Focused validation is
 <code>CGO_ENABLED=1 go test -race -count=1 ./internal/auth ./internal/actions ./internal/discovery ./internal/composeresolution</code>.
-Production scheduler/executor wiring, output/history UI and the redacted
-reconfirmation diff remain unimplemented. Snapshot restoration tests do not prove a future lifecycle
+Production scheduler/executor wiring, output/history UI and the reconfirmation
+diff are in progress. Snapshot restoration tests do not prove a lifecycle
 executor avoids rereading environment or source references.</p>
 <p>Internal action reservation uses SQLite writer ownership to select normal
 jobs within the worker limit, preserving pending folder and confirmed

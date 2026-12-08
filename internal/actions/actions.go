@@ -137,8 +137,10 @@ func (c *Confirmation) String() string {
 func (c *Confirmation) Fingerprint() string { return c.fingerprint }
 func (c *Confirmation) ID() string          { return c.id }
 func (c *Confirmation) Options() Options    { return c.options }
+func (c *Confirmation) ProjectPath() string { return c.path }
+func (c *Confirmation) EngineID() string    { return c.engineID }
 
-// Configuration returns a fresh copy for trusted consumers, not browser output.
+// Configuration returns a fresh copy that may contain sensitive values.
 func (c *Confirmation) Configuration() (*types.Project, error) {
 	return discovery.UnmarshalConfiguration(c.payload)
 }

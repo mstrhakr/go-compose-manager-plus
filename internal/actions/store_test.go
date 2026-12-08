@@ -320,6 +320,22 @@ func TestStoredUpdateConfirmationRefreshesAndIsConsumedByAdmission(t *testing.T)
 	if err != nil || refreshed.Fingerprint() != changed.Confirmation.Fingerprint() {
 		t.Fatalf("refreshed confirmation was not persisted: %v", err)
 	}
+	if _, err := f.store.Confirm(f.ctx, loaded, ""); !errors.Is(err, ErrConfirmationNotFound) {
+		t.Fatalf("stale confirmation refreshed over the reviewed snapshot: %v", err)
+	}
+	override := filepath.Join(f.path, "compose.override.yaml")
+	if err := os.Remove(override); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.Confirm(f.ctx, loaded, ""); !errors.Is(err, ErrConfirmationNotFound) {
+		t.Fatalf("stale confirmation admitted after configuration reverted: %v", err)
+	}
+	if _, err := f.store.Job(f.ctx, loaded.ID()); !errors.Is(err, ErrJobNotFound) {
+		t.Fatalf("stale confirmation unexpectedly created a job: %v", err)
+	}
+	if err := os.WriteFile(override, []byte("services:\n  web:\n    image: example:two\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	admission, err := f.store.Confirm(f.ctx, refreshed, "")
 	if err != nil || admission.Job.ID != refreshed.ID() {
 		t.Fatalf("refreshed confirmation was not admitted: job=%q err=%v", admission.Job.ID, err)

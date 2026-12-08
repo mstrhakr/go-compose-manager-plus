@@ -19,6 +19,7 @@ test.beforeAll(() => {
       'projects', 'projects-selected', 'projects-checked', 'containers', 'containers-selected',
       'stack', 'container-a', 'container-b', 'container-long',
       'image-check-initial', 'image-check-results', 'action-output-active', 'action-output-done',
+      'manual-update-reconfirm',
     ].map(name => [name, readFileSync(join(directory, `${name}.html`), 'utf8')]));
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -49,6 +50,45 @@ async function routeInventory(page) {
   await page.route('**/projects/action-output*', route => serve(route));
   await page.route('**/containers*', route => serve(route));
 }
+
+test('manual Update reconfirmation loads a read-only diff under the production CSP', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => {
+    if (/content.security.policy|refused to execute/i.test(message.text())) errors.push(message.text());
+  });
+  await routeInventory(page);
+  await page.route('**/projects/update/prepare', route => route.fulfill({
+    contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+    body: fixtures['manual-update-reconfirm'],
+  }));
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('tab', { name: 'Updates' }).click();
+  await dialog.getByRole('button', { name: 'Prepare Update' }).click();
+  const diff = dialog.locator('[data-configuration-diff]');
+  await expect(diff).toHaveAttribute('data-initialized', 'true');
+  await expect(dialog.getByRole('button', { name: 'Confirm updated configuration' })).toBeEnabled();
+  await expect(diff.locator('.ace_editor')).toHaveCount(2);
+  expect(await diff.locator('.ace_editor').evaluateAll(editors =>
+    editors.every(editor => window.ace.edit(editor).getReadOnly()))).toBe(true);
+  const contents = await diff.locator('.ace_editor').evaluateAll(editors =>
+    editors.map(editor => window.ace.edit(editor).getValue()));
+  expect(contents[0]).toContain('synthetic-old');
+  expect(contents[1]).toContain('synthetic-new');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    if (width === 390) {
+      const labels = await diff.locator('.configuration-diff-labels span').evaluateAll(elements =>
+        elements.map(element => getComputedStyle(element, '::after').content));
+      expect(labels).toEqual(['" (top)"', '" (bottom)"']);
+    }
+    await page.screenshot({ path: `test-results/manual-update-diff-${width}.png` });
+  }
+  expect(errors).toEqual([]);
+});
 
 test('on-demand image checks keep the drawer stable, show local loading and explicit failures', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -186,6 +226,8 @@ test('stack output displays independent progress and stops polling after complet
   await activeResource.locator('summary').focus();
   await expect(output).toContainText('Synthetic completed preview only.', { timeout: 5000 });
   await expect(output).toContainText('Succeeded');
+  await expect(output).toContainText('Applied services: web');
+  await expect(output).toContainText('worker: mixed replicas');
   await expect(output.locator('progress')).toHaveAttribute('value', '100');
   const completedResource = output.locator('[data-output-resource]');
   await expect(completedResource).not.toHaveAttribute('open');

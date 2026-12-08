@@ -1,7 +1,9 @@
 package web
 
 import (
+	"bytes"
 	"encoding/json"
+	"html/template"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +11,32 @@ import (
 	"github.com/docker/compose/v5/pkg/api"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/actions"
 )
+
+func TestUpdateResultViewShowsAppliedSkippedAndPreparation(t *testing.T) {
+	result := newUpdateResultView(actions.UpdatePreparationResult{
+		Reason: "preparation_incomplete",
+		Preparation: actions.UpdatePreparation{
+			AppliedServices: []string{"api"},
+			SkippedServices: []actions.UpdateServiceSkip{{Service: "worker", Reason: "mixed_replicas"}},
+			Services: []actions.UpdateServicePreparation{
+				{Service: "api", Status: actions.ImagePrepared},
+				{Service: "worker", Status: actions.ImageFailed, Problem: "local_image_unavailable"},
+			},
+		},
+	})
+	pages := template.Must(template.ParseFS(content, "templates/partials/*.html"))
+	var output bytes.Buffer
+	if err := pages.ExecuteTemplate(&output, "action-output", actionOutputView{
+		JobID: "job", State: "Partially completed", UpdateResult: result,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{"Applied services: api", "worker: mixed replicas", "api: prepared", "worker: failed (local image unavailable)", "preparation incomplete"} {
+		if !strings.Contains(output.String(), expected) {
+			t.Errorf("rendered Update result omitted %q", expected)
+		}
+	}
+}
 
 func TestParseActionProgressKeepsLatestResourceSnapshots(t *testing.T) {
 	first, err := json.Marshal(actions.ProgressRecord{
@@ -76,5 +104,23 @@ func TestActionOutputViewPollsFinalizingJobsButNotInterruptedJobs(t *testing.T) 
 	view, err = newActionOutputView(output, liveJob, true)
 	if err != nil || view.Refreshing || !strings.Contains(view.Notice, "may be incomplete") {
 		t.Fatalf("interrupted unknown action = %+v, %v", view, err)
+	}
+}
+
+func TestActionOutputViewShowsQueuedJobBeforeOutputExists(t *testing.T) {
+	output := actions.JobOutput{
+		JobID: "job", UserID: "user", Path: "/projects/stack",
+		EngineID: "engine", ProjectName: "stack", Action: actions.Update,
+	}
+	job := actions.Job{
+		ID: output.JobID, UserID: output.UserID, Path: output.Path,
+		EngineID: output.EngineID, ProjectName: output.ProjectName,
+		Action: output.Action, State: actions.Pending,
+	}
+	view, err := newActionOutputView(output, job, true)
+	if err != nil || !view.Refreshing || view.State != "Queued" ||
+		view.Href != actionOutputJobURL(output.Path, output.JobID) ||
+		!strings.Contains(view.Notice, "waiting for a worker") {
+		t.Fatalf("queued action without output = %+v, %v", view, err)
 	}
 }

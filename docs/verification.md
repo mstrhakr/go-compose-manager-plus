@@ -3170,3 +3170,45 @@ not part of this foundation yet.
 - SQLite-backed store/migration tests and the full `make check` were not run,
   per owner direction. Runtime persistence, migration execution, browser
   behavior and Docker execution remain unverified.
+
+## Manual Update UI In Progress (2026-12-08)
+
+Worktree based on `695a3be`, branch `feat/image-update-checks`. The authenticated
+Update preparation, confirmation, replacement and job-specific progress UI
+are in progress. A review corrected lost polling URLs, stale-form confirmation
+binding and Ace initialization/CSP worker errors. The owner subsequently
+approved showing full values to the signed-in administrator for this diff,
+without configuration logging or response caching. The earlier redaction tests
+do not verify the revised policy. This work does not establish LIVE-010.
+
+- Focused web tests for diff redaction, progress, confirmation template and
+  synthetic resource details passed, as did compile-only tests for actions,
+  web and server. An earlier command inadvertently included and passed the
+  SQLite-backed authentication/CSRF route test despite the owner's skip request.
+  Other SQLite-backed admission, persistence and migration tests were not run.
+- A synthetic Chromium test passed for read-only Ace diff initialization under
+  the production CSP, with desktop and compact screenshots. This is not a real
+  authenticated route or Docker execution test. Other browsers, keyboard and
+  touch interaction, and production end-to-end operation remain unverified.
+- `go vet ./...`, `go build ./...`, `npm run assets:check`, `npm run test:unit`,
+  `make check-contracts`, `make docs`, `make check-docs`, `make check-security`
+  and `git diff --check` passed during this work. The full `make check` and live
+  Docker checks were not run.
+
+The revised full-value comparison and result presentation were then checked on
+the same branch. Focused non-SQLite web tests passed for sensitive values,
+escaped reconfirmation markup, progress parsing, output status and rendering
+applied/skipped services and preparation results. Compile-only actions/web/server
+tests, `go vet ./...`, `go build ./...`, `npm run assets:check`,
+`npm run test:unit`, `make check-contracts`, `make check-docs` and
+`make check-security` passed. A first Chromium run failed because the matching
+Playwright browser was missing; after installing it, the synthetic diff and
+output tests passed. Desktop and compact diff screenshots and compact output
+screenshots in both themes were inspected. These are synthetic browser tests,
+not authenticated route, SQLite persistence, live Docker, full accessibility
+or cross-browser verification. The updated no-store route assertions were
+compiled but not executed because they require SQLite. A stored-confirmation
+regression for stale refresh and admission after a configuration reversion was
+also compiled, not executed. The newly bundled Ace
+assets retain upstream whitespace; staged whitespace checks excluded those
+byte-preserved vendor files, whose contents were verified by `npm run assets:check`.

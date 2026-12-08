@@ -907,8 +907,12 @@ records do not retain a completion timestamp. Unacknowledged unknown results are
 protected. A capacity-blocked Update stays pending with an explicit queue notice
 while independent jobs can proceed. Readers distinguish evicted details from
 results that were never recorded. Oversized application reports are refused
-before Compose application. Ordinary expiry, public presentation and production
-scheduler wiring remain unimplemented.
+before Compose application. The work-in-progress action-output view shows the
+retained outcome and, when available, applied and skipped services and image
+preparation status; evicted details are explicitly identified. Ordinary
+expiry, regular-check scheduling and full result-detail presentation remain
+unimplemented. Production startup wires the guarded Update executor and
+accepted-job progress view.
 
 **Verification (2026-12-07):** Focused action and migration tests cover exact
 budget accounting, concurrent reservations, rollback, protected and acknowledged

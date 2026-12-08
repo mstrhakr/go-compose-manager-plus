@@ -38,6 +38,7 @@ type authServer struct {
 	docker          *runtime.Client
 	registry        updates.ImageRegistry
 	actions         *actions.Store
+	scheduler       *actions.Scheduler
 	output          *actions.OutputStore
 }
 
@@ -61,6 +62,9 @@ func (server *authServer) registerRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /discovery/scan", server.requireUser(false, http.HandlerFunc(server.scanProjects)))
 	mux.Handle("POST /discovery/activate", server.requireUser(false, http.HandlerFunc(server.activateProject)))
 	mux.Handle("POST /projects/check-updates", server.requireUser(false, http.HandlerFunc(server.checkProjectUpdates)))
+	mux.Handle("POST /projects/update/prepare", server.requireUser(false, http.HandlerFunc(server.prepareProjectUpdate)))
+	mux.Handle("POST /projects/update/confirm", server.requireUser(false, http.HandlerFunc(server.confirmProjectUpdate)))
+	mux.Handle("POST /projects/update/cancel", server.requireUser(false, http.HandlerFunc(server.cancelProjectUpdate)))
 	mux.Handle("GET /projects/action-output", server.requireUser(false, http.HandlerFunc(server.latestActionOutput)))
 }
 
@@ -431,6 +435,8 @@ func (server *authServer) workspaceContent(w http.ResponseWriter, r *http.Reques
 			if views[i].Path == detailsKey {
 				details = stackDetails(views[i], r.URL.Query(), runtimeMessage)
 				details.Updates = newImageCheckView(views[i], settings, nosurf.Token(r), server.docker != nil)
+				details.ManualUpdate = newManualUpdateView(views[i], settings, nosurf.Token(r),
+					server.docker != nil && server.actions != nil && server.scheduler != nil)
 				if check != nil && check.Path == views[i].Path {
 					details.Updates = check
 				}

@@ -131,6 +131,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		stopMaintenance()
 		<-maintenanceDone
 	}()
+	var scheduler *actions.Scheduler
 	if docker != nil {
 		composeExecutor, err := runtime.NewComposeExecutor(cfg.DockerSocket)
 		if err != nil {
@@ -141,7 +142,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 				logger.Warn("close Compose action executor", "error", err)
 			}
 		}()
-		scheduler, err := actions.NewScheduler(actionStore, actions.ComposeUpExecutor(composeExecutor),
+		scheduler, err = actions.NewScheduler(actionStore, actions.ComposeUpExecutor(composeExecutor),
 			actions.ImageCheckExecutor(docker, updates.NewRegistry()), logger)
 		if err != nil {
 			return fmt.Errorf("initialize action scheduler: %w", err)
@@ -184,7 +185,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}()
 	server := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           web.Handler(authManager, discovery.NewStore(database.SQL), metricsSettings, collector, cfg.PublicURL, cfg.TrustedProxyRanges, logger, docker, actionStore, outputStore),
+		Handler:           web.Handler(authManager, discovery.NewStore(database.SQL), metricsSettings, collector, cfg.PublicURL, cfg.TrustedProxyRanges, logger, docker, actionStore, scheduler, outputStore),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
