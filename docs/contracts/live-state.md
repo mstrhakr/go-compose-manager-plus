@@ -946,7 +946,12 @@ navigation remain to refine. On 2026-12-08 the owner approved an authorization
 boundary that follows current signed-in access to registered projects, behind
 one replaceable project-access check. Defer a general RBAC system until its
 permissions model is separately designed; the current application has no
-per-project access distinctions.
+per-project access distinctions. The owner also selected the exact
+manager-visible registered folder path as the stack-to-job association; Docker
+host bind-source paths are not used for this lookup. From a container drawer,
+resolve its Compose project association to exactly one registered stack and
+link to that stack's details. If the association is ambiguous, do not link or
+combine output from same-name folders.
 
 **Enforcement:** Last-command output and associated-stack navigation are not
 implemented or verified. The current container drawer shows a project label
