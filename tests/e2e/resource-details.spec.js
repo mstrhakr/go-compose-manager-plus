@@ -18,7 +18,7 @@ test.beforeAll(() => {
     fixtures = Object.fromEntries([
       'projects', 'projects-selected', 'projects-checked', 'containers', 'containers-selected',
       'stack', 'container-a', 'container-b', 'container-long',
-      'image-check-initial', 'image-check-results',
+      'image-check-initial', 'image-check-results', 'action-output-active', 'action-output-done',
     ].map(name => [name, readFileSync(join(directory, `${name}.html`), 'utf8')]));
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -28,6 +28,13 @@ test.beforeAll(() => {
 function serve(route, override) {
   const request = route.request();
   const url = new URL(request.url());
+  if (url.pathname === '/projects/action-output') {
+    return route.fulfill({
+      contentType: 'text/html',
+      headers: { 'Content-Security-Policy': csp },
+      body: fixtures['action-output-done'],
+    });
+  }
   const selected = url.searchParams.get('details');
   const fragment = request.headers()['hx-request'] === 'true';
   const projects = url.pathname === '/projects';
@@ -39,6 +46,7 @@ function serve(route, override) {
 
 async function routeInventory(page) {
   await page.route('**/projects*', route => serve(route));
+  await page.route('**/projects/action-output*', route => serve(route));
   await page.route('**/containers*', route => serve(route));
 }
 
@@ -131,6 +139,80 @@ test('on-demand image checks keep the drawer stable, show local loading and expl
   await page.getByRole('link', { name: 'media-services', exact: true }).click();
   await dialog.getByRole('tab', { name: 'Updates' }).click();
   await expect(check).not.toContainText('Published image differs');
+  expect(errors).toEqual([]);
+});
+
+test('stack output displays independent progress and stops polling after completion', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await routeInventory(page);
+  let outputRequests = 0;
+  let failOutput = false;
+  await page.route('**/projects/action-output*', route => {
+    outputRequests++;
+    if (failOutput) {
+      return route.fulfill({
+        status: 503,
+        headers: { 'Content-Security-Policy': csp },
+        body: 'Command output unavailable',
+      });
+    }
+    return route.fulfill({
+      contentType: 'text/html',
+      headers: { 'Content-Security-Policy': csp },
+      body: fixtures[outputRequests === 1 ? 'action-output-active' : 'action-output-done'],
+    });
+  });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('tab', { name: 'Updates', exact: true }).click();
+  const output = page.locator('#action-output');
+  await expect(output).toContainText('Synthetic progress preview only.');
+  await expect(output.locator('progress')).toHaveAttribute('value', '42');
+  await expect(output.locator('.action-output-progress span')).toHaveCSS('white-space', 'nowrap');
+  await expect(output).toHaveAttribute('hx-trigger', 'every 2s');
+  expect(outputRequests).toBe(1);
+  if (testInfo.project.name === 'chromium') {
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.screenshot({ path: `test-results/action-output-active-${theme}.png` });
+    }
+  }
+  const activeResource = output.locator('[data-output-resource]');
+  await activeResource.locator('summary').click();
+  await expect(activeResource).not.toHaveAttribute('open');
+  await activeResource.locator('summary').focus();
+  await expect(output).toContainText('Synthetic completed preview only.', { timeout: 5000 });
+  await expect(output).toContainText('Succeeded');
+  await expect(output.locator('progress')).toHaveAttribute('value', '100');
+  const completedResource = output.locator('[data-output-resource]');
+  await expect(completedResource).not.toHaveAttribute('open');
+  await expect(completedResource.locator('summary')).toBeFocused();
+  await expect(output).not.toHaveAttribute('hx-trigger', 'every 2s');
+  await expect(output).not.toHaveAttribute('hx-get');
+  expect(outputRequests).toBe(2);
+  await page.waitForTimeout(2200);
+  expect(outputRequests).toBe(2);
+  await completedResource.locator('summary').click();
+  await expect(completedResource).toHaveAttribute('open', '');
+  expect(outputRequests).toBe(2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await expect(output.locator('progress')).toBeVisible();
+  if (testInfo.project.name === 'chromium') {
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.screenshot({ path: `test-results/action-output-compact-${theme}.png` });
+    }
+  }
+  failOutput = true;
+  await dialog.getByRole('link', { name: 'Refresh details' }).click();
+  const feedback = page.locator('#action-output [data-action-output-feedback]');
+  await expect(feedback).toContainText('Refresh details to try again');
+  await expect(page.locator('#action-output')).toHaveAttribute('aria-busy', 'false');
+  expect(outputRequests).toBe(3);
   expect(errors).toEqual([]);
 });
 

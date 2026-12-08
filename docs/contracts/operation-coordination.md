@@ -315,10 +315,15 @@ mutation and attach a per-job progress processor. It accepts Compose and Docker
 pull events, coalesces same-phase snapshots into per-resource retained state,
 and exposes latest per-resource snapshots to an in-process consumer. Its queue
 and resource count are bounded; storage pressure is reported without blocking
-event producers or changing the action outcome. The application does not yet
-start the scheduler or expose a live viewer. No production maintenance,
-resource lookup, interrupted output recovery or cross-database recovery is
-wired.
+event producers or changing the action outcome. Production startup opens the
+output store, expires completed output at startup and every five minutes, and
+starts the scheduler only when Docker is configured. The scheduler recovers
+interrupted action records as unknown. The authenticated stack viewer finds
+the latest output by exact registered project path, displays per-resource
+progress and stops polling after capture completes. Unknown outcomes recovered
+after restart may have incomplete retained progress; output/job recovery across
+the separate databases remains unresolved. Public action admission controls
+and live Docker execution are not yet exposed or verified.
 
 **Verification (2026-12-08):** On Linux/amd64, focused race-enabled tests on
 the implementation based on `5cc14e2` exercised exact per-job retention, the
@@ -337,7 +342,17 @@ Docker socket, per-resource latest snapshots, phase retention, queue pressure
 and Docker image-pull progress parsing. Output-store progress replacement,
 schema migration and configured scheduler capture have focused SQLite-backed
 tests, but those tests were not run locally after repeated `fsync` stalls.
-Application startup and viewer integration remain unverified.
+Application startup and viewer integration were unverified at that revision.
+
+**Production action output viewer verification (2026-12-08):** On Linux/amd64,
+the working tree based on `2d90282` adds production startup wiring and the
+authenticated stack viewer. Focused non-SQLite progress parsing, view-state,
+stack association and template tests passed; `go vet ./...`, asset checks,
+JavaScript/HTTP tests and the Chromium resource-details suite passed. The
+browser fixture uses explicitly synthetic progress; no live Docker action was
+run. SQLite-backed output-store and scheduler tests were skipped per owner
+direction, and startup/recovery was compile-checked but not exercised
+end-to-end. See the [verification record](../verification.md#production-action-output-viewer-2026-12-08).
 
 ### OPS-006: Unknown Manual Job Outcome After App Restart
 

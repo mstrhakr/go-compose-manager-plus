@@ -24,7 +24,7 @@ func TestResourceDetailsPreserveFiltersAndFormatSnapshotMetadata(t *testing.T) {
 			{PrivatePort: 443, Type: "tcp"},
 		},
 	}
-	details := containerDetails(container, query, "Snapshot taken.")
+	details := containerDetails(container, query, "Snapshot taken.", "")
 	pages := template.Must(template.ParseFS(content, "templates/partials/*.html"))
 	var output bytes.Buffer
 	if err := pages.ExecuteTemplate(&output, "resource-details", details); err != nil {
@@ -47,6 +47,52 @@ func TestResourceDetailsPreserveFiltersAndFormatSnapshotMetadata(t *testing.T) {
 	}
 	if strings.Contains(details.CloseHref, "details=") || query.Get("details") != "old" {
 		t.Fatalf("close link retained selection or mutated the caller's query: %s, %v", details.CloseHref, query)
+	}
+	linked := containerDetails(container, nil, "Snapshot taken.", resourceDetailsURL("projects", nil, "/projects/stack"))
+	var linkedOutput bytes.Buffer
+	if err := template.Must(template.ParseFS(content, "templates/partials/*.html")).ExecuteTemplate(&linkedOutput, "resource-details", linked); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(linkedOutput.String(), `href="/projects?details=%2Fprojects%2Fstack#resource-details"`) ||
+		strings.Contains(linkedOutput.String(), "action-output") {
+		t.Fatalf("container stack link or output boundary is incorrect: %s", linkedOutput.String())
+	}
+	stack := stackDetails(projectView{
+		Project:     discovery.Project{Path: "/projects/stack"},
+		DisplayName: "stack",
+	}, nil, "Snapshot taken.")
+	var stackOutput bytes.Buffer
+	if err := template.Must(template.ParseFS(content, "templates/partials/*.html")).ExecuteTemplate(&stackOutput, "resource-details", stack); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stackOutput.String(), `hx-get="/projects/action-output?path=%2Fprojects%2Fstack" hx-trigger="load"`) ||
+		!strings.Contains(stackOutput.String(), "data-action-output-feedback") {
+		t.Fatalf("stack output viewer is not loaded with visible request feedback: %s", stackOutput.String())
+	}
+}
+
+func TestAssociatedStackPathRequiresOneResolvedComposeName(t *testing.T) {
+	root := t.TempDir()
+	makeProject := func(folder string) discovery.Project {
+		t.Helper()
+		path := filepath.Join(root, folder)
+		if err := os.MkdirAll(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		content := []byte("name: shared-name\nservices:\n  web:\n    image: nginx\n")
+		if err := os.WriteFile(filepath.Join(path, "compose.yaml"), content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return discovery.Project{Path: path, Root: root}
+	}
+	first := makeProject("first")
+	path, found, err := associatedStackPath(t.Context(), []discovery.Project{first}, "shared-name")
+	if err != nil || !found || path != first.Path {
+		t.Fatalf("unique association = %q, %v, %v", path, found, err)
+	}
+	second := makeProject("second")
+	if path, found, err := associatedStackPath(t.Context(), []discovery.Project{first, second}, "shared-name"); err != nil || found || path != "" {
+		t.Fatalf("ambiguous association = %q, %v, %v", path, found, err)
 	}
 }
 
@@ -72,7 +118,7 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 	notice := "Synthetic preview only. No Docker connection or production data."
 	stack := stackDetails(project, nil, notice)
 	stack.Updates = newImageCheckView(project, discovery.Settings{Root: "/projects"}, "synthetic-csrf-token", true)
-	first, second := containerDetails(containers[0], nil, notice), containerDetails(containers[1], nil, notice)
+	first, second := containerDetails(containers[0], nil, notice, ""), containerDetails(containers[1], nil, notice, "")
 	long := containers[0]
 	long.Name = strings.Repeat("very-long-container-name-", 8)
 	long.Image = strings.Repeat("registry.example/deeply-nested/image/", 6) + ":latest"
@@ -102,9 +148,19 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 			}
 		}
 	}
-	for name, detail := range map[string]*resourceDetails{"stack": stack, "container-a": first, "container-b": second, "container-long": containerDetails(long, nil, notice)} {
+	for name, detail := range map[string]*resourceDetails{"stack": stack, "container-a": first, "container-b": second, "container-long": containerDetails(long, nil, notice, "")} {
 		save(name, "resource-details", detail)
 	}
+	output := actionOutputView{
+		Href: actionOutputURL(project.Path), JobID: "synthetic-job", Action: "update",
+		State: "Running", Notice: "Synthetic progress preview only.",
+		Resources:  []actionProgressResource{{ID: "media-services-web-1", Status: "Pulling", Progress: 42, HasProgress: true}},
+		Refreshing: true, HasOutput: true,
+	}
+	save("action-output-active", "action-output", output)
+	output.State, output.Notice, output.Refreshing = "Succeeded", "Synthetic completed preview only.", false
+	output.Resources[0].Status, output.Resources[0].Progress = "Done", 100
+	save("action-output-done", "action-output", output)
 	save("image-check-initial", "image-check", stack.Updates)
 	checked := newImageCheckView(project, discovery.Settings{Root: "/projects"}, "synthetic-csrf-token", true)
 	checked.setResults([]updates.Result{

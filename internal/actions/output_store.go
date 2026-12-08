@@ -122,6 +122,7 @@ func OpenOutputStore(ctx context.Context, dataDir string) (*OutputStore, error) 
 				job_id TEXT PRIMARY KEY NOT NULL, user_id TEXT NOT NULL, path TEXT NOT NULL,
 				engine_id TEXT NOT NULL, project_name TEXT NOT NULL,
 				action TEXT NOT NULL CHECK (action IN ('up', 'down', 'update')),
+				started_order INTEGER NOT NULL DEFAULT 0,
 				completed_ns INTEGER, truncated INTEGER NOT NULL DEFAULT 0 CHECK (truncated IN (0, 1)),
 				unavailable INTEGER NOT NULL DEFAULT 0 CHECK (unavailable IN (0, 1))
 			)`,
@@ -134,12 +135,14 @@ func OpenOutputStore(ctx context.Context, dataDir string) (*OutputStore, error) 
 			`CREATE INDEX output_chunks_job ON output_chunks(job_id, sequence)`,
 			`CREATE UNIQUE INDEX output_chunks_progress ON output_chunks(job_id, progress_key)
 				WHERE progress_key IS NOT NULL`,
-			`PRAGMA user_version = 2`,
+			`CREATE INDEX output_jobs_latest ON output_jobs(path, started_order DESC)`,
+			`PRAGMA user_version = 3`,
 		} {
 			if _, err := tx.ExecContext(ctx, statement); err != nil {
 				return failTx(fmt.Errorf("initialize action output schema: %w", err))
 			}
 		}
+		version = 3
 	} else if version == 1 {
 		for _, statement := range []string{
 			`ALTER TABLE output_chunks ADD COLUMN progress_key TEXT`,
@@ -151,7 +154,22 @@ func OpenOutputStore(ctx context.Context, dataDir string) (*OutputStore, error) 
 				return failTx(fmt.Errorf("upgrade action output schema: %w", err))
 			}
 		}
-	} else if version != 2 {
+		version = 2
+	}
+	if version == 2 {
+		for _, statement := range []string{
+			`ALTER TABLE output_jobs ADD COLUMN started_order INTEGER NOT NULL DEFAULT 0`,
+			`UPDATE output_jobs SET started_order = rowid WHERE started_order = 0`,
+			`CREATE INDEX output_jobs_latest ON output_jobs(path, started_order DESC)`,
+			`PRAGMA user_version = 3`,
+		} {
+			if _, err := tx.ExecContext(ctx, statement); err != nil {
+				return failTx(fmt.Errorf("upgrade action output schema: %w", err))
+			}
+		}
+		version = 3
+	}
+	if version != 3 {
 		return failTx(fmt.Errorf("unsupported action output schema version %d", version))
 	}
 	var vacuum int
@@ -184,9 +202,17 @@ func (s *OutputStore) Start(ctx context.Context, job Job) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var latest int64
+	if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(started_order), 0) FROM output_jobs`).Scan(&latest); err != nil {
+		return fmt.Errorf("read latest action output order: %w", err)
+	}
+	if latest == math.MaxInt64 {
+		return errors.New("action output start order is exhausted")
+	}
+	started := latest + 1
 	_, err := s.db.ExecContext(ctx, `INSERT INTO output_jobs
-		(job_id, user_id, path, engine_id, project_name, action) VALUES (?, ?, ?, ?, ?, ?)`,
-		job.ID, job.UserID, job.Path, job.EngineID, job.ProjectName, job.Action)
+		(job_id, user_id, path, engine_id, project_name, action, started_order) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		job.ID, job.UserID, job.Path, job.EngineID, job.ProjectName, job.Action, started)
 	if err != nil {
 		return fmt.Errorf("start action output: %w", err)
 	}
@@ -551,4 +577,23 @@ func (s *OutputStore) Read(ctx context.Context, id string) (JobOutput, error) {
 		return JobOutput{}, fmt.Errorf("finish action output read: %w", err)
 	}
 	return output, nil
+}
+
+// LatestForPath returns the most recently started retained output for a stack.
+func (s *OutputStore) LatestForPath(ctx context.Context, path string) (JobOutput, error) {
+	if path == "" || filepath.Clean(path) != path || !filepath.IsAbs(path) {
+		return JobOutput{}, errors.New("action output lookup requires a clean absolute project path")
+	}
+	s.mu.Lock()
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT job_id FROM output_jobs WHERE path = ?
+		ORDER BY started_order DESC, job_id DESC LIMIT 1`, path).Scan(&id)
+	s.mu.Unlock()
+	if errors.Is(err, sql.ErrNoRows) {
+		return JobOutput{}, ErrOutputNotFound
+	}
+	if err != nil {
+		return JobOutput{}, fmt.Errorf("find latest action output: %w", err)
+	}
+	return s.Read(ctx, id)
 }

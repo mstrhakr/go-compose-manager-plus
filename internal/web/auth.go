@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/justinas/nosurf"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/actions"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/auth"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/metrics"
@@ -36,6 +37,8 @@ type authServer struct {
 	logger          *slog.Logger
 	docker          *runtime.Client
 	registry        updates.ImageRegistry
+	actions         *actions.Store
+	output          *actions.OutputStore
 }
 
 func (server *authServer) registerRoutes(mux *http.ServeMux) {
@@ -58,6 +61,7 @@ func (server *authServer) registerRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /discovery/scan", server.requireUser(false, http.HandlerFunc(server.scanProjects)))
 	mux.Handle("POST /discovery/activate", server.requireUser(false, http.HandlerFunc(server.activateProject)))
 	mux.Handle("POST /projects/check-updates", server.requireUser(false, http.HandlerFunc(server.checkProjectUpdates)))
+	mux.Handle("GET /projects/action-output", server.requireUser(false, http.HandlerFunc(server.latestActionOutput)))
 }
 
 func (server *authServer) loadingPage(view, title string, next http.Handler) http.Handler {
@@ -448,7 +452,15 @@ func (server *authServer) workspaceContent(w http.ResponseWriter, r *http.Reques
 		}
 		for _, container := range containers {
 			if container.ID == detailsKey {
-				details = containerDetails(container, r.URL.Query(), runtimeMessage)
+				stackPath, found, associationErr := associatedStackPath(r.Context(), projects, container.Project)
+				if associationErr != nil {
+					server.logger.WarnContext(r.Context(), "resolve container stack association", "reason", scanFailureReason(associationErr))
+				}
+				stackHref := ""
+				if found && associationErr == nil {
+					stackHref = resourceDetailsURL("projects", nil, stackPath)
+				}
+				details = containerDetails(container, r.URL.Query(), runtimeMessage, stackHref)
 				break
 			}
 		}

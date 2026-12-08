@@ -940,22 +940,29 @@ command's output there.
 **Approval:** On 2026-11-25 the owner requested on-demand access to the last
 command's output from stack and container details, including after app restart
 within the retention window, then selected stack-drawer navigation rather
-than displaying stack-wide output in the container drawer. Exact layout,
-resource-to-job association, expired/unavailable output and other history
-navigation remain to refine. On 2026-12-08 the owner approved an authorization
-boundary that follows current signed-in access to registered projects, behind
-one replaceable project-access check. Defer a general RBAC system until its
-permissions model is separately designed; the current application has no
-per-project access distinctions. The owner also selected the exact
-manager-visible registered folder path as the stack-to-job association; Docker
-host bind-source paths are not used for this lookup. From a container drawer,
-resolve its Compose project association to exactly one registered stack and
-link to that stack's details. If the association is ambiguous, do not link or
-combine output from same-name folders.
+than displaying stack-wide output in the container drawer. On 2026-12-08 the
+owner approved an authorization boundary that follows current signed-in access
+to registered projects, behind one replaceable project-access check. Defer a
+general RBAC system until its permissions model is separately designed; the
+current application has no per-project access distinctions. The owner also
+selected the exact manager-visible registered folder path as the stack-to-job
+association; Docker host bind-source paths are not used for this lookup. From
+a container drawer, resolve its Compose project association to exactly one
+registered stack and link to that stack's details. If the association is
+ambiguous, do not link or combine output from same-name folders. Expired and
+unavailable output remain explicit states; exact layout and broader history
+navigation remain to refine.
 
-**Enforcement:** Last-command output and associated-stack navigation are not
-implemented or verified. The current container drawer shows a project label
-as read-only text.
+**Enforcement:** The stack's Updates tab loads the latest retained output from
+the authenticated endpoint after confirming that the exact project path is
+still registered. It shows current job state when retained job metadata exists
+and latest per-resource progress while capture is running or finalizing. The
+container drawer does not display stack-wide output and links only when its
+Compose project resolves to one registered stack. Production scheduler/output
+startup is wired when Docker is configured; public action submission controls
+remain absent.
+
+**Verification:** See the [production action output viewer record](../verification.md#production-action-output-viewer-2026-12-08).
 
 ### LIVE-010: Read-Only Resolved Configuration Diff On Reconfirmation
 

@@ -415,8 +415,9 @@ Source STK-PROFILES-05's broader proposal is not adopted wholesale.
 
 **Enforcement:** The internal executor explicitly enables only selected
 inactive-profile services, then narrows the project model to those targets.
-Focused SDK-model and fake-Engine tests cover this boundary; production wiring
-and live Engine behavior remain unverified.
+Focused SDK-model and fake-Engine tests cover this boundary. Application startup
+now configures the guarded executor when Docker is available; public action
+admission/UI and live Engine behavior remain unverified.
 
 ### UPD-016: Prepare Eligible Images Across All Defined Services
 

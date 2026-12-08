@@ -3125,3 +3125,31 @@ than rereading later source edits.
   `make check-contracts` and `git diff --check` passed.
 - Public confirmation UI and execution, live Docker behavior, hosted CI and
   the full `make check` were not verified.
+
+## Production Action Startup And Output Viewer (2026-12-08)
+
+The working tree based on `2d90282` wires the action/output stores, completed
+output expiration, and a production scheduler configured for Up, guarded
+Update and image checks when Docker is configured. Stack details load the
+latest retained progress by exact registered project path through an
+authenticated endpoint. The container drawer remains output-free and links to
+stack details only when its Compose project name resolves uniquely. Public
+action submission controls are still absent.
+
+- Focused non-SQLite web tests passed for progress parsing, output view state,
+  unique stack association, drawer template boundaries and synthetic preview
+  rendering. `go test -run '^$' ./internal/actions ./internal/web ./cmd/server`
+  compiled the touched packages and test code; `go vet ./...` passed.
+- `make test-js` passed 17 Node unit tests and 7 HTTP tests. Asset verification
+  passed.
+- `npx playwright test tests/e2e/resource-details.spec.js --project=chromium
+  --workers=1 --reporter=line` passed all 10 resource-details tests. The new
+  polling interaction used clearly labeled synthetic per-resource progress and
+  checked desktop and compact layouts, light/dark themes, final-state polling
+  stop, focus/disclosure preservation and overflow. This does not exercise
+  production storage or Docker.
+- SQLite-backed output-store/scheduler tests and the full `make check` were
+  skipped per owner direction because those SQLite tests have stalled locally.
+  Production startup/recovery was compile-checked, not run end-to-end. Live
+  Docker actions, Firefox/WebKit/mobile-browser runs and hosted CI were not
+  verified.

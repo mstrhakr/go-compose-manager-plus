@@ -27,7 +27,7 @@ type Executor func(context.Context, Job, *types.Project) (State, error)
 // CheckExecutor returns observed per-copy results; errors must be safe for logs.
 type CheckExecutor func(context.Context, Job, *types.Project) (State, []updates.Result, error)
 
-// Scheduler is a single-use, internal execution owner. Application startup is unwired.
+// Scheduler is a single-use execution owner started by the application when Docker is configured.
 type Scheduler struct {
 	store   *Store
 	execute Executor

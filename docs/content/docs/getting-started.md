@@ -89,6 +89,11 @@ available when selected. Environment values and arbitrary Docker labels are
 not displayed. The existing permission-only <strong>Activate</strong> control
 is in stack details; lifecycle actions, editing and tags/groups are not yet
 available.</p>
+<p>When retained progress is available, a stack's <strong>Updates</strong> tab
+shows the latest per-resource progress from a manager-run operation. This is
+progress data, not a terminal log, and Up/Down/Update submission controls are
+not yet available. Container details do not show stack-wide output; when a
+container resolves to one registered stack, use its stack-details link.</p>
 
 ## Check published images
 

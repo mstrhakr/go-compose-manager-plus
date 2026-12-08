@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/justinas/nosurf"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/actions"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/auth"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/metrics"
@@ -86,7 +87,7 @@ func (project projectView) ActivationStatus() string {
 	return "Inactive"
 }
 
-func Handler(manager *auth.Manager, store *discovery.Store, metricsSettings *metrics.SettingsStore, collector *metrics.Collector, publicURL *url.URL, trustedProxies []netip.Prefix, logger *slog.Logger, docker *runtime.Client) http.Handler {
+func Handler(manager *auth.Manager, store *discovery.Store, metricsSettings *metrics.SettingsStore, collector *metrics.Collector, publicURL *url.URL, trustedProxies []netip.Prefix, logger *slog.Logger, docker *runtime.Client, actionStore *actions.Store, outputStore *actions.OutputStore) http.Handler {
 	pages := template.Must(template.ParseFS(content, "templates/*.html", "templates/partials/*.html"))
 	assets, err := fs.Sub(content, "static")
 	if err != nil {
@@ -96,7 +97,12 @@ func Handler(manager *auth.Manager, store *discovery.Store, metricsSettings *met
 		panic("authenticated web handler requires auth manager and public origin")
 	}
 	mux := http.NewServeMux()
-	server := &authServer{manager: manager, discovery: store, metricsSettings: metricsSettings, collector: collector, pages: pages, publicURL: publicURL, trustedProxies: trustedProxies, logger: logger, docker: docker, registry: updates.NewRegistry()}
+	server := &authServer{
+		manager: manager, discovery: store, metricsSettings: metricsSettings,
+		collector: collector, pages: pages, publicURL: publicURL,
+		trustedProxies: trustedProxies, logger: logger, docker: docker,
+		registry: updates.NewRegistry(), actions: actionStore, output: outputStore,
+	}
 	server.registerRoutes(mux)
 	static := http.StripPrefix("/static/", http.FileServerFS(assets))
 	mux.Handle("GET /static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -1,5 +1,6 @@
 (() => {
   let opener = null;
+  let actionOutputState = null;
   const narrow = window.matchMedia('(max-width: 620px)');
   const host = () => document.getElementById('resource-details-host');
   const notice = () => document.querySelector('[data-resource-details-request]');
@@ -111,6 +112,10 @@
     }
   });
   document.addEventListener('htmx:beforeRequest', event => {
+    if (event.detail.target?.id === 'action-output') {
+      event.detail.target.setAttribute('aria-busy', 'true');
+      return;
+    }
     if (event.detail.target?.id === 'image-check') {
       event.detail.target.dataset.restoreFocus = String(event.detail.target.contains(document.activeElement));
       event.detail.target.setAttribute('aria-busy', 'true');
@@ -124,7 +129,39 @@
     if (!event.detail.elt.closest('[data-resource-details]')) opener = event.detail.elt;
     report('Loading details...');
   });
+  document.addEventListener('htmx:beforeSwap', event => {
+    const target = event.detail.target;
+    if (target?.id !== 'action-output') return;
+    const active = document.activeElement;
+    actionOutputState = {
+      openByResource: new Map([...target.querySelectorAll('[data-output-resource]')].map(resource => [
+        resource.dataset.outputResource,
+        resource.open,
+      ])),
+      focusedResource: active instanceof Element && target.contains(active)
+        ? active.closest('[data-output-summary]')?.dataset.outputSummary
+        : undefined,
+    };
+  });
   document.addEventListener('htmx:afterSwap', event => {
+    if (event.detail.target?.id === 'action-output') {
+      const target = document.getElementById('action-output');
+      if (!target || !actionOutputState) return;
+      for (const resource of target.querySelectorAll('[data-output-resource]')) {
+        const open = actionOutputState.openByResource.get(resource.dataset.outputResource);
+        if (open !== undefined) resource.open = open;
+      }
+      if (actionOutputState.focusedResource) {
+        for (const summary of target.querySelectorAll('[data-output-summary]')) {
+          if (summary.dataset.outputSummary === actionOutputState.focusedResource) {
+            summary.focus({ preventScroll: true });
+            break;
+          }
+        }
+      }
+      actionOutputState = null;
+      return;
+    }
     if (event.detail.target?.id === 'image-check') {
       if (event.detail.target.dataset.restoreFocus === 'true' && document.activeElement === document.body) {
         document.getElementById('image-check-submit')?.focus({ preventScroll: true });
@@ -137,6 +174,10 @@
   });
   document.addEventListener('htmx:afterRequest', event => {
     const target = event.detail.target;
+    if (target?.id === 'action-output') {
+      if (target.isConnected) target.setAttribute('aria-busy', 'false');
+      return;
+    }
     if (target?.id !== 'image-check') return;
     target.setAttribute('aria-busy', 'false');
     if (target.isConnected && target.dataset.restoreFocus === 'true' && document.activeElement === document.body) {
@@ -145,6 +186,15 @@
   });
   for (const name of ['htmx:responseError', 'htmx:sendError', 'htmx:timeout']) {
     document.addEventListener(name, event => {
+      if (event.detail.target?.id === 'action-output') {
+        const feedback = event.detail.target.querySelector('[data-action-output-feedback]');
+        if (feedback) {
+          feedback.textContent = 'Command output could not be refreshed. Refresh details to try again; active progress will retry while this stack drawer remains open.';
+          feedback.hidden = false;
+        }
+        event.detail.target.setAttribute('aria-busy', 'false');
+        return;
+      }
       if (event.detail.target?.id === 'image-check') {
         const feedback = event.detail.target.querySelector('[data-image-check-feedback]');
         feedback.textContent = 'Image check could not be completed. Refresh details, check Docker and registry connectivity, then retry.';

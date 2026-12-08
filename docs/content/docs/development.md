@@ -49,8 +49,9 @@ The check uses the Compose service platform before
 Action confirmation fingerprints also track the resolved default platform.
 The stack drawer's Updates tab runs this checker on demand through the shared
 guarded resolver. Its authenticated, CSRF-protected POST returns only escaped
-evidence; closing/refreshing the drawer discards it. Manual Update is not
-exposed or production-wired yet. Run
+evidence; closing/refreshing the drawer discards it. Manual Update execution is
+configured for the production scheduler, but public action controls are not
+available yet. Run
 <code>go test -race ./internal/updates ./internal/runtime -run 'TestRegistry|TestMetadataTransport|TestCheck|TestImageCheck|TestSnapshot'</code>
 for focused fixture checks. These do not establish live Docker pull parity.</p>
 <p>The internal Compose SDK execution boundary supports native Up and a separate,
@@ -65,8 +66,9 @@ its observed replica count, forces <code>pull_policy: never</code>, and refuses
 unsupported selected services before calling SDK Up. Both operations add
 Compose identity labels to a copy, not the saved snapshot. The Update boundary
 does not independently establish eligibility or exclude races from external
-Docker clients. The action scheduler's opt-in executor can call this boundary,
-but production scheduling and action controls are not wired. Run
+Docker clients. Production startup configures the guarded executor and starts
+the scheduler when Docker is configured; public action controls remain
+unavailable. Run
 <code>go test -race ./internal/runtime ./internal/actions -run '^TestCompose'</code>
 for the fake-engine and guard tests; they are not live Docker validation.</p>
 <p>Internal Update preparation is separate from native Up. It reads the saved
@@ -106,13 +108,21 @@ is not a hard filesystem quota. Recording failures are returned and marked
 unavailable when possible. Completed output can be expired explicitly after
 24 hours. A bounded internal progress processor accepts Compose and Docker pull
 events, coalesces same-phase snapshots by resource, and exposes latest
-per-resource state to an in-process consumer. The internal scheduler can
-attach the processor for a running mutation. Persistence runs asynchronously;
-queue or storage failure marks output unavailable without changing the action
-outcome. Application startup does not yet start the scheduler, and no viewer
-consumes live snapshots. Production maintenance, interrupted job recovery,
-resource lookup and cross-database recovery remain outstanding. Output can
-contain sensitive data and is not exposed to browsers.</p>
+per-resource state to an in-process consumer. The scheduler captures output for
+running mutations. Persistence runs asynchronously; queue or storage failure
+marks output unavailable without changing the action outcome. Startup opens the
+output database, expires completed output at startup and every five minutes,
+and starts the scheduler only when Docker is configured. Scheduler startup
+recovers interrupted action records as unknown. The authenticated stack
+Updates tab reads the latest retained output by exact registered project path
+and polls every two seconds while capture is running or finalizing; the
+container drawer links to stack details only for a unique Compose-name match.
+The viewer currently renders per-resource progress records, not arbitrary
+command stdout. Public action controls are not wired, so users cannot submit
+Up/Down/Update actions through the UI yet. The action and output databases are
+separate; cross-database recovery remains unresolved, and interrupted output
+may be incomplete. Output can contain sensitive data and is shown only through
+the authenticated, registered-project access check.</p>
 <p>For populated dashboard screenshots without a Docker connection, run
 <code>npx playwright test tests/e2e/dashboard-preview.spec.js --project=chromium</code>.
 This test renders the real dashboard templates and aggregate-chart builders

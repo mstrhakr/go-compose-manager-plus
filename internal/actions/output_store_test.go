@@ -91,7 +91,7 @@ func TestOutputStoreReplacesActiveProgressAndSealsPhaseHistory(t *testing.T) {
 	}
 }
 
-func TestOutputStoreMigratesExistingOutputSchemaForProgress(t *testing.T) {
+func TestOutputStoreMigratesExistingOutputSchemaForProgressAndLatestLookup(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "action-output.db")
 	db, err := sql.Open("sqlite", path)
@@ -129,7 +129,7 @@ func TestOutputStoreMigratesExistingOutputSchemaForProgress(t *testing.T) {
 	}
 	store := openTestOutputStore(t, dir)
 	var version int
-	if err := store.db.QueryRowContext(t.Context(), `PRAGMA user_version`).Scan(&version); err != nil || version != 2 {
+	if err := store.db.QueryRowContext(t.Context(), `PRAGMA user_version`).Scan(&version); err != nil || version != 3 {
 		t.Fatalf("output schema version = %d, err=%v", version, err)
 	}
 	output, err := store.Read(t.Context(), "legacy")
@@ -138,6 +138,27 @@ func TestOutputStoreMigratesExistingOutputSchemaForProgress(t *testing.T) {
 	}
 	if err := store.WriteProgress(t.Context(), "legacy", "phase", []byte("current progress\n"), false); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestOutputStoreFindsLatestOutputByProjectPath(t *testing.T) {
+	store := openTestOutputStore(t, t.TempDir())
+	first := outputJob("first")
+	if err := store.Start(t.Context(), first); err != nil {
+		t.Fatal(err)
+	}
+	second := outputJob("second")
+	if err := store.Start(t.Context(), second); err != nil {
+		t.Fatal(err)
+	}
+	other := outputJob("other")
+	other.Path = "/projects/other"
+	if err := store.Start(t.Context(), other); err != nil {
+		t.Fatal(err)
+	}
+	latest, err := store.LatestForPath(t.Context(), first.Path)
+	if err != nil || latest.JobID != second.ID {
+		t.Fatalf("latest output = %+v, %v", latest, err)
 	}
 }
 
