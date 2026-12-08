@@ -14,8 +14,9 @@ printf '\n'
 export APP_BOOTSTRAP_USERNAME APP_BOOTSTRAP_PASSWORD
 make run</code></pre>
 <p>Open <code>http://127.0.0.1:8080/</code>, sign in and complete the required
-password change. Discovery is available on request; Docker inventory is disabled
-by default and management actions are not connected. Signed-in pages require
+password change. Discovery is available on request; Docker access is disabled
+by default. With Docker configured, manual Update is available in stack details.
+Signed-in pages require
 JavaScript. They open a page shell immediately and show a loading indicator
 until the content is ready; retry if loading fails. Stop the server with Ctrl+C.</p>
 
@@ -43,8 +44,8 @@ docker compose logs -f</code></pre>
 change. Compose binds the host port to loopback and stores account/session state
 in its persistent <code>app-data</code> volume. Remove the bootstrap values from
 <code>.env</code> after setup and run <code>docker compose up -d --force-recreate</code>
-to remove them from the container environment. Docker status is disabled
-by default; management actions are not connected.</p>
+to remove them from the container environment. Docker access is disabled
+by default; configure it before using manual Update.</p>
 
 ## Discovery and Docker inventory
 
@@ -65,8 +66,9 @@ the service. Inspect socket ownership and mode with
 Docker API access is effectively host-administrative; a <code>:ro</code> socket
 mount does not make API access read-only. Only grant it inside a trusted security
 boundary. Inventory snapshots list running and stopped containers. Background
-stats, state/event history and container logs are separate opt-in sources;
-lifecycle management operations are not connected.</p>
+stats, state/event history and container logs are separate opt-in sources.
+Manual Update is available for eligible stacks; general Up and Down controls
+are not yet available.</p>
 <p>On the Projects and Containers pages, use <strong>Customize columns</strong>
 to choose visible columns and restore the defaults. Preferences are saved
 separately for each view in your browser; the identifying column always stays
@@ -87,12 +89,13 @@ use <strong>Refresh details</strong> for a new read. Unavailable Docker status
 does not imply an empty stack. A removed/recreated container may no longer be
 available when selected. Environment values and arbitrary Docker labels are
 not displayed. The existing permission-only <strong>Activate</strong> control
-is in stack details; lifecycle actions, editing and tags/groups are not yet
-available.</p>
+is in stack details; general Up/Down actions, editing and tags/groups are not
+yet available.</p>
 <p>When retained progress is available, a stack's <strong>Updates</strong> tab
 shows the latest per-resource progress from a manager-run operation. This is
-progress data, not a terminal log, and Up/Down/Update submission controls are
-not yet available. Container details do not show stack-wide output; when a
+progress data, not a terminal log. Manual Update submission is also available
+there; Up and Down submission controls are not yet available. Container details
+do not show stack-wide output; when a
 container resolves to one registered stack, use its stack-details link.</p>
 
 ## Check published images
