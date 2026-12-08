@@ -16,9 +16,10 @@ test.beforeAll(() => {
       env: { ...process.env, CMP_UI_PREVIEW_DIR: directory }, stdio: 'pipe',
     });
     fixtures = Object.fromEntries([
-      'projects', 'projects-selected', 'projects-checked', 'containers', 'containers-selected',
+      'projects', 'projects-selected', 'projects-queued', 'projects-checked', 'containers', 'containers-selected',
       'stack', 'container-a', 'container-b', 'container-long',
-      'image-check-initial', 'image-check-results', 'action-output-active', 'action-output-done',
+      'image-check-initial', 'image-check-queued', 'image-check-failed', 'image-check-results',
+      'action-output-active', 'action-output-done',
       'manual-update-reconfirm',
     ].map(name => [name, readFileSync(join(directory, `${name}.html`), 'utf8')]));
   } finally {
@@ -121,26 +122,28 @@ test('manual Update reconfirmation loads a read-only diff under the production C
   expect(errors).toEqual([]);
 });
 
-test('on-demand image checks keep the drawer stable, show local loading and explicit failures', async ({ page }, testInfo) => {
+test('queued image checks show shared status, results and explicit failures', async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await routeInventory(page);
   let release;
-  let fail = false;
-  let hold = true;
+  let state = 'initial';
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => {
     if (/content.security.policy|refused to execute/i.test(message.text())) errors.push(message.text());
   });
-  await page.route('**/projects/check-updates', async route => {
-    expect(route.request().method()).toBe('POST');
-    expect(new URLSearchParams(route.request().postData()).get('path')).toBe('/projects/media-services');
-    if (hold) await new Promise(resolve => { release = resolve; });
-    return route.fulfill({
-      status: fail ? 503 : 200, contentType: 'text/html',
-      headers: { 'Content-Security-Policy': csp },
-      body: fail ? 'Metadata unavailable' : fixtures['image-check-results'],
-    });
+  await page.route('**/projects/check-updates*', async route => {
+    const url = new URL(route.request().url());
+    if (route.request().method() === 'POST') {
+      expect(new URLSearchParams(route.request().postData()).get('path')).toBe('/projects/media-services');
+      if (state === 'initial') await new Promise(resolve => { release = resolve; });
+      state = 'queued';
+    } else if (url.searchParams.get('revision') === `synthetic-${state}`) {
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+      body: fixtures[`image-check-${state}`] });
   });
   await page.goto('/projects');
   await page.getByRole('link', { name: 'media-services', exact: true }).click();
@@ -159,7 +162,10 @@ test('on-demand image checks keep the drawer stable, show local loading and expl
   expect(await dialog.boundingBox()).toEqual(drawerBounds);
   await expect.poll(() => typeof release).toBe('function');
   release();
-  await expect(check).toContainText('Published image differs');
+  await expect(check).toContainText('Accepted and queued');
+  await expect(button).toBeDisabled();
+  state = 'results';
+  await expect(check).toContainText('Published image differs', { timeout: 10_000 });
   await expect(check).toContainText('Current');
   await expect(check).toContainText('Credential management is planned but deferred');
   await expect(check).toContainText('Unsupported');
@@ -167,21 +173,18 @@ test('on-demand image checks keep the drawer stable, show local loading and expl
   await expect(button).toBeEnabled();
   await expect(dialog.getByRole('tab', { name: 'Updates' })).toHaveAttribute('aria-selected', 'true');
   expect(await dialog.boundingBox()).toEqual(drawerBounds);
-  hold = false;
-  fail = true;
   await button.click();
-  await expect(check.getByRole('alert')).toContainText('Image check could not be completed');
-  await expect(check).toContainText('Published image differs');
+  await expect(check).toContainText('Accepted and queued');
+  state = 'failed';
+  await expect(check.getByRole('alert')).toContainText('The check did not complete', { timeout: 10_000 });
   await expect(button).toBeEnabled();
-  if (!testInfo.project.use.hasTouch) await expect(button).toBeFocused();
-  fail = false;
   await button.focus();
-  const retry = page.waitForResponse(response => response.url().endsWith('/projects/check-updates'));
   await page.keyboard.press('Enter');
-  await retry;
+  await expect(check).toContainText('Accepted and queued');
+  state = 'results';
+  await expect(check).toContainText('Published image differs', { timeout: 10_000 });
   await expect(button).toBeEnabled();
   await expect(check.getByRole('alert')).toHaveCount(0);
-  if (!testInfo.project.use.hasTouch) await expect(button).toBeFocused();
   await check.locator('summary').first().click();
   await expect(check.getByText('Observed image ID', { exact: true }).first()).toBeVisible();
   for (const width of [1440, 390]) {
@@ -196,21 +199,86 @@ test('on-demand image checks keep the drawer stable, show local loading and expl
   }
   if (testInfo.project.use.hasTouch) {
     await button.tap();
-    await expect(check).toContainText('Published image differs');
+    await expect(check).toContainText('Accepted and queued');
+    state = 'results';
+    await expect(check).toContainText('Published image differs', { timeout: 10_000 });
   }
-  hold = true;
-  release = null;
   await button.click();
-  await expect.poll(() => typeof release).toBe('function');
-  const aborted = page.waitForEvent('requestfailed', request => request.url().endsWith('/projects/check-updates'));
+  await expect(check).toContainText('Accepted and queued');
   await page.keyboard.press('Escape');
-  await aborted;
   await expect(dialog).toHaveCount(0);
-  release();
+  state = 'results';
   await page.getByRole('link', { name: 'media-services', exact: true }).click();
   await dialog.getByRole('tab', { name: 'Updates' }).click();
-  await expect(check).not.toContainText('Published image differs');
+  // The synthetic drawer fixture is static; the next shared-status poll restores the result.
+  await expect(check).toContainText('Published image differs', { timeout: 10_000 });
   expect(errors).toEqual([]);
+});
+
+test('open drawers synchronize shared image-check status without resetting unchanged results', async ({ page, context }) => {
+  test.setTimeout(50_000);
+  const second = await context.newPage();
+  let state = 'initial';
+  let failRefresh = false;
+  for (const browserPage of [page, second]) {
+    await routeInventory(browserPage);
+    await browserPage.route('**/projects/check-updates*', route => {
+      const request = route.request();
+      if (request.method() === 'POST') state = 'queued';
+      else if (browserPage === second && failRefresh) return route.fulfill({ status: 503 });
+      else if (new URL(request.url()).searchParams.get('revision') === `synthetic-${state}`) {
+        return route.fulfill({ status: 204 });
+      }
+      return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+        body: fixtures[`image-check-${state}`] });
+    });
+    await browserPage.goto('/projects');
+    await browserPage.getByRole('link', { name: 'media-services', exact: true }).click();
+    await browserPage.getByRole('dialog').getByRole('tab', { name: 'Updates' }).click();
+  }
+  await page.locator('#image-check').getByRole('button', { name: 'Check for updates' }).click();
+  const otherCheck = second.locator('#image-check');
+  await expect(otherCheck).toContainText('Accepted and queued', { timeout: 10_000 });
+  await expect(otherCheck).toHaveAttribute('aria-busy', 'true');
+  await expect(otherCheck.getByRole('button', { name: 'Check for updates' })).toBeDisabled();
+  state = 'results';
+  await expect(otherCheck).toContainText('Published image differs', { timeout: 10_000 });
+  const details = otherCheck.locator('details').first();
+  await details.locator('summary').click();
+  const unchanged = second.waitForResponse(response =>
+    response.request().method() === 'GET' && response.url().includes('/projects/check-updates?') && response.status() === 204);
+  await unchanged;
+  await expect(details).toHaveAttribute('open', '');
+  await expect(otherCheck).toHaveAttribute('aria-busy', 'false');
+  await expect(otherCheck.locator('[data-image-check-feedback]')).toBeHidden();
+  failRefresh = true;
+  await expect(otherCheck.getByRole('alert')).toContainText('status could not be refreshed', { timeout: 10_000 });
+  failRefresh = false;
+  await expect(otherCheck.locator('[data-image-check-feedback]')).toBeHidden({ timeout: 10_000 });
+  await expect(details).toHaveAttribute('open', '');
+  await second.close();
+});
+
+test('a stale status poll cannot overwrite a newly queued check', async ({ page }) => {
+  await routeInventory(page);
+  let releasePoll;
+  await page.route('**/projects/check-updates*', async route => {
+    if (route.request().method() === 'GET') {
+      await new Promise(resolve => { releasePoll = resolve; });
+      return route.fulfill({ contentType: 'text/html', body: fixtures['image-check-initial'] });
+    }
+    return route.fulfill({ contentType: 'text/html', body: fixtures['image-check-queued'] });
+  });
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  await page.getByRole('dialog').getByRole('tab', { name: 'Updates' }).click();
+  await expect.poll(() => typeof releasePoll, { timeout: 10_000 }).toBe('function');
+  const check = page.locator('#image-check');
+  await check.getByRole('button', { name: 'Check for updates' }).click();
+  await expect(check).toContainText('Accepted and queued');
+  releasePoll();
+  await expect(check).toHaveAttribute('aria-busy', 'true');
+  await expect(check.getByRole('button', { name: 'Check for updates' })).toBeDisabled();
 });
 
 test('stack output displays independent progress and stops polling after completion', async ({ page }, testInfo) => {
@@ -291,14 +359,18 @@ test('stack output displays independent progress and stops polling after complet
 
 test.describe('already-loaded native image-check form', () => {
   test.use({ javaScriptEnabled: false });
-  test('posts without htmx and displays results with fallback headings', async ({ page }) => {
-    await page.route('**/projects*', route => serve(route, 'projects-selected'));
+  test('posts without htmx and refreshes the queued result', async ({ page }) => {
+    let submitted = false;
+    await page.route('**/projects*', route => serve(route, submitted ? 'projects-checked' : 'projects-selected'));
     await page.route('**/projects/check-updates', route => {
       expect(route.request().headers()['hx-request']).toBeUndefined();
-      return serve(route, 'projects-checked');
+      submitted = true;
+      return serve(route, 'projects-queued');
     });
     await page.goto(`/projects?_content=1&details=${encodeURIComponent('/projects/media-services')}`);
     await page.getByRole('button', { name: 'Check for updates' }).click();
+    await expect(page.locator('#image-check')).toContainText('Accepted and queued');
+    await page.getByRole('link', { name: 'Refresh details' }).click();
     await expect(page.locator('#image-check')).toContainText('Published image differs');
     await expect(page.getByRole('heading', { name: 'Updates', exact: true })).toBeVisible();
   });

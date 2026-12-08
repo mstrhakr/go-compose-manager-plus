@@ -179,6 +179,85 @@ func (s *Store) Finish(ctx context.Context, id string, outcome State) error {
 }
 
 func (s *Store) finish(ctx context.Context, id string, outcome State, reason FailureReason, observations *checkObservationRecord, preparation []byte) error {
+	if err := validateActionFinish(outcome, reason, observations, preparation); err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin action outcome: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := finishActionTx(ctx, tx, id, outcome, reason, observations, preparation); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit action outcome: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) FinishCheck(ctx context.Context, id string, outcome State, reason FailureReason, observations *checkObservationRecord, execution *CheckExecutionContext) error {
+	if outcome != Succeeded && outcome != Failed && outcome != Unknown {
+		return errors.New("invalid image check outcome")
+	}
+	if execution == nil && observations != nil {
+		return errors.New("image check observations require a validated execution context")
+	}
+	if execution == nil && outcome == Succeeded {
+		return errors.New("a successful image check requires a validated execution context")
+	}
+	if err := validateActionFinish(outcome, reason, observations, nil); err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin image check outcome: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, `UPDATE action_settings SET id = id WHERE id = 1`)
+	if err != nil {
+		return fmt.Errorf("serialize image check outcome: %w", err)
+	}
+	if err := requireUpdated(result, "action settings are unavailable"); err != nil {
+		return err
+	}
+	var runningCheck bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM action_jobs
+		WHERE id = ? AND action = 'check' AND state = 'running')`, id).Scan(&runningCheck); err != nil {
+		return fmt.Errorf("verify running image check: %w", err)
+	}
+	if !runningCheck {
+		return ErrJobNotRunning
+	}
+	if execution != nil && outcome != Unknown {
+		var current bool
+		err := tx.QueryRowContext(ctx, `SELECT EXISTS(
+			SELECT 1 FROM action_jobs j
+			JOIN discovery_settings d ON d.id = 1 AND d.root = j.root AND d.revision = ?
+			JOIN discovered_projects p ON p.path = j.path AND p.root = d.root
+				AND p.available = 1 AND p.resolution_error = ''
+			WHERE j.id = ? AND j.action = 'check' AND j.state = 'running'
+				AND j.path = ? AND j.root = ? AND j.engine_id = ? AND j.project_name = ?
+		)`, execution.Revision, id, execution.Path, execution.Root, execution.EngineID, execution.ProjectName).Scan(&current)
+		if err != nil {
+			return fmt.Errorf("validate image check context before recording: %w", err)
+		}
+		if !current {
+			outcome = Failed
+			reason = CheckInputsUnavailable
+			observations = nil
+		}
+	}
+	if err := finishActionTx(ctx, tx, id, outcome, reason, observations, nil); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit image check outcome: %w", err)
+	}
+	return nil
+}
+
+func validateActionFinish(outcome State, reason FailureReason, observations *checkObservationRecord, preparation []byte) error {
 	if outcome != Succeeded && outcome != Partial && outcome != Failed && outcome != Unknown {
 		return errors.New("invalid action outcome")
 	}
@@ -193,15 +272,17 @@ func (s *Store) finish(ctx context.Context, id string, outcome State, reason Fai
 			return err
 		}
 	}
+	if observations != nil && outcome == Unknown {
+		return errors.New("cannot record observations for an unknown outcome")
+	}
+	return nil
+}
+
+func finishActionTx(ctx context.Context, tx *sql.Tx, id string, outcome State, reason FailureReason, observations *checkObservationRecord, preparation []byte) error {
 	var completed any
 	if outcome != Unknown {
 		completed = time.Now().UTC().UnixNano()
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin action outcome: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
 	result, err := tx.ExecContext(ctx, `UPDATE action_jobs SET state = ?, completed_at_ns = ?, failure_reason = ?
 		WHERE id = ? AND state = 'running' AND (? = '' OR action = 'check')
 		AND (? = 0 OR action = 'check')
@@ -229,9 +310,6 @@ func (s *Store) finish(ctx context.Context, id string, outcome State, reason Fai
 		return ErrJobNotRunning
 	}
 	if observations != nil {
-		if outcome == Unknown {
-			return errors.New("cannot record observations for an unknown outcome")
-		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO image_check_observations(job_id, checked_at_ns, payload)
 			VALUES (?, ?, ?)`, id, observations.checkedAt.UnixNano(), observations.payload); err != nil {
 			return fmt.Errorf("record image check observations: %w", err)
@@ -249,9 +327,6 @@ func (s *Store) finish(ctx context.Context, id string, outcome State, reason Fai
 		if err != nil {
 			return fmt.Errorf("pause action domain: %w", err)
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit action outcome: %w", err)
 	}
 	return nil
 }

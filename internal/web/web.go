@@ -17,7 +17,6 @@ import (
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/metrics"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
-	"github.com/mstrhakr/go-compose-manager-plus/internal/updates"
 )
 
 //go:embed templates static
@@ -101,7 +100,7 @@ func Handler(manager *auth.Manager, store *discovery.Store, metricsSettings *met
 		manager: manager, discovery: store, metricsSettings: metricsSettings,
 		collector: collector, pages: pages, publicURL: publicURL,
 		trustedProxies: trustedProxies, logger: logger, docker: docker,
-		registry: updates.NewRegistry(), actions: actionStore, scheduler: scheduler, output: outputStore,
+		actions: actionStore, scheduler: scheduler, output: outputStore,
 	}
 	server.registerRoutes(mux)
 	static := http.StripPrefix("/static/", http.FileServerFS(assets))

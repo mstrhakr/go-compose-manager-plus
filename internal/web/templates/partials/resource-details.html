@@ -141,15 +141,18 @@
 {{end}}
 
 {{define "image-check"}}
-<div id="image-check" aria-label="Published image check" aria-busy="false">
-  <form action="/projects/check-updates" method="post" hx-post="/projects/check-updates" hx-target="#image-check" hx-swap="outerHTML" hx-sync="#resource-details-host:replace" hx-disabled-elt="find button" hx-request='{"timeout":40000}'>
+<div id="image-check" aria-label="Published image check" aria-busy="{{.Polling}}" data-image-check-revision="{{.Revision}}" {{if .Synchronize}}hx-get="/projects/check-updates?path={{urlquery .Path}}&amp;revision={{urlquery .Revision}}" hx-trigger="every 5s" hx-swap="outerHTML" hx-sync="#image-check:drop"{{end}}>
+  <form action="/projects/check-updates" method="post" hx-post="/projects/check-updates" hx-target="#image-check" hx-swap="outerHTML" hx-sync="#image-check:replace" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="path" value="{{.Path}}">
-    <button id="image-check-submit" class="quiet-button" type="submit" {{if .Disabled}}disabled{{end}}>Check for updates</button>
+    <button id="image-check-submit" class="quiet-button" type="submit" {{if or .Disabled .Polling}}disabled{{end}}>Check for updates</button>
   </form>
   <p class="image-check-feedback" data-image-check-feedback role="status" hidden></p>
   {{if .Reason}}<p class="resource-details-notice">{{.Reason}}</p>{{end}}
   <p class="resource-details-notice">Reads public registry metadata only. No images are downloaded, containers changed or project files edited. Stopped copies are checked, not started.</p>
-  {{if .CheckedAt}}<p class="resource-details-notice">Checked {{.CheckedAt}}. Snapshot evidence only, not download readiness. Refreshing or closing details discards these results.</p>{{end}}
+  {{if .Synchronize}}<p class="resource-details-notice">Status refreshes automatically while this drawer is open. Without JavaScript, use Refresh details to load the latest status.</p>{{end}}
+  {{if .State}}<p class="resource-details-notice">Check status: {{.State}}. Shared queue status is synchronized across open browsers.</p>{{end}}
+  {{if .WarnQueue}}<p class="resource-details-feedback" role="status">The global pending queue is approaching its limit.</p>{{end}}
+  {{if .CheckedAt}}<p class="resource-details-notice">Checked {{.CheckedAt}}. Snapshot evidence only, not download readiness. The latest result is retained with this check status.</p>{{end}}
   {{if .Notice}}<p class="resource-details-feedback" role="alert">{{.Notice}}</p>{{end}}
   {{range .Sections}}<details class="resource-details-card">
     <summary>{{.Title}}</summary>

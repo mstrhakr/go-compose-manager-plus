@@ -10,29 +10,45 @@ import (
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
 )
 
+type CheckExecutionContext struct {
+	Path        string
+	Root        string
+	EngineID    string
+	ProjectName string
+	Revision    int64
+}
+
 // ResolveRunningCheck requires the caller to own the running job's reservation
 // and rechecks discovery membership after loading current Compose inputs.
 func (s *Store) ResolveRunningCheck(ctx context.Context, id string) (*types.Project, error) {
+	project, _, err := s.ResolveRunningCheckContext(ctx, id)
+	return project, err
+}
+
+func (s *Store) ResolveRunningCheckContext(ctx context.Context, id string) (*types.Project, CheckExecutionContext, error) {
 	job, revision, err := s.runningCheckContext(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, CheckExecutionContext{}, err
 	}
 	if job.ProjectName == "" {
-		return nil, ErrCheckContextChanged
+		return nil, CheckExecutionContext{}, ErrCheckContextChanged
 	}
 	project, err := discovery.ResolveActionProject(ctx, job.Root, job.Path)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrCheckInputsUnavailable, err)
+		return nil, CheckExecutionContext{}, fmt.Errorf("%w: %w", ErrCheckInputsUnavailable, err)
 	}
 	latest, latestRevision, err := s.runningCheckContext(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, CheckExecutionContext{}, err
 	}
 	if revision != latestRevision || job.Path != latest.Path || job.Root != latest.Root ||
 		job.EngineID != latest.EngineID || job.ProjectName != latest.ProjectName || project.Name != job.ProjectName {
-		return nil, ErrCheckContextChanged
+		return nil, CheckExecutionContext{}, ErrCheckContextChanged
 	}
-	return project, nil
+	return project, CheckExecutionContext{
+		Path: job.Path, Root: job.Root, EngineID: job.EngineID,
+		ProjectName: job.ProjectName, Revision: revision,
+	}, nil
 }
 
 func (s *Store) runningCheckContext(ctx context.Context, id string) (Job, int64, error) {

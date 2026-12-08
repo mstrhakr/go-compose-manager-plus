@@ -79,6 +79,20 @@ func (s *Store) Projects(ctx context.Context) ([]Project, error) {
 	return projects, nil
 }
 
+func (s *Store) Project(ctx context.Context, path string) (Project, bool, error) {
+	var project Project
+	err := s.db.QueryRowContext(ctx, `SELECT path, root, active, available, resolution_error
+		FROM discovered_projects WHERE path = ?`, path).
+		Scan(&project.Path, &project.Root, &project.Active, &project.Available, &project.ResolutionError)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Project{}, false, nil
+	}
+	if err != nil {
+		return Project{}, false, fmt.Errorf("read discovered project: %w", err)
+	}
+	return project, true, nil
+}
+
 func (s *Store) ApplyScan(ctx context.Context, settings Settings, projects []Project) error {
 	if settings.Root == "" || settings.Revision < 1 {
 		return errors.New("a saved discovery root is required")

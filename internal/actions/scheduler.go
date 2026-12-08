@@ -160,6 +160,8 @@ type executionResult struct {
 	err          error
 	reason       FailureReason
 	observations *checkObservationRecord
+	checkContext *CheckExecutionContext
+	check        bool
 	preparation  []byte
 	coordination bool
 }
@@ -297,9 +299,17 @@ func (s *Scheduler) Run(ctx context.Context) (runErr error) {
 			if result.err != nil {
 				s.logger.Error("action executor reported an error", "job_id", result.id, "outcome", result.outcome, "error", result.err)
 			}
-			if err := s.store.finish(executionContext, result.id, result.outcome, result.reason, result.observations, result.preparation); err != nil {
-				s.halt(fmt.Errorf("persist action %s outcome: %w", result.id, err))
+			var finishErr error
+			if result.check {
+				finishErr = s.store.FinishCheck(executionContext, result.id, result.outcome, result.reason, result.observations, result.checkContext)
+			} else {
+				finishErr = s.store.finish(executionContext, result.id, result.outcome, result.reason, result.observations, result.preparation)
+			}
+			if finishErr != nil {
+				s.halt(fmt.Errorf("persist action %s outcome: %w", result.id, finishErr))
 				stopping = true
+			} else if result.check {
+				s.logger.Info("image check outcome recorded", "job_id", result.id)
 			} else {
 				s.logger.Info("action outcome recorded", "job_id", result.id, "outcome", result.outcome)
 			}
@@ -310,8 +320,9 @@ func (s *Scheduler) Run(ctx context.Context) (runErr error) {
 
 func (s *Scheduler) executeClaimed(ctx context.Context, job Job, project *types.Project) executionResult {
 	if job.Action == Check {
+		var execution CheckExecutionContext
 		var err error
-		project, err = s.store.ResolveRunningCheck(ctx, job.ID)
+		project, execution, err = s.store.ResolveRunningCheckContext(ctx, job.ID)
 		if err != nil {
 			if errors.Is(err, ErrCheckInputsUnavailable) || errors.Is(err, ErrCheckContextChanged) ||
 				errors.Is(err, ErrCheckProjectUnavailable) {
@@ -319,19 +330,32 @@ func (s *Scheduler) executeClaimed(ctx context.Context, job Job, project *types.
 				if errors.Is(err, ErrCheckInputsUnavailable) {
 					reason = CheckInputsUnavailable
 				}
-				return executionResult{id: job.ID, outcome: Failed, reason: reason, err: errors.New("image check inputs or context changed; check could not start")}
+				return executionResult{id: job.ID, outcome: Failed, reason: reason, err: errors.New("image check inputs or context changed; check could not start"), check: true}
 			}
-			return executionResult{id: job.ID, err: errors.New("could not verify reserved image check context"), coordination: true}
+			return executionResult{id: job.ID, err: errors.New("could not verify reserved image check context"), coordination: true, check: true}
 		}
 		outcome, rows, err := s.check(ctx, job, project)
 		if (outcome != Succeeded && outcome != Failed) || (outcome == Succeeded && err != nil) {
-			return executionResult{id: job.ID, outcome: Unknown, err: errors.New("image check did not report a consistent observed outcome")}
+			return executionResult{id: job.ID, outcome: Unknown, err: errors.New("image check did not report a consistent observed outcome"), checkContext: &execution, check: true}
+		}
+		_, latestExecution, verifyErr := s.store.ResolveRunningCheckContext(ctx, job.ID)
+		if verifyErr != nil || latestExecution != execution {
+			if errors.Is(verifyErr, ErrCheckInputsUnavailable) || errors.Is(verifyErr, ErrCheckContextChanged) ||
+				errors.Is(verifyErr, ErrCheckProjectUnavailable) || verifyErr == nil {
+				return executionResult{
+					id: job.ID, outcome: Failed,
+					err:          errors.New("image check context changed before its results could be recorded"),
+					checkContext: &execution,
+					check:        true,
+				}
+			}
+			return executionResult{id: job.ID, err: errors.New("could not verify image check context after execution"), coordination: true, check: true}
 		}
 		observations, encodeErr := makeCheckObservationRecord(project, rows)
 		if encodeErr != nil {
-			return executionResult{id: job.ID, err: errors.New("could not record image check observations"), coordination: true}
+			return executionResult{id: job.ID, err: errors.New("could not record image check observations"), coordination: true, check: true}
 		}
-		return executionResult{id: job.ID, outcome: outcome, observations: observations, err: err}
+		return executionResult{id: job.ID, outcome: outcome, observations: observations, err: err, checkContext: &execution, check: true}
 	}
 	if job.Action == Update && s.update != nil {
 		outcome, report, err := s.update(ctx, job, project)

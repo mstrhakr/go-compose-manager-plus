@@ -1017,17 +1017,18 @@ failure handling and other action types remain separately scoped.
 **Source provenance:** Direct standalone owner decision, not an adoption of
 source-plugin queue behavior.
 
-**Enforcement:** The internal action queue can durably admit scheduled image
-checks alongside mutations, including checks for inactive available projects.
-Checks count toward the global pending ceiling but not the manual per-stack
-slot. The internal dispatcher reserves checks using the shared worker limit
-and binds their runtime lane before execution. The internal scheduler resolves
-current inputs and passes them to a read-only image-check executor. Its
-job-time observations and outcome are committed together, with protected
-observation records preventing job deletion. These raw records are not
-current-result presentation: reconciliation, bounded cleanup, manual check
-admission and regular-check scheduling remain unimplemented. Production startup
-does wire the shared scheduler and image-check executor.
+**Enforcement:** The internal action queue durably admits scheduled and
+authenticated manual image checks alongside mutations, including checks for
+inactive available projects. Checks count toward the global pending ceiling but
+not the manual per-stack slot. The internal dispatcher reserves checks using
+the shared worker limit and binds their runtime lane before execution. The
+internal scheduler resolves current inputs and passes them to a read-only
+image-check executor. Job-time observations and outcomes are committed
+together; the authenticated Updates control displays shared queued/running
+status and the latest completed result. A stale manual request is refused while
+a regular check is running. Protected observation records prevent job deletion.
+Automatic regular-check scheduling and bounded observation cleanup remain
+unimplemented; production startup wires the shared scheduler and executor.
 
 ### OPS-023: Scheduled Image Check Waits For Same-Stack Mutation
 

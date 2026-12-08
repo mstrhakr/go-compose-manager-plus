@@ -15,10 +15,14 @@ import (
 	"path/filepath"
 	goruntime "runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/compose-spec/compose-go/v2/types"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/actions"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/auth"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
@@ -27,17 +31,33 @@ import (
 )
 
 type webRegistryStub struct {
-	calls   int
+	mu      sync.Mutex
+	calls   atomic.Int32
 	err     error
 	onCheck func()
 }
 
 func (registry *webRegistryStub) ConfigDigest(context.Context, string, v1.Platform) (string, error) {
-	registry.calls++
-	if registry.onCheck != nil {
-		registry.onCheck()
+	registry.calls.Add(1)
+	registry.mu.Lock()
+	err, onCheck := registry.err, registry.onCheck
+	registry.mu.Unlock()
+	if onCheck != nil {
+		onCheck()
 	}
-	return "sha256:" + strings.Repeat("b", 64), registry.err
+	return "sha256:" + strings.Repeat("b", 64), err
+}
+
+func (registry *webRegistryStub) setError(err error) {
+	registry.mu.Lock()
+	defer registry.mu.Unlock()
+	registry.err = err
+}
+
+func (registry *webRegistryStub) setOnCheck(onCheck func()) {
+	registry.mu.Lock()
+	defer registry.mu.Unlock()
+	registry.onCheck = onCheck
 }
 
 func TestImageCheckRegisteredProjectReadOnlyPipeline(t *testing.T) {
@@ -59,7 +79,7 @@ func TestImageCheckRegisteredProjectReadOnlyPipeline(t *testing.T) {
 		case "/v1.40/containers/json":
 			_, _ = io.WriteString(w, `[{"Id":"`+strings.Repeat("a", 64)+`","ImageID":"sha256:`+strings.Repeat("a", 64)+`","State":"exited","Labels":{"com.docker.compose.project":"example","com.docker.compose.service":"web","com.docker.compose.oneoff":"False"}}]`)
 		case "/v1.40/info":
-			_, _ = io.WriteString(w, `{"OSType":"linux","Architecture":"x86_64"}`)
+			_, _ = io.WriteString(w, `{"ID":"fixture-engine","OSType":"linux","Architecture":"x86_64"}`)
 		case "/v1.40/images/sha256:" + strings.Repeat("a", 64) + "/json":
 			_, _ = io.WriteString(w, `{"Id":"sha256:`+strings.Repeat("a", 64)+`","Os":"linux","Architecture":"amd64"}`)
 		default:
@@ -98,29 +118,6 @@ func TestImageCheckRegisteredProjectReadOnlyPipeline(t *testing.T) {
 		t.Fatal(err)
 	}
 	registry := &webRegistryStub{}
-	server := authServer{
-		discovery: store, docker: runtime.NewClient(socket), registry: registry,
-		pages:  template.Must(template.ParseFS(content, "templates/*.html", "templates/partials/*.html")),
-		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-	}
-	check := func(path string) *httptest.ResponseRecorder {
-		t.Helper()
-		request := httptest.NewRequest(http.MethodPost, "/projects/check-updates", strings.NewReader(url.Values{"path": {path}}.Encode()))
-		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		request.Header.Set("HX-Request", "true")
-		response := httptest.NewRecorder()
-		server.checkProjectUpdates(response, request)
-		return response
-	}
-	response := check(path)
-	for _, want := range []string{"Published image differs", "hidden", "No observed physical container", "sha256:" + strings.Repeat("a", 64)} {
-		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), want) {
-			t.Fatalf("missing %q in %d: %s", want, response.Code, response.Body.String())
-		}
-	}
-	if registry.calls != 1 || dockerCalls.Load() != 3 {
-		t.Fatalf("unexpected read count: registry %d, Docker %d", registry.calls, dockerCalls.Load())
-	}
 	manager, err := auth.NewManager(t.Context(), database, false, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -136,26 +133,88 @@ func TestImageCheckRegisteredProjectReadOnlyPipeline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server.manager = manager
-	native := manager.SessionManager().LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := manager.StartSession(r.Context(), user); err != nil {
-			t.Fatal(err)
-		}
-		server.checkProjectUpdates(w, r)
-	}))
-	request := httptest.NewRequest(http.MethodPost, "/projects/check-updates", strings.NewReader(url.Values{"path": {path}}.Encode()))
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	response = httptest.NewRecorder()
-	native.ServeHTTP(response, request)
-	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `id="workspace-content"`) ||
-		!strings.Contains(response.Body.String(), "Published image differs") {
-		t.Fatalf("native check did not render the workspace and actual results: %d, %s", response.Code, response.Body.String())
+	actionStore, err := actions.OpenStore(t.Context(), database.SQL)
+	if err != nil {
+		t.Fatal(err)
 	}
-	registry.err = updates.ErrRegistryUnavailable
+	t.Cleanup(func() { _ = actionStore.Close() })
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	scheduler, err := actions.NewScheduler(actionStore, func(context.Context, actions.Job, *types.Project) (actions.State, error) {
+		return actions.Failed, errors.New("unexpected mutation")
+	}, actions.ImageCheckExecutor(runtime.NewClient(socket), registry), logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schedulerContext, cancelScheduler := context.WithCancel(t.Context())
+	schedulerDone := make(chan error, 1)
+	go func() { schedulerDone <- scheduler.Run(schedulerContext) }()
+	t.Cleanup(func() {
+		cancelScheduler()
+		select {
+		case <-schedulerDone:
+		case <-time.After(time.Minute):
+			t.Error("image-check scheduler did not stop")
+		}
+	})
+	server := authServer{
+		manager: manager, discovery: store, docker: runtime.NewClient(socket),
+		actions: actionStore, scheduler: scheduler,
+		pages:  template.Must(template.ParseFS(content, "templates/*.html", "templates/partials/*.html")),
+		logger: logger,
+	}
+	check := func(path string) *httptest.ResponseRecorder {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodPost, "/projects/check-updates", strings.NewReader(url.Values{"path": {path}}.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.Header.Set("HX-Request", "true")
+		response := httptest.NewRecorder()
+		handler := manager.SessionManager().LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := manager.StartSession(r.Context(), user); err != nil {
+				t.Fatal(err)
+			}
+			server.checkProjectUpdates(w, r)
+		}))
+		handler.ServeHTTP(response, request)
+		return response
+	}
+	response := check(path)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Check status:") {
+		t.Fatalf("manual check status was not rendered: %d, %s", response.Code, response.Body.String())
+	}
+	waitForCheckResult(t, actionStore, path, root, "fixture-engine")
+	status := httptest.NewRecorder()
+	server.imageCheckStatus(status, httptest.NewRequest(http.MethodGet, "/projects/check-updates?path="+url.QueryEscape(path), nil))
+	for _, want := range []string{"Published image differs", "hidden", "No observed physical container", "sha256:" + strings.Repeat("a", 64)} {
+		if status.Code != http.StatusOK || !strings.Contains(status.Body.String(), want) {
+			t.Fatalf("missing %q in %d: %s", want, status.Code, status.Body.String())
+		}
+	}
+	currentProject, found, err := store.Project(t.Context(), path)
+	if err != nil || !found {
+		t.Fatalf("read current project for status poll: found=%t err=%v", found, err)
+	}
+	settings, err = store.Settings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	statusView := server.imageCheckViewWithEngine(t.Context(), projectView{Project: currentProject}, settings, "", "fixture-engine")
+	pollQuery := url.Values{"path": {path}, "revision": {statusView.Revision}}
+	unchanged := httptest.NewRecorder()
+	server.imageCheckStatus(unchanged, httptest.NewRequest(http.MethodGet, "/projects/check-updates?"+pollQuery.Encode(), nil))
+	if unchanged.Code != http.StatusNoContent || unchanged.Body.Len() != 0 {
+		t.Fatalf("unchanged status poll replaced the existing results: %d, %s", unchanged.Code, unchanged.Body.String())
+	}
+	if registry.calls.Load() != 1 || dockerCalls.Load() < 3 {
+		t.Fatalf("unexpected read count: registry %d, Docker %d", registry.calls.Load(), dockerCalls.Load())
+	}
+	registry.setError(updates.ErrRegistryUnavailable)
 	response = check(path)
-	if !strings.Contains(response.Body.String(), "Authentication, rate limits or network") ||
-		strings.Contains(response.Body.String(), ">Current<") || strings.Contains(response.Body.String(), "Published image differs") {
-		t.Fatalf("registry failure was not explicit: %s", response.Body.String())
+	waitForCheckResult(t, actionStore, path, root, "fixture-engine")
+	status = httptest.NewRecorder()
+	server.imageCheckStatus(status, httptest.NewRequest(http.MethodGet, "/projects/check-updates?path="+url.QueryEscape(path), nil))
+	if !strings.Contains(status.Body.String(), "Authentication, rate limits or network") ||
+		strings.Contains(status.Body.String(), ">Current<") || strings.Contains(status.Body.String(), "Published image differs") {
+		t.Fatalf("registry failure was not explicit: %s", status.Body.String())
 	}
 	calls := dockerCalls.Load()
 	for _, invalid := range []string{"", filepath.Join(root, "unregistered"), root} {
@@ -166,8 +225,12 @@ func TestImageCheckRegisteredProjectReadOnlyPipeline(t *testing.T) {
 	if err := os.WriteFile(compose, []byte("services: [invalid]"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if response := check(path); response.Code != http.StatusConflict {
-		t.Fatalf("changed invalid inputs = %d", response.Code)
+	if response := check(path); response.Code != http.StatusOK {
+		t.Fatalf("invalid check was not admitted for execution-time validation = %d", response.Code)
+	}
+	failed := waitForCheckResult(t, actionStore, path, root, "fixture-engine")
+	if failed.State != actions.Failed {
+		t.Fatalf("invalid inputs check outcome = %s", failed.State)
 	}
 	if err := os.WriteFile(compose, source, 0o600); err != nil {
 		t.Fatal(err)
@@ -178,8 +241,8 @@ func TestImageCheckRegisteredProjectReadOnlyPipeline(t *testing.T) {
 	if response := check(path); response.Code != http.StatusConflict {
 		t.Fatalf("old-root project = %d", response.Code)
 	}
-	if dockerCalls.Load() != calls {
-		t.Fatal("rejected check reached Docker")
+	if dockerCalls.Load() != calls+1 {
+		t.Fatal("execution-time validation performed Docker inspection for invalid inputs")
 	}
 	projects, err := store.Projects(t.Context())
 	if err != nil || len(projects) != 1 || projects[0].Active {
@@ -192,15 +255,42 @@ func TestImageCheckRegisteredProjectReadOnlyPipeline(t *testing.T) {
 	if err := store.SetRoot(t.Context(), root); err != nil {
 		t.Fatal(err)
 	}
-	registry.err = nil
-	registry.onCheck = func() {
+	registry.setError(nil)
+	registry.setOnCheck(func() {
 		if err := store.SetRoot(t.Context(), filepath.Join(root, "other-root")); err != nil {
 			t.Fatal(err)
 		}
-	}
+	})
 	response = check(path)
-	if response.Code != http.StatusConflict || strings.Contains(response.Body.String(), "Published image differs") {
-		t.Fatalf("changed discovery context published successful evidence: %d, %s", response.Code, response.Body.String())
+	if response.Code != http.StatusOK {
+		t.Fatalf("manual check admission failed: %d, %s", response.Code, response.Body.String())
+	}
+	status = httptest.NewRecorder()
+	server.imageCheckStatus(status, httptest.NewRequest(http.MethodGet, "/projects/check-updates?path="+url.QueryEscape(path), nil))
+	if status.Code != http.StatusOK || strings.Contains(status.Body.String(), "Published image differs") {
+		t.Fatalf("changed discovery context published successful evidence: %d, %s", status.Code, status.Body.String())
+	}
+}
+
+func waitForCheckResult(t *testing.T, store *actions.Store, path, root, engineID string) actions.Job {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		job, err := store.LatestCheck(ctx, path, root, engineID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if job.State != actions.Pending && job.State != actions.Running {
+			return job
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("image check did not finish: %+v", job)
+		case <-ticker.C:
+		}
 	}
 }
 

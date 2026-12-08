@@ -1,5 +1,59 @@
 # Product Staging Verification
 
+## UPD-025 Idle Drawer Synchronization Follow-Up
+
+Date: 2026-12-08. Environment: Linux development container. Scope: synchronize
+idle as well as active open image-check drawers, avoid replacing unchanged
+results, scope visible status to current discovery membership and Docker engine,
+and validate the discovery execution context atomically with check completion.
+
+- `go test ./internal/actions ./internal/discovery ./internal/web -run '^$' -count=1`:
+  passed compile-only; no SQLite-backed tests executed.
+- `go test ./internal/web -run '^TestImageCheck(ViewSynchronizesIdleAndActiveStatusWithoutUnchangedSwaps|RevisionTracksVisibleScopeAndJobState)$' -count=1`:
+  passed the non-SQLite view/revision regressions.
+- `go vet ./internal/actions ./internal/discovery ./internal/web`: passed.
+- `make check-contracts`, `make docs`, and `git diff --check`: passed.
+- Focused Chromium and WebKit runs of the queued-check, multi-drawer and
+  configuration-diff scenarios passed against synthetic fixtures. Desktop and
+  compact screenshots were inspected; these are not live Docker evidence.
+- The full resource-drawer browser file passed 48 tests with three skips; one
+  unrelated Firefox container-selection test timed out, then passed in
+  isolation. The new status, race and diff cases passed in all four projects.
+- The native queued-check refresh and stale-poll race cases subsequently passed
+  in all four browser projects (eight tests).
+- `make test-unit check-assets check-contracts docs check-docs` and
+  `go build ./...`: passed.
+
+SQLite-backed tests for root/engine result scoping, transactional finish
+validation and HTTP 204 behavior were added or updated but intentionally not
+executed. The full Go suite, `make check`, and live Docker operations were not
+run. A Docker engine identity is checked before and after the executor, but
+the external daemon cannot be locked atomically with the SQLite finish
+transaction; a brief identity-change race remains.
+
+## Manual Image Checks Through The Shared Queue
+
+Date: 2026-12-08. Environment: Linux development container. Scope: authenticated
+manual image-check admission, shared queue execution/status presentation and the
+OPS-022/024 queue interaction. The approved bounded scope preserves inactive
+available-stack checking, existing scheduled-check de-duplication, the global
+pending ceiling and shared worker limit. This does not implement regular-check
+scheduling or broaden result-retention policy.
+
+- `go test ./internal/actions ./internal/web -run '^$' -count=1`: passed as
+  compile-only; no SQLite-backed tests executed.
+- `go test ./internal/web -run '^TestImageCheckViewPollsSharedPendingStatusAndStopsAfterCompletion$' -count=1`:
+  passed the non-SQLite view/polling regression.
+- `go vet ./internal/actions ./internal/web`: passed.
+- `make check-contracts`: passed structure and stable-ID checks.
+- `make docs`: passed with Hugo 0.169.0.
+- `git diff --check`: passed after the final edits.
+
+SQLite-backed admission, queue interleaving and HTTP-route regression tests were
+added or updated but intentionally not executed per request. See the follow-up
+above for subsequent browser verification. No live Docker behavior, regular
+scheduler or bounded observation cleanup is verified by this change.
+
 Date: 2026-11-19. Environment: Linux development container. Scope: initial
 product scaffold and planning, imported from published go-template main
 `f281859b8c912ab7e251c7b2a6ddcaf6e663393b`. This record applies to the bootstrap

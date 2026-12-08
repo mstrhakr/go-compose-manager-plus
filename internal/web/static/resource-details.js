@@ -124,6 +124,7 @@
       return;
     }
     if (event.detail.target?.id === 'image-check') {
+      if (event.detail.requestConfig.verb === 'get') return;
       event.detail.target.dataset.restoreFocus = String(event.detail.target.contains(document.activeElement));
       event.detail.target.setAttribute('aria-busy', 'true');
       const feedback = event.detail.target.querySelector('[data-image-check-feedback]');
@@ -200,6 +201,12 @@
       return;
     }
     if (target?.id !== 'image-check') return;
+    if (event.detail.requestConfig.verb === 'get') {
+      if (event.detail.successful && target.isConnected) {
+        target.querySelector('[data-image-check-feedback]').hidden = true;
+      }
+      return;
+    }
     target.setAttribute('aria-busy', 'false');
     if (target.isConnected && target.dataset.restoreFocus === 'true' && document.activeElement === document.body) {
       target.querySelector('#image-check-submit')?.focus({ preventScroll: true });
@@ -227,7 +234,9 @@
       }
       if (event.detail.target?.id === 'image-check') {
         const feedback = event.detail.target.querySelector('[data-image-check-feedback]');
-        feedback.textContent = 'Image check could not be completed. Refresh details, check Docker and registry connectivity, then retry.';
+        feedback.textContent = event.detail.requestConfig.verb === 'get'
+          ? 'Image check status could not be refreshed. Automatic refresh will retry.'
+          : 'Image check could not be queued. Refresh details, check Docker connectivity, then retry.';
         feedback.setAttribute('role', 'alert');
         feedback.hidden = false;
         return;

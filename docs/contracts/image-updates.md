@@ -100,13 +100,14 @@ variant alternatives, other platforms and registry failures are inconclusive.
 The checker uses the service platform or, when absent, the resolved
 `DOCKER_DEFAULT_PLATFORM`, before falling back to the Engine platform.
 Build-based and non-pullable services are explicitly unsupported.
-An authenticated, CSRF-protected on-demand check is available in the stack
-drawer's Updates tab. It resolves a registered, available project in the current
-root through the shared guarded resolver, including inactive-profile definitions
-without deploying them. Results remain request-local evidence, and an incomplete
-check is not presented as complete. Raw Compose/Docker errors and resolved
-environment values are not rendered. Check status is not persisted, and no
-update executor is enabled.
+An authenticated, CSRF-protected manual check is admitted to the shared action
+queue from the stack drawer's Updates tab. The worker resolves a registered,
+available project in the current root at execution time, including
+inactive-profile definitions without deploying them. Protected job-time
+observations and outcomes drive shared queued/running status and the latest
+completed result. Incomplete checks are identified as failures/partial results.
+Raw Compose/Docker errors and resolved environment values are not rendered.
+Automatic regular scheduling and result reconciliation are not implemented.
 Anonymous metadata retrieval from a public Alpine image was exercised; live
 registry/Docker pull parity, exact future pull invocation and broader platform
 support remain unverified. No universal SDK/CLI compatibility is claimed.
@@ -742,8 +743,18 @@ settle transport, result retention, other concurrency or scheduler policy.
 **Source provenance:** Direct standalone owner decision, not an adoption of
 plugin coordination behavior.
 
-**Enforcement:** Not implemented or verified. Existing on-demand checks are
-request-local; shared background check status and duplicate admission are absent.
+**Enforcement:** The Updates tab reads shared pending/running check jobs,
+disables the manual control while a check is active and polls every five seconds
+while its drawer is open, including when idle. A matching status revision
+returns HTTP 204 so unchanged results and expanded details are not replaced.
+Visible status is scoped to the current discovery root and Docker engine. A
+stale manual request is refused when a regular check is already running; the
+store returns that job for synchronization rather than adding another check.
+Check completion revalidates the discovery revision and project membership in
+the same transaction that records the outcome and observations. Regression
+tests were added; SQLite-backed tests and browser checks were not run for this
+follow-up. Regular scheduling is not implemented, so its overlap scenario and
+full cross-browser behavior remain unverified.
 
 ### UPD-026: Retain Earlier Evidence When A Regular Check Fails
 

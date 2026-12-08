@@ -116,11 +116,15 @@ uncertain platform, private registry, rate limit or connection problem may
 prevent verification. Initial support is public HTTPS registries and Linux/amd64
 without architecture variants. Build-based and non-pullable services are
 <strong>Unsupported</strong>. Credential management is planned but deferred.</p>
-<p>Loading and failures stay inside the Updates tab. Retry a failed check;
-earlier results retain their original checked time and are not a fresh success.
-Partial checks are explicitly marked. Closing or refreshing details discards
-the results. Checking never pulls images, starts/recreates containers or edits
-project files. Scheduled checks are not available yet.</p>
+<p>Manual checks join the shared action queue and worker limit. The Updates tab
+automatically synchronizes status across open drawers, including while idle,
+and displays the latest completed result again when details are refreshed or
+reopened. Status is scoped to the current discovery root and Docker engine. If
+JavaScript is unavailable, choose <strong>Refresh details</strong> to load the
+latest status. A stale manual request is refused while a regular check is
+already running. Retry a failed check; partial results and their checked time
+remain explicit. Checking never pulls images, starts/recreates containers or
+edits project files. Automatic regular scheduling is not available yet.</p>
 
 ## Apply a manual Update
 

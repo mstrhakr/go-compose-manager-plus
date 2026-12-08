@@ -39,7 +39,8 @@ images with each observed container's immutable Docker image ID. It reads public
 registry manifests and image configuration through the pinned
 <code>go-containerregistry</code> client with anonymous authentication, bounded
 HTTPS responses and no layer downloads. It does not use Docker credential
-files, pull images, change containers or persist results. Matching configuration
+files, pull images or change containers. The shared action store persists bounded
+job-time observations separately from configuration snapshots. Matching configuration
 digests describe observed image identity, not pull readiness or deployment.
 Initial support is Linux/amd64 without CPU-variant or OS-feature selection;
 ambiguous indexes, other platforms, missing baselines and registry failures are
@@ -47,10 +48,14 @@ explicitly inconclusive. Build-based/non-pullable services are unsupported.
 The check uses the Compose service platform before
 <code>DOCKER_DEFAULT_PLATFORM</code>, then the Engine platform.
 Action confirmation fingerprints also track the resolved default platform.
-The stack drawer's Updates tab runs this checker on demand through the shared
-guarded resolver. Its authenticated, CSRF-protected POST returns only escaped
-evidence; closing/refreshing the drawer discards it. Manual Update uses a
-persisted, authenticated confirmation and the production scheduler; its
+The stack drawer's Updates tab admits authenticated, CSRF-protected manual
+checks to the same durable action queue and worker limit used by mutations.
+Checks resolve their Compose inputs when execution begins, can inspect inactive
+available stacks, and retain bounded, escaped job observations for status and
+result presentation. The status is polled across open browsers; closing the
+drawer does not cancel accepted work. Automatic regular-check scheduling,
+bounded observation cleanup and live Docker pull parity remain unverified.
+Manual Update uses a persisted, authenticated confirmation and the production scheduler; its
 read-only reconfirmation diff can include sensitive values for the signed-in
 administrator. Responses use no-store; the comparison and request diagnostics
 do not log configuration values.

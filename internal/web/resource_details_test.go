@@ -119,6 +119,8 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 	notice := "Synthetic preview only. No Docker connection or production data."
 	stack := stackDetails(project, nil, notice)
 	stack.Updates = newImageCheckView(project, discovery.Settings{Root: "/projects"}, "synthetic-csrf-token", true)
+	stack.Updates.Synchronize = true
+	stack.Updates.Revision = "synthetic-initial"
 	stack.ManualUpdate = newManualUpdateView(project, discovery.Settings{Root: "/projects"}, "synthetic-csrf-token", true)
 	first, second := containerDetails(containers[0], nil, notice, ""), containerDetails(containers[1], nil, notice, "")
 	long := containers[0]
@@ -170,6 +172,14 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 	})
 	save("action-output-done", "action-output", output)
 	save("image-check-initial", "image-check", stack.Updates)
+	queued := *stack.Updates
+	queued.State, queued.Polling, queued.Notice = "Queued", true, "Accepted and queued. Queueing does not mean the check has run or succeeded."
+	queued.Revision = "synthetic-queued"
+	save("image-check-queued", "image-check", &queued)
+	failed := *stack.Updates
+	failed.State, failed.Notice = "Failed", "The check did not complete. Retry to check all services."
+	failed.Revision = "synthetic-failed"
+	save("image-check-failed", "image-check", &failed)
 	save("manual-update-reconfirm", "manual-update", &manualUpdateView{
 		Path: project.Path, CSRFToken: "synthetic-csrf-token", Stage: "reconfirm",
 		ConfirmationID: strings.Repeat("a", 32), Fingerprint: "synthetic-fingerprint",
@@ -184,6 +194,7 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 		{Service: "builder", Status: updates.Unsupported, Problem: errors.New("build-based service")},
 	}, nil)
 	checked.CheckedAt = "Dec 4, 2026 12:00:00 UTC"
+	checked.Synchronize, checked.Revision = true, "synthetic-results"
 	save("image-check-results", "image-check", checked)
 	base := pageData{Title: "Resource details preview", Username: "Preview", Initial: "P", Notice: notice, RuntimeState: "Snapshot", RuntimeMessage: notice, Root: "/projects"}
 	base.View = "projects"
@@ -193,8 +204,10 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 	base.ResourceDetails = stack
 	save("projects-selected", "page", base)
 	checkedStack := *stack
-	checkedStack.Updates = checked
+	checkedStack.Updates = &queued
 	base.ResourceDetails = &checkedStack
+	save("projects-queued", "page", base)
+	checkedStack.Updates = checked
 	save("projects-checked", "page", base)
 	base.View, base.Projects, base.Containers, base.ResourceDetails = "containers", nil, list, nil
 	base.Filters, _, _ = filterInventory("containers", nil, nil, containers)
