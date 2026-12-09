@@ -49,6 +49,8 @@ function serve(route, override) {
 async function routeInventory(page) {
   await page.route('**/projects*', route => serve(route));
   await page.route('**/projects/action-output*', route => serve(route));
+  await page.route('**/projects/check-updates*', route =>
+    route.request().method() === 'GET' ? route.fulfill({ status: 204 }) : route.abort());
   await page.route('**/containers*', route => serve(route));
 }
 
