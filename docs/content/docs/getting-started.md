@@ -6,7 +6,7 @@ weight = 10
 
 ## Run locally
 
-<p>Install the Go version specified in <code>go.mod</code> (currently 1.27.4).
+<p>Install the Go version specified in <code>go.mod</code> (currently 1.27.5).
 Set a temporary bootstrap account without placing its password in shell history:</p>
 <pre><code>read -rp 'Admin username: ' APP_BOOTSTRAP_USERNAME
 read -rsp 'Temporary admin password: ' APP_BOOTSTRAP_PASSWORD

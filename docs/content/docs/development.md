@@ -6,7 +6,7 @@ weight = 30
 
 ## Daily commands
 
-<p>Install Go 1.27.4, Node 24, GNU Make, and a C compiler (Go race tests use CGO).
+<p>Install Go 1.27.5, Node 24, GNU Make, and a C compiler (Go race tests use CGO).
 On Windows, use an appropriate Make/GCC toolchain or WSL for the local full suite;
 native Windows behavior is separately checked by CI. Docs builds need extended
 Hugo 0.169.0; Hugo resolves the pinned theme as a Go module. Docker is optional

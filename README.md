@@ -33,7 +33,7 @@ publishing remain disabled. Package access is controlled separately.
 
 ## Start here
 
-Install Go **1.27.4** (see `go.mod`). A fresh native run needs a bootstrap admin;
+Install Go **1.27.5** (see `go.mod`). A fresh native run needs a bootstrap admin;
 keep the temporary password out of shell history and logs:
 
 ```sh
@@ -259,7 +259,7 @@ metrics, streaming and lifecycle actions are not implemented.
 
 ## Documentation
 
-Install Go 1.27.4 and [extended Hugo **0.169.0**](https://github.com/gohugoio/hugo/releases),
+Install Go 1.27.5 and [extended Hugo **0.169.0**](https://github.com/gohugoio/hugo/releases),
 verifying Hugo's release checksum, then:
 
 ```sh
