@@ -143,16 +143,19 @@ func TestOutputStoreMigratesExistingOutputSchemaForProgressAndLatestLookup(t *te
 
 func TestOutputStoreFindsLatestOutputByProjectPath(t *testing.T) {
 	store := openTestOutputStore(t, t.TempDir())
+	projectDir := t.TempDir()
 	first := outputJob("first")
+	first.Path = filepath.Join(projectDir, "stack")
 	if err := store.Start(t.Context(), first); err != nil {
 		t.Fatal(err)
 	}
 	second := outputJob("second")
+	second.Path = first.Path
 	if err := store.Start(t.Context(), second); err != nil {
 		t.Fatal(err)
 	}
 	other := outputJob("other")
-	other.Path = "/projects/other"
+	other.Path = filepath.Join(projectDir, "other")
 	if err := store.Start(t.Context(), other); err != nil {
 		t.Fatal(err)
 	}
