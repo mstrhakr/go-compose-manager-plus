@@ -3,15 +3,45 @@ package web
 import (
 	"bytes"
 	"html/template"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	goruntime "runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/mstrhakr/go-compose-manager-plus/internal/actions"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/testutil"
 )
+
+func TestImageCheckViewDoesNotContactDockerWithoutQueue(t *testing.T) {
+	if goruntime.GOOS == "windows" {
+		t.Skip("Unix socket integration is exercised on Unix")
+	}
+	socket := testutil.SocketPath(t)
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	docker := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		calls.Add(1)
+	}))
+	_ = docker.Listener.Close()
+	docker.Listener = listener
+	docker.Start()
+	t.Cleanup(docker.Close)
+	server := authServer{docker: runtime.NewClient(socket)}
+	project := projectView{Project: discovery.Project{Path: "/projects/example", Root: "/projects", Available: true}}
+	check := server.imageCheckView(t.Context(), project, discovery.Settings{Root: "/projects"}, "")
+	if !check.Disabled || check.Reason != "The shared image-check queue is unavailable." || calls.Load() != 0 {
+		t.Fatalf("disabled queue view = %+v, Docker requests = %d", check, calls.Load())
+	}
+}
 
 func TestImageCheckViewSynchronizesIdleAndActiveStatusWithoutUnchangedSwaps(t *testing.T) {
 	pages := template.Must(template.ParseFS(content, "templates/partials/*.html"))

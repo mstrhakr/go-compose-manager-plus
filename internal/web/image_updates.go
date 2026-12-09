@@ -99,7 +99,12 @@ func (check *imageCheckView) setResultsAt(results []updates.Result, err error, c
 }
 
 func (server *authServer) imageCheckView(ctx context.Context, project projectView, settings discovery.Settings, token string) *imageCheckView {
-	engineID, err := server.currentUpdateEngineID(ctx)
+	var engineID string
+	var err error
+	if server.actions != nil && server.scheduler != nil && server.docker != nil &&
+		!newImageCheckView(project, settings, token, true).Disabled {
+		engineID, err = server.currentUpdateEngineID(ctx)
+	}
 	check, job, found, snapshotErr := server.imageCheckSnapshot(ctx, project, settings, token, engineID, err)
 	if snapshotErr != nil {
 		server.logger.WarnContext(ctx, "read shared image check status", "reason", scanFailureReason(snapshotErr))
@@ -133,14 +138,14 @@ func (server *authServer) imageCheckSnapshot(
 		check.Revision = imageCheckRevision(settings, project.Project, "", nil)
 		return check, actions.Job{}, false, nil
 	}
+	if check.Disabled {
+		check.Revision = imageCheckRevision(settings, project.Project, engineID, nil)
+		return check, actions.Job{}, false, nil
+	}
 	if engineErr != nil || engineID == "" {
 		check.Disabled = true
 		check.Reason = "Docker engine identity could not be verified. Status will refresh when it is available."
 		check.Revision = imageCheckRevision(settings, project.Project, "unavailable", nil)
-		return check, actions.Job{}, false, nil
-	}
-	if check.Disabled {
-		check.Revision = imageCheckRevision(settings, project.Project, engineID, nil)
 		return check, actions.Job{}, false, nil
 	}
 	job, err := server.actions.LatestCheck(ctx, project.Path, settings.Root, engineID)

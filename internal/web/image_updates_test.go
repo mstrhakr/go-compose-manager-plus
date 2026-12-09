@@ -256,19 +256,57 @@ func TestImageCheckRegisteredProjectReadOnlyPipeline(t *testing.T) {
 		t.Fatal(err)
 	}
 	registry.setError(nil)
+	rootChanged := make(chan error, 1)
 	registry.setOnCheck(func() {
-		if err := store.SetRoot(t.Context(), filepath.Join(root, "other-root")); err != nil {
-			t.Fatal(err)
-		}
+		rootChanged <- store.SetRoot(t.Context(), filepath.Join(root, "other-root"))
 	})
 	response = check(path)
 	if response.Code != http.StatusOK {
 		t.Fatalf("manual check admission failed: %d, %s", response.Code, response.Body.String())
 	}
+	var jobID string
+	if err := database.SQL.QueryRowContext(t.Context(), `SELECT id FROM action_jobs
+		WHERE path = ? AND action = 'check' ORDER BY created_at_ns DESC, id DESC LIMIT 1`, path).Scan(&jobID); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-rootChanged:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("image check did not reach the registry")
+	}
+	job := waitForImageCheckJob(t, actionStore, jobID)
+	if job.State != actions.Failed {
+		t.Fatalf("changed discovery context produced %s outcome", job.State)
+	}
 	status = httptest.NewRecorder()
 	server.imageCheckStatus(status, httptest.NewRequest(http.MethodGet, "/projects/check-updates?path="+url.QueryEscape(path), nil))
 	if status.Code != http.StatusOK || strings.Contains(status.Body.String(), "Published image differs") {
 		t.Fatalf("changed discovery context published successful evidence: %d, %s", status.Code, status.Body.String())
+	}
+}
+
+func waitForImageCheckJob(t *testing.T, store *actions.Store, id string) actions.Job {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		job, err := store.Job(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if job.State != actions.Pending && job.State != actions.Running {
+			return job
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("image check did not finish: %+v", job)
+		case <-ticker.C:
+		}
 	}
 }
 
