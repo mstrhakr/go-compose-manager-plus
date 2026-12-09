@@ -82,6 +82,9 @@ func (server *authServer) saveRoot(w http.ResponseWriter, r *http.Request) {
 		server.discoveryMessage(w, r, "discovery_error", message)
 		return
 	}
+	if server.scheduler != nil {
+		server.scheduler.Notify()
+	}
 	server.discoveryMessage(w, r, "discovery_notice", "Discovery root saved. Request a scan to find projects.")
 }
 
@@ -99,6 +102,9 @@ func (server *authServer) runScan(r *http.Request) (discovery.Settings, discover
 	}
 	if err := server.discovery.ApplyScan(r.Context(), settings, result.Projects); err != nil {
 		return discovery.Settings{}, discovery.ScanResult{}, &scanFailure{stage: "save_results", message: err.Error(), cause: err}
+	}
+	if server.scheduler != nil {
+		server.scheduler.Notify()
 	}
 	settings.Revision++
 	return settings, result, nil
@@ -137,6 +143,9 @@ func (server *authServer) activateProject(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		server.discoveryMessage(w, r, "discovery_error", err.Error())
 		return
+	}
+	if server.scheduler != nil {
+		server.scheduler.Notify()
 	}
 	server.discoveryMessage(w, r, "discovery_notice", "Project activated. No Compose operation was performed.")
 }

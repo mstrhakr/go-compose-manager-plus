@@ -2,16 +2,20 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
+	"github.com/mstrhakr/go-compose-manager-plus/internal/actions"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/config"
 )
 
@@ -59,6 +63,23 @@ func TestRunListenFailure(t *testing.T) {
 	defer listener.Close()
 	if err := run(context.Background(), testConfig(t, listener.Addr().String()), slog.New(slog.NewTextHandler(io.Discard, nil))); err == nil {
 		t.Fatal("expected listen error")
+	}
+}
+
+func TestRunStopsWhenSchedulerOwnershipFails(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix Docker socket fixture")
+	}
+	cfg := testConfig(t, "127.0.0.1:0")
+	cfg.DockerSocket = filepath.Join(t.TempDir(), "docker.sock")
+	if err := os.MkdirAll(filepath.Join(cfg.DataDir, "actions-owner.db"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	err := run(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if !errors.Is(err, actions.ErrSchedulerUnavailable) {
+		t.Fatalf("run after ownership failure = %v", err)
 	}
 }
 

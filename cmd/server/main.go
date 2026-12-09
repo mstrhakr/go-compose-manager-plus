@@ -132,6 +132,8 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		<-maintenanceDone
 	}()
 	var scheduler *actions.Scheduler
+	var schedulerFailed <-chan struct{}
+	var schedulerErrors <-chan error
 	if docker != nil {
 		composeExecutor, err := runtime.NewComposeExecutor(cfg.DockerSocket)
 		if err != nil {
@@ -155,10 +157,16 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		}
 		schedulerContext, stopScheduler := context.WithCancel(ctx)
 		schedulerDone := make(chan struct{})
+		errorsFromScheduler := make(chan error, 1)
+		schedulerFailed = scheduler.Failed()
+		schedulerErrors = errorsFromScheduler
 		go func() {
 			defer close(schedulerDone)
-			if err := scheduler.Run(schedulerContext); err != nil && !errors.Is(err, context.Canceled) {
-				logger.ErrorContext(schedulerContext, "action scheduler stopped", "error", err)
+			if err := scheduler.Run(schedulerContext); !errors.Is(err, context.Canceled) {
+				if err == nil {
+					err = errors.New("action scheduler stopped unexpectedly")
+				}
+				errorsFromScheduler <- err
 			}
 		}()
 		defer func() {
@@ -196,22 +204,27 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	result := make(chan error, 1)
 	go func() { result <- server.ListenAndServe() }()
 	logger.Info("server starting", "addr", cfg.Addr)
+	var stopErr error
 	select {
 	case err := <-result:
 		return err
 	case <-ctx.Done():
-		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := server.Shutdown(shutdown); err != nil {
-			_ = server.Close()
-			return fmt.Errorf("shutdown: %w", err)
-		}
-		if err := <-result; !errors.Is(err, http.ErrServerClosed) {
-			return err
-		}
-		logger.Info("server stopped")
-		return nil
+	case <-schedulerFailed:
+		stopErr = fmt.Errorf("action scheduler failed: %w", scheduler.Failure())
+	case err := <-schedulerErrors:
+		stopErr = fmt.Errorf("action scheduler stopped: %w", err)
 	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := server.Shutdown(shutdown); err != nil {
+		_ = server.Close()
+		return errors.Join(stopErr, fmt.Errorf("shutdown: %w", err))
+	}
+	if err := <-result; !errors.Is(err, http.ErrServerClosed) {
+		return errors.Join(stopErr, err)
+	}
+	logger.Info("server stopped")
+	return stopErr
 }
 
 func checkHealth(addr string) error {

@@ -36,12 +36,14 @@ type Scheduler struct {
 	output  *OutputStore
 	logger  *slog.Logger
 	wake    chan struct{}
+	failed  chan struct{}
 
-	mu      sync.Mutex
-	started bool
-	stopped bool
-	paused  bool
-	failure error
+	mu              sync.Mutex
+	started         bool
+	stopped         bool
+	paused          bool
+	failure         error
+	failureSignaled bool
 }
 
 // ConfigureUpdatePreparation enables the preparation-only executor before Run.
@@ -90,7 +92,16 @@ func NewScheduler(store *Store, execute Executor, check CheckExecutor, logger *s
 	if store == nil || execute == nil || check == nil || logger == nil {
 		return nil, errors.New("action scheduler requires a store, executors and logger")
 	}
-	return &Scheduler{store: store, execute: execute, check: check, logger: logger, wake: make(chan struct{}, 1)}, nil
+	return &Scheduler{store: store, execute: execute, check: check, logger: logger, wake: make(chan struct{}, 1), failed: make(chan struct{})}, nil
+}
+
+// Failed closes as soon as a coordination failure prevents further execution.
+func (s *Scheduler) Failed() <-chan struct{} { return s.failed }
+
+func (s *Scheduler) Failure() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.failure
 }
 
 // Notify must follow committed queue or eligibility changes, including admission,
@@ -150,6 +161,10 @@ func (s *Scheduler) halt(err error) {
 	if s.failure == nil {
 		s.failure = errors.Join(ErrSchedulerUnavailable, err)
 	}
+	if !s.failureSignaled {
+		close(s.failed)
+		s.failureSignaled = true
+	}
 	s.mu.Unlock()
 	s.logger.Error("action scheduling halted; no new work will start", "error", err)
 }
@@ -203,6 +218,7 @@ func (s *Scheduler) Run(ctx context.Context) (runErr error) {
 	}
 
 	results := make(chan executionResult, 16)
+	var finalizers sync.WaitGroup
 	done := ctx.Done()
 	stopping := false
 	active := 0
@@ -252,6 +268,16 @@ func (s *Scheduler) Run(ctx context.Context) (runErr error) {
 							executionCtx, err = progress.Context(executionContext)
 						}
 						if err != nil {
+							if progress != nil {
+								progress.Close()
+								finalizers.Add(1)
+								go func(p *ProgressProcessor) {
+									defer finalizers.Done()
+									if waitErr := p.Wait(context.Background()); waitErr != nil {
+										s.logger.Warn("action output recording incomplete", "job_id", job.ID, "error", waitErr)
+									}
+								}(progress)
+							}
 							if markErr := s.output.MarkUnavailable(executionContext, job.ID); markErr != nil {
 								err = errors.Join(err, markErr)
 							}
@@ -264,18 +290,21 @@ func (s *Scheduler) Run(ctx context.Context) (runErr error) {
 				if progress != nil {
 					if err := progress.Finish(time.Now().UTC()); err != nil {
 						s.logger.Warn("action output finalization unavailable", "job_id", job.ID, "error", err)
-					} else {
-						go func() {
-							if err := progress.Wait(context.Background()); err != nil {
-								s.logger.Warn("action output recording incomplete", "job_id", job.ID, "error", err)
-							}
-						}()
+						progress.Close()
 					}
+					finalizers.Add(1)
+					go func() {
+						defer finalizers.Done()
+						if err := progress.Wait(context.Background()); err != nil {
+							s.logger.Warn("action output recording incomplete", "job_id", job.ID, "error", err)
+						}
+					}()
 				}
 				results <- result
 			}()
 		}
 		if stopping && active == 0 {
+			finalizers.Wait()
 			s.mu.Lock()
 			failure := s.failure
 			s.mu.Unlock()

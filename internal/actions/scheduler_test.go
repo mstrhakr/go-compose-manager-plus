@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -82,6 +83,26 @@ func waitSchedulerJob(t *testing.T, f *fixture, id string, state State) {
 			t.Fatalf("job %s state = %s, want %s", id, job.State, state)
 		case <-ticker.C:
 		}
+	}
+}
+
+func TestSchedulerSignalsCoordinationFailure(t *testing.T) {
+	execute := func(context.Context, Job, *types.Project) (State, error) { return Failed, nil }
+	scheduler, err := NewScheduler(&Store{}, execute, testCheckExecutor(execute), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-scheduler.Failed():
+		t.Fatal("scheduler signaled failure before halting")
+	default:
+	}
+	cause := errors.New("coordination failed")
+	scheduler.halt(cause)
+	scheduler.halt(cause)
+	receiveScheduler(t, scheduler.Failed())
+	if !errors.Is(scheduler.Failure(), ErrSchedulerUnavailable) || !errors.Is(scheduler.Failure(), cause) {
+		t.Fatalf("reported failure = %v", scheduler.Failure())
 	}
 }
 
@@ -275,6 +296,53 @@ func TestSchedulerCapturesProgressWithoutChangingActionOutcome(t *testing.T) {
 	}
 }
 
+func TestSchedulerDrainsProgressOnShutdown(t *testing.T) {
+	f := newFixture(t)
+	job := f.confirm(t, f.prepare(t, f.path, Up), "").Job
+	output, err := OpenOutputStore(t.Context(), filepath.Join(f.dir, "outputs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = output.Close() })
+	locked := make(chan struct{})
+	var unlock sync.Once
+	release := func() { unlock.Do(output.mu.Unlock) }
+	scheduler := testScheduler(t, f, func(ctx context.Context, _ Job, _ *types.Project) (State, error) {
+		output.mu.Lock()
+		close(locked)
+		progress, ok := progressFromContext(ctx)
+		if !ok {
+			return Failed, errors.New("missing progress processor")
+		}
+		progress.On(api.Resource{ID: "service", Text: "Created", Status: api.Done})
+		return Succeeded, nil
+	})
+	if err := scheduler.ConfigureOutputStore(output); err != nil {
+		t.Fatal(err)
+	}
+	cancel, done := runScheduler(t, scheduler)
+	receiveScheduler(t, locked)
+	t.Cleanup(release)
+	waitSchedulerJob(t, f, job.ID, Succeeded)
+	cancel()
+	select {
+	case err := <-done:
+		t.Fatalf("scheduler returned before progress was persisted: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	release()
+	if err := receiveScheduler(t, done); !errors.Is(err, context.Canceled) {
+		t.Fatalf("scheduler stop = %v", err)
+	}
+	record, err := output.Read(t.Context(), job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record.CompletedAt == nil || !strings.Contains(string(record.Data), `"Text":"Created"`) {
+		t.Fatalf("progress was not finalized: %+v", record)
+	}
+}
+
 func TestSchedulerReservationFailureLatchesWithoutExecution(t *testing.T) {
 	f := newFixture(t)
 	pending := f.confirm(t, f.prepare(t, f.path, Up), "").Job
@@ -384,6 +452,15 @@ func TestSchedulerOutcomeFailureStopsStartsButDrainsOtherWork(t *testing.T) {
 			t.Fatal("outcome failure did not latch")
 		case <-ticker.C:
 		}
+	}
+	receiveScheduler(t, scheduler.Failed())
+	if !errors.Is(scheduler.Failure(), ErrSchedulerUnavailable) {
+		t.Fatalf("failure notification = %v", scheduler.Failure())
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("scheduler stopped before the other job drained: %v", err)
+	default:
 	}
 	if _, err := f.db.SQL.ExecContext(f.ctx, `DROP TRIGGER reject_outcome`); err != nil {
 		t.Fatal(err)
