@@ -17,6 +17,7 @@ import (
 
 	"github.com/mstrhakr/go-compose-manager-plus/internal/actions"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/config"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/testutil"
 )
 
 func TestCheckHealth(t *testing.T) {
@@ -71,7 +72,7 @@ func TestRunStopsWhenSchedulerOwnershipFails(t *testing.T) {
 		t.Skip("Unix Docker socket fixture")
 	}
 	cfg := testConfig(t, "127.0.0.1:0")
-	cfg.DockerSocket = filepath.Join(t.TempDir(), "docker.sock")
+	cfg.DockerSocket = testutil.SocketPath(t)
 	if err := os.MkdirAll(filepath.Join(cfg.DataDir, "actions-owner.db"), 0o700); err != nil {
 		t.Fatal(err)
 	}
