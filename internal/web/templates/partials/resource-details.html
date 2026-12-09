@@ -58,19 +58,32 @@
     </form>
     {{template "manual-update-cancel" .}}
   {{else if eq .Stage "reconfirm"}}
-    <p>The resolved configuration changed after preparation. Review this comparison before confirming the updated configuration. It may contain sensitive values.</p>
-    <div class="configuration-diff" data-configuration-diff>
-      <div class="configuration-diff-labels" aria-hidden="true"><span>Prepared snapshot</span><span>Current resolved configuration</span></div>
-      <div class="configuration-diff-editor" data-configuration-diff-editor aria-label="Read-only resolved configuration comparison"></div>
-      <textarea data-configuration-diff-previous hidden readonly>{{.Previous}}</textarea>
-      <textarea data-configuration-diff-current hidden readonly>{{.Current}}</textarea>
-      <p data-configuration-diff-error role="alert" hidden></p>
-    </div>
-    <form action="/projects/update/confirm" method="post" hx-post="/projects/update/confirm" hx-target="#manual-update" hx-swap="outerHTML" hx-sync="#resource-details-host:replace" hx-disabled-elt="find button">
-      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="confirmation_id" value="{{.ConfirmationID}}"><input type="hidden" name="fingerprint" value="{{.Fingerprint}}"><input type="hidden" name="path" value="{{.Path}}">
-      <button class="quiet-button" type="submit" data-confirm-updated-configuration disabled>Confirm updated configuration</button>
-    </form>
+    <p>The resolved configuration changed after preparation. Review the comparison before confirming.</p>
+    <button class="quiet-button" type="button" data-open-configuration-diff>Review configuration changes</button>
     {{template "manual-update-cancel" .}}
+    <p data-configuration-diff-js-warning role="alert">JavaScript is required to review and confirm the comparison.</p>
+    <dialog class="configuration-diff-modal" data-configuration-diff-dialog aria-labelledby="configuration-diff-title" aria-describedby="configuration-diff-description">
+      <header class="configuration-diff-header">
+        <h2 id="configuration-diff-title" tabindex="-1">Review configuration changes</h2>
+        <button class="configuration-diff-close" type="button" data-close-configuration-diff aria-label="Close comparison">&#215;</button>
+      </header>
+      <p id="configuration-diff-description">Compare the prepared snapshot with the current resolved configuration. It may contain sensitive values.</p>
+      <p data-manual-update-feedback role="alert" hidden></p>
+      <div class="configuration-diff" data-configuration-diff>
+        <div class="configuration-diff-labels" aria-hidden="true"><span>Prepared snapshot</span><span>Current resolved configuration</span></div>
+        <div class="configuration-diff-editor" data-configuration-diff-editor aria-label="Read-only resolved configuration comparison"></div>
+        <textarea data-configuration-diff-previous hidden readonly>{{.Previous}}</textarea>
+        <textarea data-configuration-diff-current hidden readonly>{{.Current}}</textarea>
+        <p data-configuration-diff-error role="alert" hidden></p>
+      </div>
+      <div class="configuration-diff-actions">
+        <form action="/projects/update/confirm" method="post" hx-post="/projects/update/confirm" hx-target="#manual-update" hx-swap="outerHTML" hx-sync="#resource-details-host:replace" hx-disabled-elt="find button">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="confirmation_id" value="{{.ConfirmationID}}"><input type="hidden" name="fingerprint" value="{{.Fingerprint}}"><input type="hidden" name="path" value="{{.Path}}">
+          <button class="quiet-button" type="submit" data-confirm-updated-configuration disabled>Confirm updated configuration</button>
+        </form>
+        {{template "manual-update-cancel" .}}
+      </div>
+    </dialog>
   {{else if eq .Stage "replace"}}
     <p>This stack's pending manual-action limit is full. Select the queued action to replace; it will remain unchanged unless this Update is accepted.</p>
     <form action="/projects/update/confirm" method="post" hx-post="/projects/update/confirm" hx-target="#manual-update" hx-swap="outerHTML" hx-sync="#resource-details-host:replace" hx-disabled-elt="find button">

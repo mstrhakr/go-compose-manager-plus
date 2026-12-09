@@ -134,14 +134,18 @@ captured rebuild option, then choose <strong>Queue Update</strong>. The initial
 rebuild default is Off. Queueing confirms acceptance only; it does not mean the
 action has started or succeeded.</p>
 <p>If the resolved Compose configuration changes during confirmation, the app
-shows a read-only comparison that can include sensitive values. Review it and
-confirm the updated configuration; if it changes again, review the new
+shows a larger read-only comparison that can include sensitive values. Closing
+the comparison does not confirm or cancel the preparation; use
+<strong>Review configuration changes</strong> in the stack drawer to reopen it.
+Review it and confirm the updated configuration; if it changes again, review the new
 comparison. Confirmation remains disabled if the comparison cannot initialize.
 Preparations expire after one hour, and canceling a preparation queues nothing.</p>
 <p>If this stack's pending manual-action limit is full, the Updates tab shows
 the queued action and offers explicit replacement. The existing action is not
 canceled unless the replacement Update is accepted. A queued Update waits behind
-same-stack work rather than running concurrently.</p>
+same-stack work rather than running concurrently. If action coordination fails,
+the service stops instead of continuing to accept work. Check its logs, resolve
+the cause and review action status after restarting.</p>
 <p>After acceptance, the Updates tab follows that specific job and displays
 per-resource progress and its final outcome while the drawer remains open.
 When available, the result lists applied and skipped services and image

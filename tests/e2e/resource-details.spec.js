@@ -56,6 +56,7 @@ async function routeInventory(page) {
 
 test('manual Update reconfirmation loads a read-only diff under the production CSP', async ({ page }, testInfo) => {
   const errors = [];
+  let failConfirmation = false;
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => {
     if (/content.security.policy|refused to execute/i.test(message.text())) errors.push(message.text());
@@ -65,18 +66,23 @@ test('manual Update reconfirmation loads a read-only diff under the production C
     contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
     body: fixtures['manual-update-reconfirm'],
   }));
-  await page.route('**/projects/update/confirm', route => route.fulfill({
-    contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
-    body: fixtures['manual-update-reconfirm'],
-  }));
+  await page.route('**/projects/update/confirm', route => failConfirmation
+    ? route.fulfill({ status: 500, body: 'synthetic failure' })
+    : route.fulfill({
+      contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+      body: fixtures['manual-update-reconfirm'],
+    }));
   await page.goto('/projects');
   await page.getByRole('link', { name: 'media-services', exact: true }).click();
-  const dialog = page.getByRole('dialog');
+  const dialog = page.locator('[data-resource-details]');
   await dialog.getByRole('tab', { name: 'Updates' }).click();
   await dialog.getByRole('button', { name: 'Prepare Update' }).click();
-  const diff = dialog.locator('[data-configuration-diff]');
+  const modal = page.getByRole('dialog', { name: 'Review configuration changes' });
+  await expect(modal).toBeVisible();
+  await expect(modal.getByRole('heading', { name: 'Review configuration changes' })).toBeFocused();
+  const diff = modal.locator('[data-configuration-diff]');
   await expect(diff).toHaveAttribute('data-initialized', 'true');
-  await expect(dialog.getByRole('button', { name: 'Confirm updated configuration' })).toBeEnabled();
+  await expect(modal.getByRole('button', { name: 'Confirm updated configuration' })).toBeEnabled();
   await expect(diff.locator('.ace_editor')).toHaveCount(2);
   expect(await diff.locator('.ace_editor').evaluateAll(editors =>
     editors.every(editor => window.ace.edit(editor).getReadOnly()))).toBe(true);
@@ -99,7 +105,10 @@ test('manual Update reconfirmation loads a read-only diff under the production C
   });
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect(await modal.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    const bounds = await modal.boundingBox();
+    expect(bounds.width).toBeGreaterThan(width * 0.8);
+    if (width === 1440) expect(bounds.width).toBeGreaterThan((await dialog.boundingBox()).width * 2);
     if (width === 390) {
       const labels = await diff.locator('.configuration-diff-labels span').evaluateAll(elements =>
         elements.map(element => getComputedStyle(element, '::after').content));
@@ -109,7 +118,20 @@ test('manual Update reconfirmation loads a read-only diff under the production C
       await page.screenshot({ path: `test-results/manual-update-diff-${width}.png` });
     }
   }
-  await dialog.getByRole('button', { name: 'Confirm updated configuration' }).click();
+  await page.keyboard.press('Escape');
+  await expect(modal).toBeHidden();
+  await expect(dialog).toBeVisible();
+  const reopen = dialog.getByRole('button', { name: 'Review configuration changes' });
+  await expect(reopen).toBeFocused();
+  if (testInfo.project.name === 'mobile-chromium') await reopen.tap();
+  else await reopen.click();
+  await expect(modal).toBeVisible();
+  await expect(diff).toHaveAttribute('data-initialized', 'true');
+  failConfirmation = true;
+  await modal.getByRole('button', { name: 'Confirm updated configuration' }).click();
+  await expect(modal.getByRole('alert')).toContainText('Update request failed');
+  failConfirmation = false;
+  await modal.getByRole('button', { name: 'Confirm updated configuration' }).click();
   await expect.poll(() => page.evaluate(() => window.destroyedDiffEditors)).toBe(2);
   await expect(diff).toHaveAttribute('data-initialized', 'true');
   await diff.locator('.ace_editor').evaluateAll(editors => {
@@ -119,9 +141,95 @@ test('manual Update reconfirmation loads a read-only diff under the production C
       editor.destroy = () => { window.destroyedDiffEditors++; destroy(); };
     }
   });
+  await modal.getByRole('button', { name: 'Close comparison' }).click();
   await dialog.getByRole('link', { name: 'Close details' }).click();
   await expect.poll(() => page.evaluate(() => window.destroyedDiffEditors)).toBe(4);
   expect(errors).toEqual([]);
+});
+
+test('canceling from the comparison modal does not confirm the Update', async ({ page }) => {
+  await routeInventory(page);
+  await page.route('**/projects/update/prepare', route => route.fulfill({
+    contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+    body: fixtures['manual-update-reconfirm'],
+  }));
+  let confirmations = 0;
+  await page.route('**/projects/update/confirm', route => {
+    confirmations++;
+    return route.abort();
+  });
+  await page.route('**/projects/update/cancel', route => {
+    expect(new URLSearchParams(route.request().postData()).get('confirmation_id')).toBe('a'.repeat(32));
+    return route.fulfill({ contentType: 'text/html', body: '<div id="manual-update">Preparation canceled.</div>' });
+  });
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  const drawer = page.locator('[data-resource-details]');
+  await drawer.getByRole('tab', { name: 'Updates' }).click();
+  await drawer.getByRole('button', { name: 'Prepare Update' }).click();
+  const modal = page.getByRole('dialog', { name: 'Review configuration changes' });
+  await expect(modal).toBeVisible();
+  await modal.getByRole('button', { name: 'Cancel preparation' }).click();
+  await expect(modal).toHaveCount(0);
+  await expect(drawer.locator('#manual-update')).toHaveText('Preparation canceled.');
+  expect(confirmations).toBe(0);
+});
+
+test.describe('comparison without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('explains why confirmation is unavailable', async ({ page }) => {
+    await page.route('**/projects', route => route.fulfill({
+      contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+      body: fixtures['manual-update-reconfirm'],
+    }));
+    await page.goto('/projects');
+    await expect(page.getByText('JavaScript is required to review and confirm the comparison.')).toBeVisible();
+    await expect(page.locator('[data-configuration-diff-dialog]')).toBeHidden();
+    await expect(page.locator('[data-confirm-updated-configuration]')).toBeDisabled();
+  });
+});
+
+test('dark configuration diffs keep highlighted text readable', async ({ page }, testInfo) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await routeInventory(page);
+  await page.route('**/projects/update/prepare', route => route.fulfill({
+    contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+    body: fixtures['manual-update-reconfirm'],
+  }));
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  const dialog = page.locator('[data-resource-details]');
+  await dialog.getByRole('tab', { name: 'Updates' }).click();
+  await dialog.getByRole('button', { name: 'Prepare Update' }).click();
+  const modal = page.getByRole('dialog', { name: 'Review configuration changes' });
+  const diff = modal.locator('[data-configuration-diff]');
+  await expect(diff).toHaveAttribute('data-initialized', 'true');
+  await expect(diff.locator('.ace-tomorrow-night')).toHaveCount(2);
+  const contrast = await diff.evaluate(element => {
+    const luminance = color => {
+      const channels = color.match(/\d+/g).slice(0, 3).map(Number).map(value => {
+        value /= 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+    };
+    const text = [...element.querySelectorAll('.ace_text-layer span')]
+      .filter(span => span.textContent.trim()).map(span => luminance(getComputedStyle(span).color));
+    text.push(luminance(getComputedStyle(element.querySelector('.ace_editor')).color));
+    return ['.acediff__diffLine.lines', '.acediff__diffChar'].flatMap(selector => {
+      const background = luminance(getComputedStyle(element.querySelector(selector)).backgroundColor);
+      return text.map(foreground => (foreground + 0.05) / (background + 0.05));
+    });
+  });
+  for (const ratio of contrast) expect(ratio).toBeGreaterThanOrEqual(4.5);
+  if (testInfo.project.name === 'chromium') {
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await modal.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+      await page.screenshot({ path: `test-results/manual-update-diff-dark-${width}.png` });
+    }
+  }
 });
 
 test('queued image checks show shared status, results and explicit failures', async ({ page }, testInfo) => {

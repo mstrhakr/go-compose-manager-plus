@@ -109,6 +109,7 @@
   });
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !event.isComposing && (drawer() || (notice() && !notice().hidden))) {
+      if (drawer()?.querySelector('[data-configuration-diff-dialog][open]')) return;
       event.preventDefault();
       close();
     }
@@ -215,8 +216,7 @@
   for (const name of ['htmx:responseError', 'htmx:sendError', 'htmx:timeout']) {
     document.addEventListener(name, event => {
       if (event.detail.target?.id === 'manual-update') {
-        const feedback = event.detail.target.querySelector('[data-manual-update-feedback]');
-        if (feedback) {
+        for (const feedback of event.detail.target.querySelectorAll('[data-manual-update-feedback]')) {
           feedback.textContent = 'Update request failed. Refresh details and retry; no new success is implied.';
           feedback.hidden = false;
         }
@@ -245,6 +245,12 @@
       report('Details could not be loaded. Try again or refresh inventory.', true);
     });
   }
-  narrow.addEventListener('change', () => { if (drawer()) setMode(drawer()); });
+  narrow.addEventListener('change', () => {
+    if (drawer() && !drawer().querySelector('[data-configuration-diff-dialog][open]')) setMode(drawer());
+  });
+  document.addEventListener('configuration-diff:closed', () => {
+    const dialog = drawer();
+    if (dialog && dialog.matches(':modal') !== narrow.matches) setMode(dialog);
+  });
   document.addEventListener('DOMContentLoaded', initialize);
 })();

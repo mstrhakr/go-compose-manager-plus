@@ -79,11 +79,16 @@
     if (container.dataset.initialized || container.closest('[data-resource-panel]')?.hidden) return;
     container.dataset.initialized = 'loading';
     const error = container.querySelector('[data-configuration-diff-error]');
-    const confirm = container.parentElement.querySelector('[data-confirm-updated-configuration]');
+    const modal = container.closest('[data-configuration-diff-dialog]');
+    const confirm = modal.querySelector('[data-confirm-updated-configuration]');
     let diff;
     try {
       const { AceDiff } = await loadEditorAssets();
       if (!container.isConnected) return;
+      if (!modal.open) {
+        delete container.dataset.initialized;
+        return;
+      }
       const ace = window.ace;
       if (!ace) throw new Error('editor unavailable');
       ace.config.set('useStrictCSP', true);
@@ -149,11 +154,44 @@
     }
   }
 
-  function initializeVisibleDiffs() {
-    for (const container of document.querySelectorAll('[data-configuration-diff]')) {
+  function openDialog(dialog) {
+    if (!dialog.isConnected || dialog.open) return;
+    dialog.showModal();
+    dialog.querySelector('h2').focus({ preventScroll: true });
+    const container = dialog.querySelector('[data-configuration-diff]');
+    const state = activeDiffs.get(container);
+    if (state) {
+      for (const editor of Object.values(state.diff.getEditors())) editor.resize(true);
+      state.diff.diff();
+    } else {
       void initialize(container);
     }
   }
+
+  function initializeVisibleDiffs() {
+    for (const dialog of document.querySelectorAll('[data-configuration-diff-dialog]')) {
+      if (!dialog.dataset.initialized) {
+        dialog.dataset.initialized = 'true';
+        dialog.parentElement.querySelector('[data-configuration-diff-js-warning]').hidden = true;
+        dialog.addEventListener('close', () => {
+          if (!dialog.isConnected || dialog.open) return;
+          dialog.dispatchEvent(new CustomEvent('configuration-diff:closed', { bubbles: true }));
+          dialog.parentElement.querySelector('[data-open-configuration-diff]')?.focus({ preventScroll: true });
+        });
+      }
+      if (dialog.closest('[data-resource-panel]')?.hidden || dialog.dataset.presented) continue;
+      dialog.dataset.presented = 'true';
+      openDialog(dialog);
+    }
+  }
+
+  document.addEventListener('click', event => {
+    if (!(event.target instanceof Element)) return;
+    const opener = event.target.closest('[data-open-configuration-diff]');
+    if (opener) openDialog(opener.parentElement.querySelector('[data-configuration-diff-dialog]'));
+    const closer = event.target.closest('[data-close-configuration-diff]');
+    if (closer) closer.closest('[data-configuration-diff-dialog]').close();
+  });
 
   document.addEventListener('DOMContentLoaded', initializeVisibleDiffs);
   document.addEventListener('htmx:afterSwap', initializeVisibleDiffs);

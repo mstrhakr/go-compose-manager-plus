@@ -85,7 +85,9 @@ whole-contract fulfillment. See the
 [verification record](../verification.md#durable-action-pause-foundation).
 Standalone [LIVE-010](../contracts/live-state.md#live-010-read-only-resolved-configuration-diff-on-reconfirmation)
 owns the read-only resolved snapshot diff for OPS-017 reconfirmation, allowing
-full values for the signed-in administrator without logging or caching. This is not source-plugin editor
+full values for the signed-in administrator without logging or caching. The
+owner requested a larger modal on 2026-12-09; notifications are deferred.
+This is not source-plugin editor
 adoption or approval to implement full editing.
 Standalone [OPS-002](../contracts/operation-coordination.md#ops-002-manual-jobs-independent-of-their-viewer)
 also approves manual jobs independent of their viewer with immediate optional

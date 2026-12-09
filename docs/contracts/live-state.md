@@ -983,7 +983,7 @@ Ace/ace-diff is the selected presentation direction, subject to dependency
 review. This does not authorize editing resolved output, adding a source editor
 or implementing the proposed Apply configuration workflow. Exact layout,
 desktop/mobile interaction, accessibility and safe diff generation remain to
-design and verify.
+verify.
 
 **Approval:** On 2026-11-26 the owner approved read-only resolved-configuration
 diff viewing during repeated confirmation, with server-side sensitive-value
@@ -992,12 +992,15 @@ subject to dependency review. On 2026-12-08 the owner superseded the diff's
 server-side redaction requirement: show full values to the signed-in
 administrator, while avoiding configuration logging and response caching. This
 does not change action-output policy, snapshot retention or editor scope.
+On 2026-12-09 the owner requested a larger comparison modal for the current PR,
+with notifications deferred. Closing the comparison does not approve the action;
+the stack drawer offers a way to reopen it while the preparation remains valid.
 
 **Source provenance:** Direct standalone owner approval of the bounded
 presentation recommendation; no source-plugin editor implementation is adopted.
 
 **Enforcement:** The work-in-progress manual Update reconfirmation flow renders
-a read-only diff and notifies the production scheduler after admission. The web
+a read-only diff in a modal and notifies the production scheduler after admission. The web
 handler applies no-store to responses and request logging records route metadata
 rather than configuration values. Synthetic Chromium coverage exercises diff
 initialization under the production CSP; authenticated end-to-end, other

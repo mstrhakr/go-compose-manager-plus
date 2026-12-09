@@ -498,6 +498,11 @@ response must not be cached. This is a narrow exception to OPS-020's browser
 disclosure restriction, not a change to snapshot storage or action output.
 Implementation and verification are tracked separately.
 
+2026-12-09: the owner requested moving the LIVE-010 comparison into a larger
+modal in the current PR and deferred notifications. Dismissing the modal does not
+confirm or cancel the preparation; the drawer can reopen it. The existing
+full-value, no-log, no-store and explicit reconfirmation boundaries remain.
+
 2026-11-22: the owner selected opt-in per-container metrics collection and
 history, tstorage for metrics with SQLite retained for other application state,
 and a low-power-friendly settings approach to be refined. Docker socket

@@ -1,5 +1,45 @@
 # Product Staging Verification
 
+## Larger Manual Update Comparison Modal
+
+Date: 2026-12-09. Environment: Linux development container. Scope: present
+LIVE-010 reconfirmation in a larger modal, retaining explicit approval, cancel,
+no-store and full-value rules. Closing the modal leaves the preparation intact
+and a drawer button reopens it. Notifications are deferred.
+
+- Chromium synthetic tests passed for the modal, read-only editors, keyboard
+  focus, Escape/reopen, error reporting, reconfirmation and dark contrast.
+  Desktop and compact screenshots were inspected in both themes against the
+  earlier drawer comparison. These fixtures are not live Docker evidence.
+- The same two modal and contrast cases passed in WebKit and mobile Chromium.
+  Firefox timed out navigating to the synthetic page before either case could
+  exercise the modal.
+- The escaped template and synthetic-preview Go tests passed without SQLite.
+  Go compile-only, contract, asset, documentation and whitespace checks passed.
+- SQLite-backed tests and `make check` were not run locally per request.
+  Authenticated live-Docker reconfirmation remains unverified.
+
+## Final Manual Update Review Follow-Up
+
+Date: 2026-12-09. Environment: Linux development container. Scope: wake the
+action scheduler after discovery changes, stop HTTP service on scheduler
+coordination failure, drain progress persistence during shutdown, and improve
+dark-mode configuration diff contrast.
+
+- Compile-only Go tests, `go vet` for the changed packages, `go build ./...`,
+  Node unit tests, asset and contract checks, `make docs`, and `git diff --check`
+  passed.
+- Synthetic diff and interaction tests passed in Chromium, Firefox and mobile
+  Chromium. Both WebKit cases initially timed out setting up a page; the dark
+  contrast case passed in an isolated WebKit retry. The contrast test checks
+  the rendered fixture's text against both highlight backgrounds at 4.5:1.
+- Chromium dark desktop and compact screenshots were inspected against the
+  earlier synthetic light comparison; they are not live Docker evidence.
+- New SQLite-backed scheduler, discovery and server lifecycle tests were not run
+  locally per request; CI must verify them. `make check` was not run locally
+  because it includes those tests. Authenticated live-Docker Update remains
+  unverified.
+
 ## UPD-025 Idle Drawer Synchronization Follow-Up
 
 Date: 2026-12-08. Environment: Linux development container. Scope: synchronize
