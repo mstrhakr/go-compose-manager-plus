@@ -979,7 +979,8 @@ evict unprotected observations without deleting job outcomes. When protected
 history leaves insufficient room, a pending check waits rather than consuming
 unreserved capacity. Reconciled per-copy results are connected to presentation.
 Focused non-SQLite reconciliation and UI regressions passed locally; SQLite
-storage-pressure and integration regressions await CI verification.
+storage-pressure and integration regressions passed in hosted CI run
+`48626314369` on `ecc9c0c`. Those SQLite-backed tests were not run locally.
 
 ### UPD-033: Scope Image-Check History To The Compose Project Name
 
@@ -1003,7 +1004,8 @@ identity or history policy is adopted.
 **Enforcement:** The observation history query is scoped by saved path, root,
 engine and Compose project name. A SQLite-backed regression verifies that a
 successful new-name inventory does not display prior-name evidence or start its
-removal expiry. Hosted execution remains pending.
+removal expiry. The regression passed in hosted CI run `48626314369` on
+`ecc9c0c`.
 
 ## Dependencies
 

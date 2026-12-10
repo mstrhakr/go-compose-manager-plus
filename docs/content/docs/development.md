@@ -59,8 +59,8 @@ hours. A 32 MiB payload budget protects replay evidence; checks reserve space
 before execution. The status is polled across open browsers; closing the drawer
 does not cancel accepted work. Automatic regular-check scheduling and live
 Docker pull parity remain unverified. Storage-pressure and removal-expiry
-SQLite regressions are left to CI; the local SQLite-backed test run is
-intentionally skipped.
+SQLite regressions passed in hosted CI run <code>48626314369</code> on revision
+<code>ecc9c0c</code>; the local SQLite-backed test run was intentionally skipped.
 Manual Update uses a persisted, authenticated confirmation and the production scheduler; its
 read-only reconfirmation diff can include sensitive values for the signed-in
 administrator. Responses use no-store; the comparison and request diagnostics

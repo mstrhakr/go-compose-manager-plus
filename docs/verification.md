@@ -3317,8 +3317,10 @@ macOS job also failed, but its log archive could not be decoded by the CLI.
 The browser, container, contracts, docs, JavaScript, security and workflow checks
 passed. Commits `d2bcb31` and `b20051b` update those regressions to verify that
 pending admission preserves evidence, capacity-blocked checks remain pending,
-and eviction occurs only when a check starts. These commits have not yet been
-covered by a new hosted run.
+and eviction occurs only when a check starts. The corrections were verified on
+`ecc9c0c` by hosted CI run `48626314369`. Every required check passed, including
+Go/SQLite tests on Linux, Windows, Apple Silicon macOS and Intel macOS, plus
+browser, container, contracts, docs, JavaScript, security and workflow checks.
 
 The working per-copy reconciliation changes replay bounded history, preserve
 original checked times for stale positives, infer removal only from successful
@@ -3331,7 +3333,7 @@ pure reconciliation tests and focused presentation tests
 passed locally, as did compile-only `internal/actions` and `internal/web`
 checks, `make check-contracts`, `make docs` and `git diff --check`. The
 SQLite-backed reconciliation and storage tests were intentionally not run
-locally; hosted CI verification is pending.
+locally; hosted CI run `48626314369` on `ecc9c0c` executed them successfully.
 
 Eight focused browser cases for storage refusal and queued-result presentation
 passed across Chromium, Firefox, WebKit and mobile Chromium. A separate local
