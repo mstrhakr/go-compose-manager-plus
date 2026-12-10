@@ -80,15 +80,24 @@ func TestCheckObservationBudgetEvictsSupersededDetailsAndKeepsOutcomes(t *testin
 	}
 }
 
-func TestCheckObservationBudgetRejectsWhenAllEvidenceIsProtected(t *testing.T) {
+func TestCheckObservationBudgetDefersWhenAllEvidenceIsProtected(t *testing.T) {
 	f := newFixture(t)
 	source, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
 	if err != nil {
 		t.Fatal(err)
 	}
 	ids := insertCheckEvidence(t, f, source.Job.ID, true)
-	if _, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine"); !errors.Is(err, ErrCheckObservationBudget) {
-		t.Fatalf("protected capacity did not refuse admission: %v", err)
+	check, created, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
+	if err != nil || !created {
+		t.Fatalf("admission without a reservation = %+v, %t, %v", check, created, err)
+	}
+	if _, notices, err := f.store.claimScheduledCheck(f.ctx); !errors.Is(err, ErrNoEligibleJob) ||
+		len(notices) != 1 || notices[0].ID != check.Job.ID || !errors.Is(notices[0].Reason, ErrCheckObservationBudget) {
+		t.Fatalf("capacity-blocked reservation = %+v, %v", notices, err)
+	}
+	pending, err := f.store.Job(f.ctx, check.Job.ID)
+	if err != nil || pending.State != Pending {
+		t.Fatalf("capacity-blocked check did not remain pending: %+v, %v", pending, err)
 	}
 	for _, id := range ids {
 		if _, _, err := f.store.CheckObservations(f.ctx, id); err != nil {
@@ -97,7 +106,7 @@ func TestCheckObservationBudgetRejectsWhenAllEvidenceIsProtected(t *testing.T) {
 	}
 }
 
-func TestConcurrentCheckAdmissionsReserveObservationCapacity(t *testing.T) {
+func TestConcurrentCheckAdmissionsDoNotReserveObservationCapacity(t *testing.T) {
 	f := newFixture(t)
 	paths := []string{f.path}
 	for i := range 4 {
@@ -122,7 +131,7 @@ func TestConcurrentCheckAdmissionsReserveObservationCapacity(t *testing.T) {
 			t.Fatalf("concurrent admission failed: %v", err)
 		}
 	}
-	if accepted != 4 || refused != 1 {
-		t.Fatalf("capacity reservations: accepted=%d refused=%d", accepted, refused)
+	if accepted != len(paths) || refused != 0 {
+		t.Fatalf("admissions without running reservations: accepted=%d refused=%d", accepted, refused)
 	}
 }
