@@ -32,6 +32,16 @@ type Result struct {
 	Problem       error
 }
 
+type InventoryCopy struct {
+	Service     string
+	ContainerID string
+}
+
+type CheckInventory struct {
+	ObservedAt time.Time
+	Copies     []InventoryCopy
+}
+
 type Runtime interface {
 	Snapshot(context.Context) (*runtime.Snapshot, error)
 	EnginePlatform(context.Context) (runtime.ImagePlatform, error)
@@ -53,8 +63,15 @@ func ConfiguredPlatform(service types.ServiceConfig, environment types.Mapping) 
 // Check compares each observed physical copy with the configured published image.
 // Results are ephemeral evidence, not pull readiness or an applied update.
 func Check(ctx context.Context, project *types.Project, docker Runtime, registry ImageRegistry) ([]Result, error) {
+	results, _, err := CheckWithInventory(ctx, project, docker, registry)
+	return results, err
+}
+
+// CheckWithInventory also captures the project copies in the successful Docker
+// snapshot, even if a later service or registry check cannot finish.
+func CheckWithInventory(ctx context.Context, project *types.Project, docker Runtime, registry ImageRegistry) ([]Result, *CheckInventory, error) {
 	if project == nil || project.Name == "" || docker == nil || registry == nil {
-		return nil, errors.New("image check requires a resolved project, Docker and a registry")
+		return nil, nil, errors.New("image check requires a resolved project, Docker and a registry")
 	}
 	services := make(map[string]types.ServiceConfig, len(project.Services)+len(project.DisabledServices))
 	for name, service := range project.DisabledServices {
@@ -64,30 +81,38 @@ func Check(ctx context.Context, project *types.Project, docker Runtime, registry
 		services[name] = service
 	}
 	if len(services) > 128 {
-		return nil, errors.New("image check exceeds 128 services")
+		return nil, nil, errors.New("image check exceeds 128 services")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	snapshot, err := docker.Snapshot(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if snapshot == nil {
-		return nil, errors.New("Docker snapshot is unavailable")
+		return nil, nil, errors.New("Docker snapshot is unavailable")
 	}
 	byService := make(map[string][]runtime.Container)
 	copies := snapshot.ByProject[project.Name]
 	if len(copies) > 4096 {
-		return nil, errors.New("image check exceeds 4096 container copies")
+		return nil, nil, errors.New("image check exceeds 4096 container copies")
 	}
+	inventory := &CheckInventory{ObservedAt: time.Now().UTC()}
 	for _, container := range copies {
 		if container.OneOff == "False" {
 			byService[container.Service] = append(byService[container.Service], container)
 		}
+		if inventory != nil {
+			if container.ID == "" {
+				inventory = nil
+			} else {
+				inventory.Copies = append(inventory.Copies, InventoryCopy{Service: container.Service, ContainerID: container.ID})
+			}
+		}
 	}
 	engine, err := docker.EnginePlatform(ctx)
 	if err != nil {
-		return nil, err
+		return nil, inventory, err
 	}
 	names := make([]string, 0, len(services))
 	for name := range services {
@@ -107,7 +132,7 @@ func Check(ctx context.Context, project *types.Project, docker Runtime, registry
 	var results []Result
 	for _, name := range names {
 		if err := ctx.Err(); err != nil {
-			return results, err
+			return results, inventory, err
 		}
 		service := services[name]
 		base := Result{Service: name, Image: service.Image, Status: Inconclusive}
@@ -172,5 +197,5 @@ func Check(ctx context.Context, project *types.Project, docker Runtime, registry
 			results = append(results, row)
 		}
 	}
-	return results, ctx.Err()
+	return results, inventory, ctx.Err()
 }

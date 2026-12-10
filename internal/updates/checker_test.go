@@ -33,6 +33,12 @@ type registryStub struct {
 	err   error
 }
 
+type platformFailureRuntime struct{ runtimeStub }
+
+func (platformFailureRuntime) EnginePlatform(context.Context) (runtime.ImagePlatform, error) {
+	return runtime.ImagePlatform{}, errors.New("platform unavailable")
+}
+
 func (r registryStub) ConfigDigest(_ context.Context, image string, platform v1.Platform) (string, error) {
 	*r.calls = append(*r.calls, image)
 	if platform.OS != "linux" || platform.Architecture != "amd64" {
@@ -93,6 +99,39 @@ func TestCheckRegistryFailuresCannotBecomeCurrent(t *testing.T) {
 	var calls []string
 	if _, err := Check(t.Context(), project, docker, registryStub{calls: &calls}); !errors.Is(err, docker.failure) || len(calls) != 0 {
 		t.Fatalf("Docker failure became a registry check: %v, %#v", err, calls)
+	}
+}
+
+func TestCheckInventoryRequiresAnIdentifiableSnapshot(t *testing.T) {
+	project := &types.Project{Name: "demo", Services: types.Services{"api": {Image: "example/api:latest"}}}
+	var calls []string
+	docker := runtimeStub{containers: []runtime.Container{
+		{ID: "regular", Service: "api", OneOff: "False"},
+		{ID: "one-off", Service: "api", OneOff: "True"},
+	}}
+	_, inventory, err := CheckWithInventory(t.Context(), project, platformFailureRuntime{docker}, registryStub{calls: &calls})
+	if err == nil || inventory == nil || inventory.ObservedAt.IsZero() || len(inventory.Copies) != 2 ||
+		inventory.Copies[0].ContainerID != "regular" || inventory.Copies[1].ContainerID != "one-off" {
+		t.Fatalf("snapshot before later failure = %+v, %v", inventory, err)
+	}
+
+	docker.failure = errors.New("Docker unavailable")
+	_, inventory, err = CheckWithInventory(t.Context(), project, docker, registryStub{calls: &calls})
+	if !errors.Is(err, docker.failure) || inventory != nil {
+		t.Fatalf("failed snapshot produced inventory = %+v, %v", inventory, err)
+	}
+
+	docker.failure = nil
+	docker.containers = []runtime.Container{{Service: "api", OneOff: "False"}}
+	_, inventory, _ = CheckWithInventory(t.Context(), project, docker, registryStub{calls: &calls})
+	if inventory != nil {
+		t.Fatalf("unidentified copy produced removal evidence: %+v", inventory)
+	}
+
+	docker.containers = nil
+	_, inventory, err = CheckWithInventory(t.Context(), project, docker, registryStub{calls: &calls})
+	if err != nil || inventory == nil || inventory.ObservedAt.IsZero() || len(inventory.Copies) != 0 {
+		t.Fatalf("empty successful snapshot = %+v, %v", inventory, err)
 	}
 }
 
