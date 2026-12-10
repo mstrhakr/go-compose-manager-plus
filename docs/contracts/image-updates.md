@@ -1001,11 +1001,15 @@ to the current name.
 **Source provenance:** Direct standalone owner decision; no source-plugin
 identity or history policy is adopted.
 
-**Enforcement:** The observation history query is scoped by saved path, root,
-engine and Compose project name. A SQLite-backed regression verifies that a
-successful new-name inventory does not display prior-name evidence or start its
-removal expiry. The regression passed in hosted CI run `48626314369` on
-`ecc9c0c`.
+**Enforcement:** Status rendering and polling resolve the current Compose name
+before selecting completed check results. Completed lookup and observation
+replay are scoped to that name, while pending/running shared jobs and unnamed
+pre-start failures remain visible; the name is part of the polling revision so
+a rename invalidates an existing result fragment. SQLite-backed regressions
+cover completed lookup, active-job visibility, and polling after a rename. The
+history regression passed in hosted CI run `48626314369` on `ecc9c0c`; the
+lookup and polling regressions passed in hosted CI run `48634781079` on
+`94ffa55`.
 
 ## Dependencies
 

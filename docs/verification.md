@@ -3335,6 +3335,18 @@ checks, `make check-contracts`, `make docs` and `git diff --check`. The
 SQLite-backed reconciliation and storage tests were intentionally not run
 locally; hosted CI run `48626314369` on `ecc9c0c` executed them successfully.
 
+The follow-up review fix on `94ffa55` resolves the current Compose project name
+for every status render/poll, scopes completed-job lookup and observation
+replay to that name, and includes it in the polling revision. Its SQLite-backed
+regressions verify prior-name hiding, current-name selection, preservation of
+shared pending status, and a poll after a Compose rename. They passed in hosted
+CI run `48634781079`, including all four Go platform jobs. Locally, compile-only
+checks for `internal/actions`, `internal/discovery` and `internal/web`, the pure
+reconciliation and polling-revision tests, the review-cited observation and
+configuration tests, `go vet` for the affected packages, and contract/docs
+checks passed. The SQLite-backed lookup and web-polling regressions were
+intentionally not run locally.
+
 Eight focused browser cases for storage refusal and queued-result presentation
 passed across Chromium, Firefox, WebKit and mobile Chromium. A separate local
 12-case run had one reproducible Firefox timeout in the pre-existing synthetic
