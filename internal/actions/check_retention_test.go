@@ -66,7 +66,16 @@ func TestCheckObservationBudgetEvictsSupersededDetailsAndKeepsOutcomes(t *testin
 	ids := insertCheckEvidence(t, f, source.Job.ID, false)
 	check, created, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
 	if err != nil || !created {
-		t.Fatalf("admission after eviction = %+v, %t, %v", check, created, err)
+		t.Fatalf("admission without reservation = %+v, %t, %v", check, created, err)
+	}
+	for _, id := range ids {
+		if _, _, err := f.store.CheckObservations(f.ctx, id); err != nil {
+			t.Fatalf("pending check evicted observation %s: %v", id, err)
+		}
+	}
+	started, _, err := f.store.claimScheduledCheck(f.ctx)
+	if err != nil || started.ID != check.Job.ID || started.State != Running {
+		t.Fatalf("check start after eviction = %+v, %v", started, err)
 	}
 	if _, _, err := f.store.CheckObservations(f.ctx, ids[0]); !errors.Is(err, ErrCheckObservationsNotFound) {
 		t.Fatalf("oldest superseded details were not evicted: %v", err)
