@@ -234,9 +234,12 @@
       }
       if (event.detail.target?.id === 'image-check') {
         const feedback = event.detail.target.querySelector('[data-image-check-feedback]');
+        const capacityError = 'Protected history or queued checks fill image-check storage. No check was queued.';
         feedback.textContent = event.detail.requestConfig.verb === 'get'
           ? 'Image check status could not be refreshed. Automatic refresh will retry.'
-          : 'Image check could not be queued. Refresh details, check Docker connectivity, then retry.';
+          : event.detail.xhr?.status === 409 && event.detail.xhr.responseText.trim() === capacityError
+            ? capacityError
+            : 'Image check could not be queued. Refresh details, check Docker connectivity, then retry.';
         feedback.setAttribute('role', 'alert');
         feedback.hidden = false;
         return;

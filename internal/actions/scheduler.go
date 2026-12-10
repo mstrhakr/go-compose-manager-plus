@@ -391,6 +391,9 @@ func (s *Scheduler) executeClaimed(ctx context.Context, job Job, project *types.
 			rows, inventory = evidence.Results, evidence.Inventory
 		}
 		observations, encodeErr := makeCheckObservationRecord(project, rows, inventory)
+		if errors.Is(encodeErr, errCheckObservationsTooLarge) {
+			return executionResult{id: job.ID, outcome: Failed, err: encodeErr, checkContext: &execution, check: true}
+		}
 		if encodeErr != nil {
 			return executionResult{id: job.ID, err: errors.New("could not record image check observations"), coordination: true, check: true}
 		}

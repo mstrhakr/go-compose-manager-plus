@@ -92,6 +92,9 @@ func (s *Store) enqueueCheck(ctx context.Context, userID string, authVersion int
 	if pending >= MaxPending {
 		return Admission{}, false, ErrQueueFull
 	}
+	if err := reserveCheckObservationCapacity(ctx, tx, true); err != nil {
+		return Admission{}, false, err
+	}
 	var position int64
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(queue_position), 0) FROM action_jobs
 		WHERE state = 'pending'`).Scan(&position); err != nil {

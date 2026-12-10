@@ -965,9 +965,11 @@ retention policy is adopted.
 
 **Enforcement:** The queued checker can record an identifiable check-time
 inventory with its observations; legacy observation arrays remain readable.
-Reconciliation, bounded cleanup and storage-pressure handling are not yet
-implemented. Focused non-SQLite inventory and payload tests passed locally;
-SQLite-backed persistence remains to be verified in CI.
+Admission reserves observation capacity and refuses checks when protected
+history or reservations leave insufficient room. The store can evict
+unprotected observations without deleting job outcomes. Reconciled results are
+not yet connected to presentation, and storage-pressure behavior still needs
+full CI verification.
 
 ## Dependencies
 

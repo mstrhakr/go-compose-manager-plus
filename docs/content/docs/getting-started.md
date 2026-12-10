@@ -125,6 +125,10 @@ latest status. A stale manual request is refused while a regular check is
 already running. Retry a failed check; partial results and their checked time
 remain explicit. Checking never pulls images, starts/recreates containers or
 edits project files. Automatic regular scheduling is not available yet.</p>
+<p>Image-check observations share a 32 MiB storage budget. Queued and running
+checks reserve space, and evidence needed to preserve results is protected. If
+there is not enough room, the check is refused and nothing is queued; try again
+later. Job outcomes are retained separately.</p>
 
 ## Apply a manual Update
 

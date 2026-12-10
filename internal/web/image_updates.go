@@ -301,6 +301,8 @@ func (server *authServer) checkProjectUpdates(w http.ResponseWriter, r *http.Req
 			http.Error(w, "This project is no longer available in the current discovery root.", http.StatusConflict)
 		case errors.Is(err, actions.ErrQueueFull):
 			http.Error(w, "The shared action queue is full. No image check was queued.", http.StatusConflict)
+		case errors.Is(err, actions.ErrCheckObservationBudget):
+			http.Error(w, "Protected history or queued checks fill image-check storage. No check was queued.", http.StatusConflict)
 		case errors.Is(err, actions.ErrActorUnavailable):
 			http.Error(w, "Your account or session changed. Sign in again before checking.", http.StatusUnauthorized)
 		default:

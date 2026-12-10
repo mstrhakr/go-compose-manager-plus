@@ -57,6 +57,7 @@ func TestCheckObservationPayloadPreservesInventoryAndReadsLegacyRows(t *testing.
 		ObservedAt: time.Unix(100, 0).UTC(),
 		Copies:     []updates.InventoryCopy{{Service: "web", ContainerID: "one"}},
 	}
+
 	record, err := makeCheckObservationRecord(project, []updates.Result{{
 		Service: "web", Image: "example:one", ContainerID: "one", Status: updates.Available,
 	}}, inventory)
@@ -75,5 +76,17 @@ func TestCheckObservationPayloadPreservesInventoryAndReadsLegacyRows(t *testing.
 	}
 	if _, err := decodeCheckObservationPayload([]byte(`{}`)); err == nil {
 		t.Fatal("accepted a payload without an observation list")
+	}
+}
+
+func TestCheckObservationInventoryCountsTowardSizeLimit(t *testing.T) {
+	project := &types.Project{Services: types.Services{"web": {Image: "example:one"}}}
+	inventory := &updates.CheckInventory{
+		ObservedAt: time.Now().UTC(),
+		Copies:     []updates.InventoryCopy{{Service: "web", ContainerID: strings.Repeat("a", maxCheckObservationBytes)}},
+	}
+	_, err := makeCheckObservationRecord(project, nil, inventory)
+	if !errors.Is(err, errCheckObservationsTooLarge) {
+		t.Fatalf("oversized inventory error = %v", err)
 	}
 }

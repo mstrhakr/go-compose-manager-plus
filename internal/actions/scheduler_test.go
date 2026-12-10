@@ -9,11 +9,13 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/docker/compose/v5/pkg/api"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/updates"
 )
 
 func testScheduler(t *testing.T, f *fixture, execute Executor) *Scheduler {
@@ -91,6 +93,7 @@ func TestSchedulerSignalsCoordinationFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	select {
 	case <-scheduler.Failed():
 		t.Fatal("scheduler signaled failure before halting")
@@ -102,6 +105,40 @@ func TestSchedulerSignalsCoordinationFailure(t *testing.T) {
 	receiveScheduler(t, scheduler.Failed())
 	if !errors.Is(scheduler.Failure(), ErrSchedulerUnavailable) || !errors.Is(scheduler.Failure(), cause) {
 		t.Fatalf("reported failure = %v", scheduler.Failure())
+	}
+}
+
+func TestOversizedCheckDoesNotHaltScheduler(t *testing.T) {
+	f := newFixture(t)
+	first, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	execute := func(context.Context, Job, *types.Project) (State, error) { return Succeeded, nil }
+	check := func(context.Context, Job, *types.Project) (State, *CheckEvidence, error) {
+		if calls.Add(1) == 1 {
+			return Succeeded, &CheckEvidence{Inventory: &updates.CheckInventory{
+				ObservedAt: time.Now().UTC(),
+				Copies:     []updates.InventoryCopy{{ContainerID: strings.Repeat("a", maxCheckObservationBytes)}},
+			}}, nil
+		}
+		return Succeeded, nil, nil
+	}
+	scheduler, err := NewScheduler(f.store, execute, check, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	runScheduler(t, scheduler)
+	waitSchedulerJob(t, f, first.Job.ID, Failed)
+	second, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scheduler.Notify()
+	waitSchedulerJob(t, f, second.Job.ID, Succeeded)
+	if err := scheduler.Failure(); err != nil {
+		t.Fatalf("oversized check halted scheduler: %v", err)
 	}
 }
 

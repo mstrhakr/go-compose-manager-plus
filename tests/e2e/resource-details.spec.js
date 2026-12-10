@@ -232,6 +232,20 @@ test('dark configuration diffs keep highlighted text readable', async ({ page },
   }
 });
 
+test('image check explains protected storage refusal', async ({ page }) => {
+  await routeInventory(page);
+  await page.route('**/projects/check-updates*', route => route.request().method() === 'GET'
+    ? route.fulfill({ status: 204 })
+    : route.fulfill({ status: 409, body: 'Protected history or queued checks fill image-check storage. No check was queued.\n' }));
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  const drawer = page.locator('[data-resource-details]');
+  await drawer.getByRole('tab', { name: 'Updates' }).click();
+  const check = drawer.locator('#image-check');
+  await check.getByRole('button', { name: 'Check for updates' }).click();
+  await expect(check.getByRole('alert')).toHaveText('Protected history or queued checks fill image-check storage. No check was queued.');
+});
+
 test('queued image checks show shared status, results and explicit failures', async ({ page }, testInfo) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1440, height: 900 });

@@ -18,6 +18,7 @@ import (
 const maxCheckObservationBytes = 8 << 20
 
 var ErrCheckObservationsNotFound = errors.New("image check observations were not found")
+var errCheckObservationsTooLarge = errors.New("image check observations exceed the per-check size limit")
 
 // CheckObservation is historical evidence from one job, not proof that its
 // configuration, container or engine is still current.
@@ -96,7 +97,7 @@ func makeCheckObservationRecord(project *types.Project, results []updates.Result
 		return nil, fmt.Errorf("encode image check observations: %w", err)
 	}
 	if len(payload) > maxCheckObservationBytes {
-		return nil, errors.New("image check observations exceed the per-check size limit")
+		return nil, errCheckObservationsTooLarge
 	}
 	return &checkObservationRecord{checkedAt: time.Now().UTC(), payload: payload}, nil
 }

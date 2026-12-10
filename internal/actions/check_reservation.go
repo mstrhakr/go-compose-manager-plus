@@ -84,6 +84,10 @@ func (s *Store) claimScheduledCheck(ctx context.Context) (Job, []QueueNotice, er
 			continue
 		}
 		job, err := s.reserveCheck(ctx, c, project.Name)
+		if errors.Is(err, ErrCheckObservationBudget) {
+			blocked = append(blocked, QueueNotice{ID: c.id, State: Pending, Reason: err})
+			continue
+		}
 		if errors.Is(err, ErrNoEligibleJob) {
 			continue
 		}
@@ -149,6 +153,9 @@ func (s *Store) reserveCheck(ctx context.Context, c checkCandidate, name string)
 	if _, err := scanJob(tx.QueryRowContext(ctx, eligibleManualJob, available, false)); err == nil {
 		return Job{}, errManualReady
 	} else if !errors.Is(err, ErrJobNotFound) {
+		return Job{}, err
+	}
+	if err := reserveCheckObservationCapacity(ctx, tx, false); err != nil {
 		return Job{}, err
 	}
 	result, err = tx.ExecContext(ctx, `UPDATE action_jobs AS j SET state = 'running', project_name = ?
