@@ -155,7 +155,7 @@ func (s *Store) reserveCheck(ctx context.Context, c checkCandidate, name string)
 	} else if !errors.Is(err, ErrJobNotFound) {
 		return Job{}, err
 	}
-	if err := reserveCheckObservationCapacity(ctx, tx, false); err != nil {
+	if err := reserveCheckObservationCapacity(ctx, tx); err != nil {
 		return Job{}, err
 	}
 	result, err = tx.ExecContext(ctx, `UPDATE action_jobs AS j SET state = 'running', project_name = ?

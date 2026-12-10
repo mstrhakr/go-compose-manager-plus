@@ -965,11 +965,11 @@ retention policy is adopted.
 
 **Enforcement:** The queued checker can record an identifiable check-time
 inventory with its observations; legacy observation arrays remain readable.
-Admission reserves observation capacity and refuses checks when protected
-history or reservations leave insufficient room. The store can evict
-unprotected observations without deleting job outcomes. Reconciled results are
-not yet connected to presentation, and storage-pressure behavior still needs
-full CI verification.
+Running checks reserve observation capacity before execution, and the store can
+evict unprotected observations without deleting job outcomes. When protected
+history leaves insufficient room, a pending check waits rather than consuming
+unreserved capacity. Reconciled results are not yet connected to presentation,
+and storage-pressure behavior still needs full CI verification.
 
 ## Dependencies
 

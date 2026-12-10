@@ -24,14 +24,14 @@ type checkEvictionCandidate struct {
 }
 
 // reserveCheckObservationCapacity runs under the action-settings write lock.
-// Pending checks reserve space at admission; legacy pending checks are also
-// checked against running reservations before they start.
-func reserveCheckObservationCapacity(ctx context.Context, tx *sql.Tx, includePending bool) error {
+// Only running checks reserve their maximum payload; pending checks are checked
+// again immediately before execution so queue depth does not consume storage.
+func reserveCheckObservationCapacity(ctx context.Context, tx *sql.Tx) error {
 	var used, reservations int64
 	err := tx.QueryRowContext(ctx, `SELECT
 		COALESCE((SELECT SUM(length(payload)) FROM image_check_observations), 0),
 		(SELECT COUNT(*) FROM action_jobs WHERE action = 'check'
-			AND (state = 'running' OR (? = 1 AND state = 'pending')))`, includePending).Scan(&used, &reservations)
+			AND state = 'running')`).Scan(&used, &reservations)
 	if err != nil {
 		return fmt.Errorf("measure image check observation budget: %w", err)
 	}
