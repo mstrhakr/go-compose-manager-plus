@@ -935,6 +935,27 @@ Chromium sidebar scrolling failure. The latter two passed in isolated reruns;
 179 browser cases passed and 9 were skipped in the full run. These checks do
 not verify production wiring, ordinary expiry or public presentation.
 
+### UPD-032: Image Check Evidence Under Storage Pressure
+
+Start with a 32 MiB aggregate budget for stored image-check observation
+payloads, separate from Update results and command output. Reclaim the oldest
+unneeded observation details first, preserving job outcomes and the evidence
+required by UPD-026 through UPD-030. If protected evidence leaves insufficient
+capacity, explicitly wait or refuse a new check rather than discard protected
+evidence. The budget limits payloads, not SQLite, WAL or filesystem overhead.
+
+**Approval:** On 2026-12-10 the owner selected this protected budget and chose
+per-container reconciliation before release over limiting cleanup to exact
+duplicates. The selection authorizes the connected reconciliation and bounded
+cleanup slice, not unrelated scheduling or Update behavior. Exact
+reconciliation and capacity-handling details must preserve the earlier scoped
+decisions; uncovered invalidation and expiry policies remain open.
+
+**Source provenance:** Direct standalone owner decision; no source-plugin
+retention policy is adopted.
+
+**Enforcement:** Not yet implemented or verified.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted identity and Compose
