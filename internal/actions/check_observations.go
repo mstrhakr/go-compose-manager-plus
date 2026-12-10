@@ -131,5 +131,8 @@ func decodeCheckObservationPayload(payload []byte) (checkObservationPayload, err
 	if err != nil {
 		return checkObservationPayload{}, err
 	}
+	if decoded.Observations == nil {
+		return checkObservationPayload{}, errors.New("image check observation list is missing")
+	}
 	return decoded, nil
 }

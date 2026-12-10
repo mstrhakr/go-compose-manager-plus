@@ -98,14 +98,16 @@ func CheckWithInventory(ctx context.Context, project *types.Project, docker Runt
 		return nil, nil, errors.New("image check exceeds 4096 container copies")
 	}
 	inventory := &CheckInventory{ObservedAt: time.Now().UTC()}
+	seenCopies := make(map[string]bool, len(copies))
 	for _, container := range copies {
 		if container.OneOff == "False" {
 			byService[container.Service] = append(byService[container.Service], container)
 		}
 		if inventory != nil {
-			if container.ID == "" {
+			if container.ID == "" || seenCopies[container.ID] {
 				inventory = nil
 			} else {
+				seenCopies[container.ID] = true
 				inventory.Copies = append(inventory.Copies, InventoryCopy{Service: container.Service, ContainerID: container.ID})
 			}
 		}

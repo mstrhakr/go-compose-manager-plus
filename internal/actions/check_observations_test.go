@@ -73,4 +73,7 @@ func TestCheckObservationPayloadPreservesInventoryAndReadsLegacyRows(t *testing.
 	if err != nil || len(legacy.Observations) != 1 || legacy.Observations[0].ContainerID != "one" || legacy.Inventory != nil {
 		t.Fatalf("legacy payload = %+v, %v", legacy, err)
 	}
+	if _, err := decodeCheckObservationPayload([]byte(`{}`)); err == nil {
+		t.Fatal("accepted a payload without an observation list")
+	}
 }

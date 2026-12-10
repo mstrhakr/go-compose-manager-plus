@@ -128,6 +128,12 @@ func TestCheckInventoryRequiresAnIdentifiableSnapshot(t *testing.T) {
 		t.Fatalf("unidentified copy produced removal evidence: %+v", inventory)
 	}
 
+	docker.containers = []runtime.Container{{ID: "duplicate"}, {ID: "duplicate"}}
+	_, inventory, _ = CheckWithInventory(t.Context(), project, docker, registryStub{calls: &calls})
+	if inventory != nil {
+		t.Fatalf("duplicate copy produced removal evidence: %+v", inventory)
+	}
+
 	docker.containers = nil
 	_, inventory, err = CheckWithInventory(t.Context(), project, docker, registryStub{calls: &calls})
 	if err != nil || inventory == nil || inventory.ObservedAt.IsZero() || len(inventory.Copies) != 0 {
