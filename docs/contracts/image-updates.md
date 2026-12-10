@@ -875,7 +875,8 @@ to 24 hours of removed or replaced copy history.
 On 2026-12-10 the owner clarified that the 24-hour period starts when absence
 is first observed in a successful Docker snapshot, not at the last successful
 check. Docker unavailability alone does not establish removal or start the
-removal-history clock.
+removal-history clock. For this release, removal detection uses snapshots
+taken during image checks rather than background Docker observations.
 
 **Source provenance:** Direct standalone owner decision; no source-plugin
 replacement or evidence-retention policy is adopted.
