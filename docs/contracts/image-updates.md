@@ -872,6 +872,10 @@ separate.
 Update for a replacement from the old copy's result alone, rather than
 discarding the result or allowing Update based on it. The owner selected up
 to 24 hours of removed or replaced copy history.
+On 2026-12-10 the owner clarified that the 24-hour period starts when absence
+is first observed in a successful Docker snapshot, not at the last successful
+check. Docker unavailability alone does not establish removal or start the
+removal-history clock.
 
 **Source provenance:** Direct standalone owner decision; no source-plugin
 replacement or evidence-retention policy is adopted.
