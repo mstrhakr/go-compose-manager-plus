@@ -94,3 +94,48 @@ func TestReconcileCheckHistoryRejectsInventedAbsence(t *testing.T) {
 		t.Fatal("accepted a copy absent from its claimed inventory")
 	}
 }
+
+func TestProtectedCheckHistoryKeepsRemovalProofUntilOldRowsAreGone(t *testing.T) {
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	history := []checkHistoryBatch{
+		{jobID: "original", checkedAt: start, payload: checkObservationPayload{Observations: []CheckObservation{
+			{Service: "web", ContainerID: "a", Status: updates.Available},
+		}}},
+		{jobID: "removed", checkedAt: start.Add(time.Hour), payload: checkObservationPayload{
+			Inventory: &updates.CheckInventory{ObservedAt: start.Add(time.Hour)},
+		}},
+		{jobID: "latest", checkedAt: start.Add(2 * time.Hour)},
+	}
+	protected, err := protectedCheckHistory(history, start.Add(26*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if protected["original"] || !protected["removed"] || !protected["latest"] {
+		t.Fatalf("expired copy protection = %+v", protected)
+	}
+	protected, err = protectedCheckHistory(history[1:], start.Add(26*time.Hour))
+	if err != nil || protected["removed"] || !protected["latest"] {
+		t.Fatalf("obsolete removal proof = %+v, %v", protected, err)
+	}
+}
+
+func TestProtectedCheckHistoryKeepsRestorationProof(t *testing.T) {
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	history := []checkHistoryBatch{
+		{jobID: "original", checkedAt: start, payload: checkObservationPayload{Observations: []CheckObservation{
+			{Service: "web", ContainerID: "a", Status: updates.Available},
+		}}},
+		{jobID: "removed", checkedAt: start.Add(time.Hour), payload: checkObservationPayload{
+			Inventory: &updates.CheckInventory{ObservedAt: start.Add(time.Hour)},
+		}},
+		{jobID: "restored", checkedAt: start.Add(2 * time.Hour), payload: checkObservationPayload{
+			Inventory: &updates.CheckInventory{ObservedAt: start.Add(2 * time.Hour),
+				Copies: []updates.InventoryCopy{{Service: "web", ContainerID: "a"}}},
+		}},
+		{jobID: "latest", checkedAt: start.Add(3 * time.Hour)},
+	}
+	protected, err := protectedCheckHistory(history, start.Add(30*time.Hour))
+	if err != nil || !protected["original"] || !protected["restored"] || !protected["latest"] {
+		t.Fatalf("restored copy protection = %+v, %v", protected, err)
+	}
+}

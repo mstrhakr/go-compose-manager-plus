@@ -25,6 +25,7 @@ type reconciledCheckCopy struct {
 	prior         []retainedCheckObservation
 	removedAt     time.Time
 	removalJob    string
+	restoredJob   string
 	notReverified bool
 }
 
@@ -58,6 +59,9 @@ func reconcileCheckHistory(history []checkHistoryBatch) (map[checkCopyKey]reconc
 					continue
 				}
 				if observed[key.container] {
+					if !copy.removedAt.IsZero() {
+						copy.restoredJob = batch.jobID
+					}
 					copy.removedAt = time.Time{}
 					copy.removalJob = ""
 				} else if copy.removedAt.IsZero() {
@@ -108,6 +112,49 @@ func reconcileCheckHistory(history []checkHistoryBatch) (map[checkCopyKey]reconc
 		}
 	}
 	return copies, nil
+}
+
+// protectedCheckHistory retains the source jobs and inventory transitions
+// needed to replay current and stale copy evidence without inventing removal.
+func protectedCheckHistory(history []checkHistoryBatch, now time.Time) (map[string]bool, error) {
+	copies, err := reconcileCheckHistory(history)
+	if err != nil {
+		return nil, err
+	}
+	protected := make(map[string]bool)
+	if len(history) > 0 {
+		protected[history[len(history)-1].jobID] = true
+	}
+	expired := make(map[checkCopyKey]reconciledCheckCopy)
+	for key, copy := range copies {
+		if !copy.removedAt.IsZero() && !now.Before(copy.removedAt.Add(24*time.Hour)) {
+			expired[key] = copy
+			continue
+		}
+		protected[copy.current.jobID] = true
+		for _, prior := range copy.prior {
+			protected[prior.jobID] = true
+		}
+		if copy.removalJob != "" {
+			protected[copy.removalJob] = true
+		}
+		if copy.restoredJob != "" {
+			protected[copy.restoredJob] = true
+		}
+	}
+	for _, batch := range history {
+		for _, row := range batch.payload.Observations {
+			copy, ok := expired[checkCopyKey{service: row.Service, container: row.ContainerID}]
+			if !ok {
+				continue
+			}
+			protected[copy.removalJob] = true
+			if copy.restoredJob != "" {
+				protected[copy.restoredJob] = true
+			}
+		}
+	}
+	return protected, nil
 }
 
 func sortedReconciledCheckCopies(copies map[checkCopyKey]reconciledCheckCopy, now time.Time) []reconciledCheckCopy {
