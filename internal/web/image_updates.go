@@ -20,6 +20,7 @@ import (
 
 type imageCheckView struct {
 	Path         string
+	projectName  string
 	CSRFToken    string
 	JobID        string
 	State        string
@@ -149,26 +150,31 @@ func (server *authServer) imageCheckSnapshot(
 	if server.actions == nil || server.scheduler == nil {
 		check.Disabled = true
 		check.Reason = "The shared image-check queue is unavailable."
-		check.setBaseRevision(imageCheckRevision(settings, project.Project, "", nil))
+		check.setBaseRevision(imageCheckRevision(settings, project.Project, "", "", nil))
 		return check, actions.Job{}, false, nil
 	}
 	if server.docker == nil {
-		check.setBaseRevision(imageCheckRevision(settings, project.Project, "", nil))
+		check.setBaseRevision(imageCheckRevision(settings, project.Project, "", "", nil))
 		return check, actions.Job{}, false, nil
 	}
 	if check.Disabled {
-		check.setBaseRevision(imageCheckRevision(settings, project.Project, engineID, nil))
+		check.setBaseRevision(imageCheckRevision(settings, project.Project, engineID, "", nil))
 		return check, actions.Job{}, false, nil
 	}
 	if engineErr != nil || engineID == "" {
 		check.Disabled = true
 		check.Reason = "Docker engine identity could not be verified. Status will refresh when it is available."
-		check.setBaseRevision(imageCheckRevision(settings, project.Project, "unavailable", nil))
+		check.setBaseRevision(imageCheckRevision(settings, project.Project, "unavailable", "", nil))
 		return check, actions.Job{}, false, nil
 	}
-	job, err := server.actions.LatestCheck(ctx, project.Path, settings.Root, engineID)
+	projectName, err := discovery.ResolveProjectName(ctx, project.Root, project.Path)
+	if err != nil {
+		return check, actions.Job{}, false, fmt.Errorf("resolve current image check project name: %w", err)
+	}
+	check.projectName = projectName
+	check.setBaseRevision(imageCheckRevision(settings, project.Project, engineID, projectName, nil))
+	job, err := server.actions.LatestCheck(ctx, project.Path, settings.Root, engineID, projectName)
 	if errors.Is(err, actions.ErrJobNotFound) {
-		check.setBaseRevision(imageCheckRevision(settings, project.Project, engineID, nil))
 		return check, actions.Job{}, false, nil
 	}
 	if err != nil {
@@ -177,7 +183,7 @@ func (server *authServer) imageCheckSnapshot(
 	check.JobID = job.ID
 	check.State = actionStateLabel(job.State)
 	check.Polling = job.State == actions.Pending || job.State == actions.Running
-	check.setBaseRevision(imageCheckRevision(settings, project.Project, engineID, &job))
+	check.setBaseRevision(imageCheckRevision(settings, project.Project, engineID, projectName, &job))
 	if check.Polling {
 		if job.State == actions.Pending {
 			check.Notice = "Accepted and queued. Queueing does not mean the check has run or succeeded."
@@ -189,10 +195,10 @@ func (server *authServer) imageCheckSnapshot(
 	return check, job, true, nil
 }
 
-func imageCheckRevision(settings discovery.Settings, project discovery.Project, engineID string, job *actions.Job) string {
+func imageCheckRevision(settings discovery.Settings, project discovery.Project, engineID, projectName string, job *actions.Job) string {
 	hash := sha256.New()
-	_, _ = fmt.Fprintf(hash, "%s\x00%s\x00%s\x00%t\x00%t",
-		settings.Root, project.Root, engineID, project.Available, project.ResolutionError == "")
+	_, _ = fmt.Fprintf(hash, "%s\x00%s\x00%s\x00%s\x00%t\x00%t",
+		settings.Root, project.Root, engineID, projectName, project.Available, project.ResolutionError == "")
 	if job != nil {
 		var completedAt int64
 		if job.CompletedAt != nil {
@@ -220,7 +226,7 @@ func (check *imageCheckView) setExpiryRevision(expiresAt time.Time) {
 
 func (server *authServer) populateImageCheckResults(ctx context.Context, check *imageCheckView, job actions.Job) {
 	now := time.Now().UTC()
-	copies, expiresAt, err := server.actions.ReconciledCheckObservations(ctx, job, now)
+	copies, expiresAt, err := server.actions.ReconciledCheckObservations(ctx, job, check.projectName, now)
 	if err != nil {
 		server.logger.WarnContext(ctx, "read shared image check results", "reason", scanFailureReason(err))
 		check.Notice = "The check finished, but its results are temporarily unavailable."

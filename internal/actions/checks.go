@@ -131,16 +131,16 @@ func nullableUserID(userID string) any {
 }
 
 // LatestCheck returns the active check for a project, or its most recent
-// completed check when none is queued or running, scoped to current membership
-// and Docker engine identity.
-func (s *Store) LatestCheck(ctx context.Context, path, root, engineID string) (Job, error) {
+// completed check for the current Compose name when none is queued or running.
+func (s *Store) LatestCheck(ctx context.Context, path, root, engineID, projectName string) (Job, error) {
 	return scanJob(s.db.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM action_jobs
 		WHERE action = 'check' AND path = ? AND root = ? AND engine_id = ?
+		AND (state IN ('running', 'pending') OR project_name = ? OR project_name = '')
 		AND EXISTS (SELECT 1 FROM discovery_settings d
 			JOIN discovered_projects p ON p.root = d.root AND p.path = action_jobs.path AND p.available = 1
 			WHERE d.id = 1 AND d.root = ?)
 		ORDER BY CASE state WHEN 'running' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END,
 			CASE WHEN state = 'pending' THEN queue_position END,
 			COALESCE(completed_at_ns, created_at_ns) DESC, id DESC
-		LIMIT 1`, path, root, engineID, root))
+		LIMIT 1`, path, root, engineID, projectName, root))
 }

@@ -181,7 +181,7 @@ func TestImageCheckRegisteredProjectReadOnlyPipeline(t *testing.T) {
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Check status:") {
 		t.Fatalf("manual check status was not rendered: %d, %s", response.Code, response.Body.String())
 	}
-	waitForCheckResult(t, actionStore, path, root, "fixture-engine")
+	waitForCheckResult(t, actionStore, path, root, "example", "fixture-engine")
 	status := httptest.NewRecorder()
 	server.imageCheckStatus(status, httptest.NewRequest(http.MethodGet, "/projects/check-updates?path="+url.QueryEscape(path), nil))
 	for _, want := range []string{"Published image differs", "hidden", "No observed physical container", "sha256:" + strings.Repeat("a", 64)} {
@@ -204,12 +204,28 @@ func TestImageCheckRegisteredProjectReadOnlyPipeline(t *testing.T) {
 	if unchanged.Code != http.StatusNoContent || unchanged.Body.Len() != 0 {
 		t.Fatalf("unchanged status poll replaced the existing results: %d, %s", unchanged.Code, unchanged.Body.String())
 	}
+	renamedSource := []byte(strings.Replace(string(source), "name: example\n", "name: renamed\n", 1))
+	if err := os.WriteFile(compose, renamedSource, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	renamedPoll := httptest.NewRecorder()
+	server.imageCheckStatus(renamedPoll, httptest.NewRequest(http.MethodGet,
+		"/projects/check-updates?"+pollQuery.Encode(), nil))
+	if renamedPoll.Code != http.StatusOK ||
+		strings.Contains(renamedPoll.Body.String(), "Published image differs") ||
+		strings.Contains(renamedPoll.Body.String(), "sha256:"+strings.Repeat("a", 64)) {
+		t.Fatalf("poll after Compose rename retained old-name results: %d, %s",
+			renamedPoll.Code, renamedPoll.Body.String())
+	}
+	if err := os.WriteFile(compose, source, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if registry.calls.Load() != 1 || dockerCalls.Load() < 3 {
 		t.Fatalf("unexpected read count: registry %d, Docker %d", registry.calls.Load(), dockerCalls.Load())
 	}
 	registry.setError(updates.ErrRegistryUnavailable)
 	response = check(path)
-	waitForCheckResult(t, actionStore, path, root, "fixture-engine")
+	waitForCheckResult(t, actionStore, path, root, "example", "fixture-engine")
 	status = httptest.NewRecorder()
 	server.imageCheckStatus(status, httptest.NewRequest(http.MethodGet, "/projects/check-updates?path="+url.QueryEscape(path), nil))
 	if !strings.Contains(status.Body.String(), "Authentication, rate limits or network") ||
@@ -230,7 +246,7 @@ func TestImageCheckRegisteredProjectReadOnlyPipeline(t *testing.T) {
 	if response := check(path); response.Code != http.StatusOK {
 		t.Fatalf("invalid check was not admitted for execution-time validation = %d", response.Code)
 	}
-	failed := waitForCheckResult(t, actionStore, path, root, "fixture-engine")
+	failed := waitForCheckResult(t, actionStore, path, root, "example", "fixture-engine")
 	if failed.State != actions.Failed {
 		t.Fatalf("invalid inputs check outcome = %s", failed.State)
 	}
@@ -312,14 +328,14 @@ func waitForImageCheckJob(t *testing.T, store *actions.Store, id string) actions
 	}
 }
 
-func waitForCheckResult(t *testing.T, store *actions.Store, path, root, engineID string) actions.Job {
+func waitForCheckResult(t *testing.T, store *actions.Store, path, root, projectName, engineID string) actions.Job {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
 	for {
-		job, err := store.LatestCheck(ctx, path, root, engineID)
+		job, err := store.LatestCheck(ctx, path, root, engineID, projectName)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/compose-spec/compose-go/v2/types"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
@@ -91,7 +92,7 @@ func TestLatestCheckPrefersSharedActiveStatusThenNewestResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	latest, err := f.store.LatestCheck(f.ctx, f.path, f.root, "fixture-engine")
+	latest, err := f.store.LatestCheck(f.ctx, f.path, f.root, "fixture-engine", "example")
 	if err != nil || latest.ID != first.Job.ID || latest.State != Pending {
 		t.Fatalf("latest pending check = %+v, %v", latest, err)
 	}
@@ -99,22 +100,61 @@ func TestLatestCheckPrefersSharedActiveStatusThenNewestResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	latest, err = f.store.LatestCheck(f.ctx, f.path, f.root, "fixture-engine")
+	latest, err = f.store.LatestCheck(f.ctx, f.path, f.root, "fixture-engine", "example")
 	if err != nil || latest.ID != running.ID || latest.State != Running {
 		t.Fatalf("latest running check = %+v, %v", latest, err)
 	}
 	if err := f.store.Finish(f.ctx, running.ID, Succeeded); err != nil {
 		t.Fatal(err)
 	}
-	latest, err = f.store.LatestCheck(f.ctx, f.path, f.root, "fixture-engine")
+	latest, err = f.store.LatestCheck(f.ctx, f.path, f.root, "fixture-engine", "example")
 	if err != nil || latest.ID != first.Job.ID || latest.State != Succeeded {
 		t.Fatalf("latest completed check = %+v, %v", latest, err)
 	}
-	if _, err := f.store.LatestCheck(f.ctx, f.path, f.root, "other-engine"); !errors.Is(err, ErrJobNotFound) {
+	if _, err := f.store.LatestCheck(f.ctx, f.path, f.root, "other-engine", "example"); !errors.Is(err, ErrJobNotFound) {
 		t.Fatalf("check from a different Docker engine was visible: %v", err)
 	}
-	if _, err := f.store.LatestCheck(f.ctx, f.path, f.root+"-other", "fixture-engine"); !errors.Is(err, ErrJobNotFound) {
+	if _, err := f.store.LatestCheck(f.ctx, f.path, f.root+"-other", "fixture-engine", "example"); !errors.Is(err, ErrJobNotFound) {
 		t.Fatalf("check outside the current discovery root was visible: %v", err)
+	}
+}
+
+func TestLatestCheckHidesCompletedPriorProjectNameButKeepsSharedStatus(t *testing.T) {
+	f := newFixture(t)
+	prior, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `UPDATE action_jobs
+		SET project_name = 'old-name', state = 'succeeded', completed_at_ns = ?
+		WHERE id = ?`, time.Now().UnixNano(), prior.Job.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.LatestCheck(f.ctx, f.path, f.root, "fixture-engine", "new-name"); !errors.Is(err, ErrJobNotFound) {
+		t.Fatalf("completed prior-name check was visible: %v", err)
+	}
+
+	current, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `UPDATE action_jobs
+		SET project_name = 'new-name', state = 'succeeded', completed_at_ns = ?
+		WHERE id = ?`, time.Now().UnixNano(), current.Job.ID); err != nil {
+		t.Fatal(err)
+	}
+	latest, err := f.store.LatestCheck(f.ctx, f.path, f.root, "fixture-engine", "new-name")
+	if err != nil || latest.ID != current.Job.ID {
+		t.Fatalf("current-name check = %+v, %v", latest, err)
+	}
+
+	pending, err := f.store.EnqueueManualCheck(f.ctx, f.user.ID, f.user.AuthVersion, f.path, "fixture-engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	latest, err = f.store.LatestCheck(f.ctx, f.path, f.root, "fixture-engine", "new-name")
+	if err != nil || latest.ID != pending.Job.ID || latest.State != Pending {
+		t.Fatalf("shared pending check = %+v, %v", latest, err)
 	}
 }
 

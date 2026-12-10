@@ -168,13 +168,13 @@ func TestReconciledCheckObservationsRetainRemovedCopyUntilItsDeadline(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	copies, expiresAt, err := f.store.ReconciledCheckObservations(f.ctx, job, removedAt.Add(23*time.Hour))
+	copies, expiresAt, err := f.store.ReconciledCheckObservations(f.ctx, job, "example", removedAt.Add(23*time.Hour))
 	if err != nil || len(copies) != 1 || copies[0].Current.Observation.Status != updates.Available ||
 		!copies[0].Current.CheckedAt.Equal(firstAt) || !copies[0].RemovedAt.Equal(removedAt) ||
 		!expiresAt.Equal(removedAt.Add(24*time.Hour)) {
 		t.Fatalf("removed copy evidence = %+v, expiry=%v, err=%v", copies, expiresAt, err)
 	}
-	copies, expiresAt, err = f.store.ReconciledCheckObservations(f.ctx, job, removedAt.Add(24*time.Hour))
+	copies, expiresAt, err = f.store.ReconciledCheckObservations(f.ctx, job, "example", removedAt.Add(24*time.Hour))
 	if err != nil || len(copies) != 0 || !expiresAt.IsZero() {
 		t.Fatalf("expired copy evidence = %+v, expiry=%v, err=%v", copies, expiresAt, err)
 	}
@@ -226,7 +226,7 @@ func TestReconciledCheckObservationsHidePriorProjectNameEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	copies, expiresAt, err := f.store.ReconciledCheckObservations(f.ctx, job, currentAt)
+	copies, expiresAt, err := f.store.ReconciledCheckObservations(f.ctx, job, "renamed", currentAt)
 	if err != nil || len(copies) != 0 || !expiresAt.IsZero() {
 		t.Fatalf("prior-name evidence crossed project identity: copies=%+v expiry=%v err=%v",
 			copies, expiresAt, err)

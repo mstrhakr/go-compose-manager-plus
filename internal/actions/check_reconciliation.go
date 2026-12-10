@@ -2,7 +2,6 @@ package actions
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"sort"
@@ -198,20 +197,14 @@ func sortedReconciledCheckCopies(copies map[checkCopyKey]reconciledCheckCopy, no
 func (s *Store) ReconciledCheckObservations(
 	ctx context.Context,
 	job Job,
+	projectName string,
 	now time.Time,
 ) ([]ReconciledCheckCopy, time.Time, error) {
-	if job.Action != Check || job.Path == "" || job.Root == "" || job.EngineID == "" {
+	if job.Action != Check || job.Path == "" || job.Root == "" || job.EngineID == "" || projectName == "" {
 		return nil, time.Time{}, errors.New("image check history requires a scoped check job")
 	}
-	projectName := job.ProjectName
-	if projectName == "" {
-		err := s.db.QueryRowContext(ctx, `SELECT project_name FROM action_jobs
-			WHERE action = 'check' AND path = ? AND root = ? AND engine_id = ? AND project_name != ''
-			ORDER BY COALESCE(completed_at_ns, created_at_ns) DESC, id DESC LIMIT 1`,
-			job.Path, job.Root, job.EngineID).Scan(&projectName)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return nil, time.Time{}, fmt.Errorf("read image check history identity: %w", err)
-		}
+	if job.ProjectName != "" && job.ProjectName != projectName {
+		return nil, time.Time{}, errors.New("image check history does not match the current Compose project name")
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT j.id,
 		COALESCE(o.checked_at_ns, j.completed_at_ns, j.created_at_ns), o.payload

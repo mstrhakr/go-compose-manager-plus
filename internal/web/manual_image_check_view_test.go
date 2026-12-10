@@ -152,22 +152,25 @@ func TestImageCheckRevisionTracksVisibleScopeAndJobState(t *testing.T) {
 	settings := discovery.Settings{Root: "/projects", Revision: 4}
 	project := discovery.Project{Path: "/projects/example", Root: "/projects", Available: true}
 	job := &actions.Job{ID: "check-1", State: actions.Pending, CreatedAt: time.Unix(100, 0)}
-	revision := imageCheckRevision(settings, project, "engine-1", job)
+	revision := imageCheckRevision(settings, project, "engine-1", "example", job)
 
 	settings.Revision++
-	if got := imageCheckRevision(settings, project, "engine-1", job); got != revision {
+	if got := imageCheckRevision(settings, project, "engine-1", "example", job); got != revision {
 		t.Fatal("an internal discovery revision with unchanged visible status should not reset results")
 	}
-	if got := imageCheckRevision(settings, project, "engine-2", job); got == revision {
+	if got := imageCheckRevision(settings, project, "engine-2", "example", job); got == revision {
 		t.Fatal("a Docker engine change did not invalidate the visible status")
 	}
+	if got := imageCheckRevision(settings, project, "engine-1", "renamed", job); got == revision {
+		t.Fatal("a Compose project-name change did not invalidate the visible status")
+	}
 	project.Root = "/other"
-	if got := imageCheckRevision(settings, project, "engine-1", job); got == revision {
+	if got := imageCheckRevision(settings, project, "engine-1", "example", job); got == revision {
 		t.Fatal("a project-root change did not invalidate the visible status")
 	}
 	project.Root = settings.Root
 	job.State = actions.Running
-	if got := imageCheckRevision(settings, project, "engine-1", job); got == revision {
+	if got := imageCheckRevision(settings, project, "engine-1", "example", job); got == revision {
 		t.Fatal("a job state change did not invalidate the visible status")
 	}
 }
