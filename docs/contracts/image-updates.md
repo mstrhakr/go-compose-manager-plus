@@ -810,6 +810,10 @@ Update rather than require a new check after a configured image-target change.
 This does not decide other evidence invalidation, retry, or partial-result
 policies, and does not change the confirmed Update configuration. UPD-029
 subsequently addresses mixed service and copy results.
+On 2026-12-10 the owner clarified that when a later check successfully verifies
+the new target as current for that copy, the old target's stale result is
+removed from current results while job outcomes remain. This does not establish
+an outcome for an unverified copy or a failed new-target check.
 
 **Source provenance:** Direct standalone owner decision, not an adoption of
 source-plugin freshness policy.
