@@ -24,8 +24,13 @@ var (
 // Returned errors must be safe for application logs.
 type Executor func(context.Context, Job, *types.Project) (State, error)
 
-// CheckExecutor returns observed per-copy results; errors must be safe for logs.
-type CheckExecutor func(context.Context, Job, *types.Project) (State, []updates.Result, error)
+type CheckEvidence struct {
+	Results   []updates.Result
+	Inventory *updates.CheckInventory
+}
+
+// CheckExecutor returns observed per-copy evidence; errors must be safe for logs.
+type CheckExecutor func(context.Context, Job, *types.Project) (State, *CheckEvidence, error)
 
 // Scheduler is a single-use execution owner started by the application when Docker is configured.
 type Scheduler struct {
@@ -363,7 +368,7 @@ func (s *Scheduler) executeClaimed(ctx context.Context, job Job, project *types.
 			}
 			return executionResult{id: job.ID, err: errors.New("could not verify reserved image check context"), coordination: true, check: true}
 		}
-		outcome, rows, err := s.check(ctx, job, project)
+		outcome, evidence, err := s.check(ctx, job, project)
 		if (outcome != Succeeded && outcome != Failed) || (outcome == Succeeded && err != nil) {
 			return executionResult{id: job.ID, outcome: Unknown, err: errors.New("image check did not report a consistent observed outcome"), checkContext: &execution, check: true}
 		}
@@ -380,7 +385,12 @@ func (s *Scheduler) executeClaimed(ctx context.Context, job Job, project *types.
 			}
 			return executionResult{id: job.ID, err: errors.New("could not verify image check context after execution"), coordination: true, check: true}
 		}
-		observations, encodeErr := makeCheckObservationRecord(project, rows)
+		var rows []updates.Result
+		var inventory *updates.CheckInventory
+		if evidence != nil {
+			rows, inventory = evidence.Results, evidence.Inventory
+		}
+		observations, encodeErr := makeCheckObservationRecord(project, rows, inventory)
 		if encodeErr != nil {
 			return executionResult{id: job.ID, err: errors.New("could not record image check observations"), coordination: true, check: true}
 		}

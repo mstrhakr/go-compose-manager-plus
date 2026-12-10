@@ -14,7 +14,6 @@ import (
 
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/docker/compose/v5/pkg/api"
-	"github.com/mstrhakr/go-compose-manager-plus/internal/updates"
 )
 
 func testScheduler(t *testing.T, f *fixture, execute Executor) *Scheduler {
@@ -27,7 +26,7 @@ func testScheduler(t *testing.T, f *fixture, execute Executor) *Scheduler {
 }
 
 func testCheckExecutor(execute Executor) CheckExecutor {
-	return func(ctx context.Context, job Job, project *types.Project) (State, []updates.Result, error) {
+	return func(ctx context.Context, job Job, project *types.Project) (State, *CheckEvidence, error) {
 		state, err := execute(ctx, job, project)
 		return state, nil, err
 	}

@@ -15,7 +15,6 @@ import (
 
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
-	"github.com/mstrhakr/go-compose-manager-plus/internal/updates"
 )
 
 type updateApplierFixture struct {
@@ -68,7 +67,7 @@ func TestSchedulerRecordsPreparationWithoutApplyingContainers(t *testing.T) {
 			}
 			scheduler, err := NewScheduler(f.store, func(context.Context, Job, *types.Project) (State, error) {
 				return Unknown, errors.New("unexpected generic executor")
-			}, func(context.Context, Job, *types.Project) (State, []updates.Result, error) {
+			}, func(context.Context, Job, *types.Project) (State, *CheckEvidence, error) {
 				return Failed, nil, errors.New("unexpected check")
 			}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 			if err != nil {
@@ -248,7 +247,7 @@ func TestSchedulerPersistsPartialUpdateWithoutPausingLane(t *testing.T) {
 	applier := &updateApplierFixture{}
 	scheduler, err := NewScheduler(f.store, func(context.Context, Job, *types.Project) (State, error) {
 		return Unknown, errors.New("unexpected generic executor")
-	}, func(context.Context, Job, *types.Project) (State, []updates.Result, error) {
+	}, func(context.Context, Job, *types.Project) (State, *CheckEvidence, error) {
 		return Failed, nil, errors.New("unexpected check")
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {

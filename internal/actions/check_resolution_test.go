@@ -89,7 +89,7 @@ func TestFinishCheckRejectsDiscoveryRevisionChangeAfterValidation(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	observations, err := makeCheckObservationRecord(project, nil)
+	observations, err := makeCheckObservationRecord(project, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -19,7 +19,6 @@ import (
 	"github.com/mstrhakr/go-compose-manager-plus/internal/actions"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/auth"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
-	"github.com/mstrhakr/go-compose-manager-plus/internal/updates"
 )
 
 type blockedActionLog struct{ blocked chan struct{} }
@@ -123,7 +122,7 @@ func TestDiscoveryChangesWakeBlockedActions(t *testing.T) {
 				started <- job.ID
 				return actions.Failed, nil
 			}
-			check := func(ctx context.Context, job actions.Job, project *types.Project) (actions.State, []updates.Result, error) {
+			check := func(ctx context.Context, job actions.Job, project *types.Project) (actions.State, *actions.CheckEvidence, error) {
 				state, err := execute(ctx, job, project)
 				return state, nil, err
 			}

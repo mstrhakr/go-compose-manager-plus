@@ -33,13 +33,13 @@ type Result struct {
 }
 
 type InventoryCopy struct {
-	Service     string
-	ContainerID string
+	Service     string `json:"service"`
+	ContainerID string `json:"container_id"`
 }
 
 type CheckInventory struct {
-	ObservedAt time.Time
-	Copies     []InventoryCopy
+	ObservedAt time.Time       `json:"observed_at"`
+	Copies     []InventoryCopy `json:"copies"`
 }
 
 type Runtime interface {

@@ -16,7 +16,7 @@ type ImageCheckRuntime interface {
 // ImageCheckExecutor reads only Docker and registry metadata. Its results are
 // observations at check time; later publication must revalidate their context.
 func ImageCheckExecutor(docker ImageCheckRuntime, registry updates.ImageRegistry) CheckExecutor {
-	return func(ctx context.Context, job Job, project *types.Project) (State, []updates.Result, error) {
+	return func(ctx context.Context, job Job, project *types.Project) (State, *CheckEvidence, error) {
 		if docker == nil || registry == nil || job.Action != Check || job.EngineID == "" {
 			return Failed, nil, errors.New("image check runtime is unavailable")
 		}
@@ -24,19 +24,20 @@ func ImageCheckExecutor(docker ImageCheckRuntime, registry updates.ImageRegistry
 		if err != nil || id != job.EngineID {
 			return Failed, nil, errors.New("image check engine identity could not be verified")
 		}
-		rows, checkErr := updates.Check(ctx, project, docker, registry)
+		rows, inventory, checkErr := updates.CheckWithInventory(ctx, project, docker, registry)
 		id, err = docker.EngineID(ctx)
 		if err != nil || id != job.EngineID {
 			return Failed, nil, errors.New("image check engine identity changed or could not be verified")
 		}
+		evidence := &CheckEvidence{Results: rows, Inventory: inventory}
 		if checkErr != nil {
-			return Failed, rows, errors.New("image check did not complete")
+			return Failed, evidence, errors.New("image check did not complete")
 		}
 		for _, row := range rows {
 			if row.Status == updates.Inconclusive {
-				return Failed, rows, errors.New("image check has inconclusive results")
+				return Failed, evidence, errors.New("image check has inconclusive results")
 			}
 		}
-		return Succeeded, rows, nil
+		return Succeeded, evidence, nil
 	}
 }

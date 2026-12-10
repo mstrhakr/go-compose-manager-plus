@@ -959,7 +959,11 @@ decisions; uncovered invalidation and expiry policies remain open.
 **Source provenance:** Direct standalone owner decision; no source-plugin
 retention policy is adopted.
 
-**Enforcement:** Not yet implemented or verified.
+**Enforcement:** The queued checker can record an identifiable check-time
+inventory with its observations; legacy observation arrays remain readable.
+Reconciliation, bounded cleanup and storage-pressure handling are not yet
+implemented. Focused non-SQLite inventory and payload tests passed locally;
+SQLite-backed persistence remains to be verified in CI.
 
 ## Dependencies
 

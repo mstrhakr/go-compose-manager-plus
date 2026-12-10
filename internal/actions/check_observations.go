@@ -1,6 +1,7 @@
 package actions
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -36,7 +37,12 @@ type checkObservationRecord struct {
 	payload   []byte
 }
 
-func makeCheckObservationRecord(project *types.Project, results []updates.Result) (*checkObservationRecord, error) {
+type checkObservationPayload struct {
+	Observations []CheckObservation      `json:"observations"`
+	Inventory    *updates.CheckInventory `json:"inventory,omitempty"`
+}
+
+func makeCheckObservationRecord(project *types.Project, results []updates.Result, inventory *updates.CheckInventory) (*checkObservationRecord, error) {
 	if project == nil || len(results) > 4224 {
 		return nil, errors.New("invalid image check observation count or project")
 	}
@@ -85,7 +91,7 @@ func makeCheckObservationRecord(project *types.Project, results []updates.Result
 		}
 		rows = append(rows, row)
 	}
-	payload, err := json.Marshal(rows)
+	payload, err := json.Marshal(checkObservationPayload{Observations: rows, Inventory: inventory})
 	if err != nil {
 		return nil, fmt.Errorf("encode image check observations: %w", err)
 	}
@@ -107,9 +113,23 @@ func (s *Store) CheckObservations(ctx context.Context, jobID string) (time.Time,
 	if err != nil {
 		return time.Time{}, nil, fmt.Errorf("read image check observations: %w", err)
 	}
-	var rows []CheckObservation
-	if err := json.Unmarshal(payload, &rows); err != nil {
+	decoded, err := decodeCheckObservationPayload(payload)
+	if err != nil {
 		return time.Time{}, nil, fmt.Errorf("decode image check observations: %w", err)
 	}
-	return time.Unix(0, checkedAt).UTC(), rows, nil
+	return time.Unix(0, checkedAt).UTC(), decoded.Observations, nil
+}
+
+func decodeCheckObservationPayload(payload []byte) (checkObservationPayload, error) {
+	var decoded checkObservationPayload
+	var err error
+	if bytes.HasPrefix(bytes.TrimSpace(payload), []byte("[")) {
+		err = json.Unmarshal(payload, &decoded.Observations)
+	} else {
+		err = json.Unmarshal(payload, &decoded)
+	}
+	if err != nil {
+		return checkObservationPayload{}, err
+	}
+	return decoded, nil
 }

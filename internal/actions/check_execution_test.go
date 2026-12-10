@@ -103,6 +103,16 @@ func TestSchedulerExecutesRealCheckerWithCurrentInputs(t *testing.T) {
 		rows[0].RegistryImage != "new" || rows[0].ContainerID != "container" {
 		t.Fatalf("checker results = %+v", rows)
 	}
+	var payload []byte
+	if err := f.db.SQL.QueryRowContext(f.ctx, `SELECT payload FROM image_check_observations WHERE job_id = ?`,
+		check.Job.ID).Scan(&payload); err != nil {
+		t.Fatal(err)
+	}
+	evidence, err := decodeCheckObservationPayload(payload)
+	if err != nil || evidence.Inventory == nil || evidence.Inventory.ObservedAt.IsZero() ||
+		len(evidence.Inventory.Copies) != 1 || evidence.Inventory.Copies[0].ContainerID != "container" {
+		t.Fatalf("stored check inventory = %+v, %v", evidence.Inventory, err)
+	}
 	if _, err := f.db.SQL.ExecContext(f.ctx, `DELETE FROM action_jobs WHERE id = ?`, check.Job.ID); err == nil {
 		t.Fatal("job history cleanup discarded protected check observations")
 	}
@@ -268,9 +278,9 @@ func TestImageCheckExecutorRejectsChangedEngine(t *testing.T) {
 		docker := &changingEngineRuntime{ids: ids}
 		registry := queuedCheckRegistry{called: make(chan string, 1)}
 		project := &types.Project{Name: "example", Services: types.Services{"web": {Image: "example:one"}}}
-		outcome, rows, err := ImageCheckExecutor(docker, registry)(t.Context(), Job{Action: Check, EngineID: "fixture-engine"}, project)
-		if outcome != Failed || len(rows) != 0 || err == nil {
-			t.Fatalf("changed engine: outcome=%s rows=%+v error=%v", outcome, rows, err)
+		outcome, evidence, err := ImageCheckExecutor(docker, registry)(t.Context(), Job{Action: Check, EngineID: "fixture-engine"}, project)
+		if outcome != Failed || evidence != nil || err == nil {
+			t.Fatalf("changed engine: outcome=%s evidence=%+v error=%v", outcome, evidence, err)
 		}
 	}
 }
