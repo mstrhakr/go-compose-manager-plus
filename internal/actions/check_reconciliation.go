@@ -1,7 +1,10 @@
 package actions
 
 import (
+	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"sort"
 	"time"
 
@@ -27,6 +30,18 @@ type reconciledCheckCopy struct {
 	removalJob    string
 	restoredJob   string
 	notReverified bool
+}
+
+type RetainedCheckObservation struct {
+	Observation CheckObservation
+	CheckedAt   time.Time
+}
+
+type ReconciledCheckCopy struct {
+	Current       RetainedCheckObservation
+	Prior         []RetainedCheckObservation
+	RemovedAt     time.Time
+	NotReverified bool
 }
 
 type checkCopyKey struct {
@@ -176,4 +191,105 @@ func sortedReconciledCheckCopies(copies map[checkCopyKey]reconciledCheckCopy, no
 		result = append(result, copies[key])
 	}
 	return result
+}
+
+// ReconciledCheckObservations returns current and still-relevant per-copy
+// evidence for a completed check. The observation payload budget bounds replay.
+func (s *Store) ReconciledCheckObservations(
+	ctx context.Context,
+	job Job,
+	now time.Time,
+) ([]ReconciledCheckCopy, time.Time, error) {
+	if job.Action != Check || job.Path == "" || job.Root == "" || job.EngineID == "" {
+		return nil, time.Time{}, errors.New("image check history requires a scoped check job")
+	}
+	projectName := job.ProjectName
+	if projectName == "" {
+		err := s.db.QueryRowContext(ctx, `SELECT project_name FROM action_jobs
+			WHERE action = 'check' AND path = ? AND root = ? AND engine_id = ? AND project_name != ''
+			ORDER BY COALESCE(completed_at_ns, created_at_ns) DESC, id DESC LIMIT 1`,
+			job.Path, job.Root, job.EngineID).Scan(&projectName)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, time.Time{}, fmt.Errorf("read image check history identity: %w", err)
+		}
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT j.id,
+		COALESCE(o.checked_at_ns, j.completed_at_ns, j.created_at_ns), o.payload
+		FROM action_jobs j LEFT JOIN image_check_observations o ON o.job_id = j.id
+		WHERE j.action = 'check' AND j.path = ? AND j.root = ? AND j.engine_id = ?
+			AND (j.project_name = ? OR j.id = ?) AND (o.job_id IS NOT NULL OR j.id = ?)
+			AND j.state NOT IN ('pending', 'running')
+		ORDER BY COALESCE(o.checked_at_ns, j.completed_at_ns, j.created_at_ns), j.id`,
+		job.Path, job.Root, job.EngineID, projectName, job.ID, job.ID)
+	if err != nil {
+		return nil, time.Time{}, fmt.Errorf("read image check history: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	history := make([]checkHistoryBatch, 0)
+	for rows.Next() {
+		var batch checkHistoryBatch
+		var checkedAt int64
+		var payload []byte
+		if err := rows.Scan(&batch.jobID, &checkedAt, &payload); err != nil {
+			return nil, time.Time{}, fmt.Errorf("read image check history: %w", err)
+		}
+		batch.checkedAt = time.Unix(0, checkedAt).UTC()
+		if len(payload) == 0 {
+			batch.payload.Observations = []CheckObservation{}
+			if job.State == Unknown && batch.jobID == job.ID {
+				batch.checkedAt = now.UTC()
+			}
+		} else {
+			decoded, err := decodeCheckObservationPayload(payload)
+			if err != nil {
+				return nil, time.Time{}, fmt.Errorf("decode image check history: %w", err)
+			}
+			batch.payload = decoded
+		}
+		history = append(history, batch)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, time.Time{}, fmt.Errorf("read image check history: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, time.Time{}, fmt.Errorf("close image check history: %w", err)
+	}
+	sort.Slice(history, func(i, j int) bool {
+		if !history[i].checkedAt.Equal(history[j].checkedAt) {
+			return history[i].checkedAt.Before(history[j].checkedAt)
+		}
+		return history[i].jobID < history[j].jobID
+	})
+	copies, err := reconcileCheckHistory(history)
+	if err != nil {
+		return nil, time.Time{}, fmt.Errorf("reconcile image check history: %w", err)
+	}
+	var nextExpiry time.Time
+	for _, copy := range copies {
+		if copy.removedAt.IsZero() || copy.current.row.Status != updates.Available && len(copy.prior) == 0 {
+			continue
+		}
+		expires := copy.removedAt.Add(24 * time.Hour)
+		if expires.After(now) && (nextExpiry.IsZero() || expires.Before(nextExpiry)) {
+			nextExpiry = expires
+		}
+	}
+	internal := sortedReconciledCheckCopies(copies, now)
+	result := make([]ReconciledCheckCopy, 0, len(internal))
+	for _, copy := range internal {
+		retained := ReconciledCheckCopy{
+			Current: RetainedCheckObservation{
+				Observation: copy.current.row, CheckedAt: copy.current.checkedAt,
+			},
+			RemovedAt: copy.removedAt, NotReverified: copy.notReverified,
+		}
+		for _, prior := range copy.prior {
+			retained.Prior = append(retained.Prior, RetainedCheckObservation{
+				Observation: prior.row, CheckedAt: prior.checkedAt,
+			})
+		}
+		result = append(result, retained)
+	}
+	return result, nextExpiry, nil
 }

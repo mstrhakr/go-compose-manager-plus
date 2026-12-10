@@ -213,8 +213,10 @@ func TestImageCheckRegisteredProjectReadOnlyPipeline(t *testing.T) {
 	status = httptest.NewRecorder()
 	server.imageCheckStatus(status, httptest.NewRequest(http.MethodGet, "/projects/check-updates?path="+url.QueryEscape(path), nil))
 	if !strings.Contains(status.Body.String(), "Authentication, rate limits or network") ||
-		strings.Contains(status.Body.String(), ">Current<") || strings.Contains(status.Body.String(), "Published image differs") {
-		t.Fatalf("registry failure was not explicit: %s", status.Body.String())
+		strings.Contains(status.Body.String(), ">Current<") ||
+		!strings.Contains(status.Body.String(), "Stale - Published image differs") ||
+		!strings.Contains(status.Body.String(), "A later check did not verify this configured image target.") {
+		t.Fatalf("registry failure did not preserve stale per-copy evidence: %s", status.Body.String())
 	}
 	calls := dockerCalls.Load()
 	for _, invalid := range []string{"", filepath.Join(root, "unregistered"), root} {

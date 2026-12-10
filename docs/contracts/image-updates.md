@@ -772,8 +772,10 @@ remain undecided.
 **Source provenance:** Direct standalone owner selection, not an adoption of
 plugin result-retention policy.
 
-**Enforcement:** Not implemented or verified. Regular checks and retained list
-evidence do not yet exist.
+**Enforcement:** Completed per-copy checks now retain an earlier positive result
+as stale when a later result cannot reverify that copy. The result view preserves
+the original check time and labels the latest result as incomplete where
+applicable. Regular-check scheduling remains unimplemented.
 
 ### UPD-027: Allow Update From A Prior Positive Result After Check Failure
 
@@ -818,8 +820,10 @@ an outcome for an unverified copy or a failed new-target check.
 **Source provenance:** Direct standalone owner decision, not an adoption of
 source-plugin freshness policy.
 
-**Enforcement:** Not implemented or verified. Retained evidence and inline
-Update are not yet available.
+**Enforcement:** Observation targets hash only the configured image and
+platform. A later successful current result for the copy clears prior positives
+for earlier targets; failed or inconclusive verification preserves the old
+positive visibly stale. No Update action is offered from this result view.
 
 ### UPD-029: Preserve Successful Service Results In A Mixed Regular Check
 
@@ -853,8 +857,9 @@ partial-result behavior is adopted.
 
 **Enforcement:** The internal queued checker records job-time per-service and
 per-copy observations, including mixed results, atomically with its outcome.
-These records do not yet implement shared current-result reconciliation,
-stale presentation, retention cleanup or production scheduling.
+The shared result view reconciles those observations by physical copy and shows
+the original check time for retained stale positives. Regular scheduling
+remains unimplemented.
 
 ### UPD-030: Treat A Removed Or Replaced Copy's Evidence As History
 
@@ -885,8 +890,12 @@ taken during image checks rather than background Docker observations.
 **Source provenance:** Direct standalone owner decision; no source-plugin
 replacement or evidence-retention policy is adopted.
 
-**Enforcement:** Not implemented or verified. Shared retained evidence and
-inline Update are not yet available.
+**Enforcement:** A successful check-time Docker inventory identifies copies
+absent from the current snapshot; failed or missing inventories do not establish
+removal. Prior positive evidence for an absent copy is labeled historical and
+expires from presentation 24 hours after the first observed absence. Status
+polling refreshes at the next evidence expiry without replaying history on every
+unchanged poll. No Update action is offered from this result view.
 
 ### UPD-031: Update Result Storage Under Pressure
 
@@ -968,8 +977,33 @@ inventory with its observations; legacy observation arrays remain readable.
 Running checks reserve observation capacity before execution, and the store can
 evict unprotected observations without deleting job outcomes. When protected
 history leaves insufficient room, a pending check waits rather than consuming
-unreserved capacity. Reconciled results are not yet connected to presentation,
-and storage-pressure behavior still needs full CI verification.
+unreserved capacity. Reconciled per-copy results are connected to presentation.
+Focused non-SQLite reconciliation and UI regressions passed locally; SQLite
+storage-pressure and integration regressions await CI verification.
+
+### UPD-033: Scope Image-Check History To The Compose Project Name
+
+When a saved project keeps its folder but changes its Compose project name,
+checks under the new name use a separate image-evidence identity. The Updates
+view shows observations for the current name only; it does not carry prior-name
+positives into the current results. A successful inventory for the new name
+does not establish that old-name containers were removed and does not start
+UPD-030's 24-hour removal-history period for them. This decision covers current
+result presentation and reconciliation; it does not delete prior job outcomes
+or change same-name per-copy history behavior.
+
+**Approval:** On 2026-12-10 the owner chose to hide prior-name results from the
+current Updates view rather than show them as stale, unverified history. This
+keeps evidence from distinct Compose runtime identities from being attributed
+to the current name.
+
+**Source provenance:** Direct standalone owner decision; no source-plugin
+identity or history policy is adopted.
+
+**Enforcement:** The observation history query is scoped by saved path, root,
+engine and Compose project name. A SQLite-backed regression verifies that a
+successful new-name inventory does not display prior-name evidence or start its
+removal expiry. Hosted execution remains pending.
 
 ## Dependencies
 

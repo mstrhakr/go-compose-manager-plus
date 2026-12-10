@@ -52,9 +52,15 @@ The stack drawer's Updates tab admits authenticated, CSRF-protected manual
 checks to the same durable action queue and worker limit used by mutations.
 Checks resolve their Compose inputs when execution begins, can inspect inactive
 available stacks, and retain bounded, escaped job observations for status and
-result presentation. The status is polled across open browsers; closing the
-drawer does not cancel accepted work. Automatic regular-check scheduling,
-bounded observation cleanup and live Docker pull parity remain unverified.
+result presentation. Per-copy result reconciliation retains stale positive
+evidence with its original check time, detects removal only from a successful
+check-time Docker inventory and expires removed-copy presentation after 24
+hours. A 32 MiB payload budget protects replay evidence; checks reserve space
+before execution. The status is polled across open browsers; closing the drawer
+does not cancel accepted work. Automatic regular-check scheduling and live
+Docker pull parity remain unverified. Storage-pressure and removal-expiry
+SQLite regressions are left to CI; the local SQLite-backed test run is
+intentionally skipped.
 Manual Update uses a persisted, authenticated confirmation and the production scheduler; its
 read-only reconfirmation diff can include sensitive values for the signed-in
 administrator. Responses use no-store; the comparison and request diagnostics

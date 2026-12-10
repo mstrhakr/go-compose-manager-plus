@@ -125,10 +125,15 @@ latest status. A stale manual request is refused while a regular check is
 already running. Retry a failed check; partial results and their checked time
 remain explicit. Checking never pulls images, starts/recreates containers or
 edits project files. Automatic regular scheduling is not available yet.</p>
-<p>Image-check observations share a 32 MiB storage budget. Queued and running
-checks reserve space, and evidence needed to preserve results is protected. If
-there is not enough room, the check is refused and nothing is queued; try again
-later. Job outcomes are retained separately.</p>
+<p>Earlier positive results remain visible as stale when a later check cannot
+verify that copy or its image target. Each result keeps its original checked
+time. A successful Docker snapshot can identify removed copies; their positive
+history is shown for up to 24 hours from the first observed absence. An unknown
+inventory does not prove a copy was removed.</p>
+<p>Image-check observations share a 32 MiB storage budget. Running checks reserve
+space before execution, and evidence needed to preserve results is protected.
+If there is not enough room to start a check, it waits in the shared queue.
+Job outcomes are retained separately.</p>
 
 ## Apply a manual Update
 

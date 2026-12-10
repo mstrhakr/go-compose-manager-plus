@@ -171,6 +171,6 @@
     <summary>{{.Title}}</summary>
     <dl>{{range .Fields}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>
     {{if .Note}}<p>{{.Note}}</p>{{end}}
-  </details>{{else}}{{if .CheckedAt}}<p class="resource-details-notice">No service definitions to check.</p>{{end}}{{end}}
+  </details>{{else}}{{if .CheckedAt}}<p class="resource-details-notice">No image-check observations are available.</p>{{end}}{{end}}
 </div>
 {{end}}

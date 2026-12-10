@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/justinas/nosurf"
@@ -17,19 +19,20 @@ import (
 )
 
 type imageCheckView struct {
-	Path        string
-	CSRFToken   string
-	JobID       string
-	State       string
-	Disabled    bool
-	Polling     bool
-	Synchronize bool
-	Revision    string
-	WarnQueue   bool
-	Reason      string
-	CheckedAt   string
-	Notice      string
-	Sections    []resourceDetailSection
+	Path         string
+	CSRFToken    string
+	JobID        string
+	State        string
+	Disabled     bool
+	Polling      bool
+	Synchronize  bool
+	Revision     string
+	BaseRevision string
+	WarnQueue    bool
+	Reason       string
+	CheckedAt    string
+	Notice       string
+	Sections     []resourceDetailSection
 }
 
 func newImageCheckView(project projectView, settings discovery.Settings, token string, dockerConfigured bool) *imageCheckView {
@@ -56,46 +59,61 @@ func (check *imageCheckView) setResultsAt(results []updates.Result, err error, c
 		check.Notice = "The check did not complete. Results below are partial; retry to check all services."
 	}
 	for _, result := range results {
-		status := "Inconclusive"
-		switch result.Status {
-		case updates.Current:
-			status = "Current"
-		case updates.Available:
-			status = "Published image differs"
-		case updates.Unsupported:
-			status = "Unsupported"
-		}
-		title := result.Service
-		if result.ContainerID != "" {
-			id := result.ContainerID
-			if len(id) > 12 {
-				id = id[:12]
-			}
-			title += " / " + id
-		}
-		section := resourceDetailSection{Title: title + " - " + status, Fields: []resourceDetailField{
-			{Label: "Result", Value: status},
-			{Label: "Container ID", Value: detailValue(result.ContainerID)},
-			{Label: "Observed image ID", Value: detailValue(result.ObservedImage)},
-			{Label: "Published config ID", Value: detailValue(result.RegistryImage)},
-			{Label: "Platform", Value: detailValue(result.Platform)},
-		}}
-		if result.Problem != nil {
-			switch {
-			case errors.Is(result.Problem, updates.ErrPlatformUncertain):
-				section.Note = "The Docker pull target cannot be verified for this platform or manifest. Initial support is Linux/amd64 without variants."
-			case errors.Is(result.Problem, updates.ErrRegistryUnavailable):
-				section.Note = "Public registry metadata is unavailable. Authentication, rate limits or network access may be required. Credential management is planned but deferred."
-			case result.Status == updates.Unsupported:
-				section.Note = "Build-based or non-pullable services are not supported by this published-image checker."
-			case result.ContainerID == "" && result.RegistryImage != "":
-				section.Note = "No observed physical container image baseline. This check does not deploy missing services."
-			default:
-				section.Note = "Image metadata could not be verified. Check the image reference, Docker connectivity and retry."
-			}
-		}
-		check.Sections = append(check.Sections, section)
+		check.appendImageCheckResult(result, checkedAt, imageCheckStatusLabel(result.Status), "")
 	}
+}
+
+func imageCheckStatusLabel(status updates.Status) string {
+	switch status {
+	case updates.Current:
+		return "Current"
+	case updates.Available:
+		return "Published image differs"
+	case updates.Unsupported:
+		return "Unsupported"
+	default:
+		return "Inconclusive"
+	}
+}
+
+func (check *imageCheckView) appendImageCheckResult(result updates.Result, checkedAt time.Time, status, note string) {
+	title := result.Service
+	if result.ContainerID != "" {
+		id := result.ContainerID
+		if len(id) > 12 {
+			id = id[:12]
+		}
+		title += " / " + id
+	}
+	section := resourceDetailSection{Title: title + " - " + status, Fields: []resourceDetailField{
+		{Label: "Result", Value: status},
+		{Label: "Checked", Value: checkedAt.UTC().Format("Jan 2, 2006 15:04:05 UTC")},
+		{Label: "Container ID", Value: detailValue(result.ContainerID)},
+		{Label: "Observed image ID", Value: detailValue(result.ObservedImage)},
+		{Label: "Published config ID", Value: detailValue(result.RegistryImage)},
+		{Label: "Platform", Value: detailValue(result.Platform)},
+	}}
+	if result.Problem != nil {
+		switch {
+		case errors.Is(result.Problem, updates.ErrPlatformUncertain):
+			section.Note = "The Docker pull target cannot be verified for this platform or manifest. Initial support is Linux/amd64 without variants."
+		case errors.Is(result.Problem, updates.ErrRegistryUnavailable):
+			section.Note = "Public registry metadata is unavailable. Authentication, rate limits or network access may be required. Credential management is planned but deferred."
+		case result.Status == updates.Unsupported:
+			section.Note = "Build-based or non-pullable services are not supported by this published-image checker."
+		case result.ContainerID == "" && result.RegistryImage != "":
+			section.Note = "No observed physical container image baseline. This check does not deploy missing services."
+		default:
+			section.Note = "Image metadata could not be verified. Check the image reference, Docker connectivity and retry."
+		}
+	}
+	if note != "" {
+		if section.Note != "" {
+			section.Note += " "
+		}
+		section.Note += note
+	}
+	check.Sections = append(check.Sections, section)
 }
 
 func (server *authServer) imageCheckView(ctx context.Context, project projectView, settings discovery.Settings, token string) *imageCheckView {
@@ -131,26 +149,26 @@ func (server *authServer) imageCheckSnapshot(
 	if server.actions == nil || server.scheduler == nil {
 		check.Disabled = true
 		check.Reason = "The shared image-check queue is unavailable."
-		check.Revision = imageCheckRevision(settings, project.Project, "", nil)
+		check.setBaseRevision(imageCheckRevision(settings, project.Project, "", nil))
 		return check, actions.Job{}, false, nil
 	}
 	if server.docker == nil {
-		check.Revision = imageCheckRevision(settings, project.Project, "", nil)
+		check.setBaseRevision(imageCheckRevision(settings, project.Project, "", nil))
 		return check, actions.Job{}, false, nil
 	}
 	if check.Disabled {
-		check.Revision = imageCheckRevision(settings, project.Project, engineID, nil)
+		check.setBaseRevision(imageCheckRevision(settings, project.Project, engineID, nil))
 		return check, actions.Job{}, false, nil
 	}
 	if engineErr != nil || engineID == "" {
 		check.Disabled = true
 		check.Reason = "Docker engine identity could not be verified. Status will refresh when it is available."
-		check.Revision = imageCheckRevision(settings, project.Project, "unavailable", nil)
+		check.setBaseRevision(imageCheckRevision(settings, project.Project, "unavailable", nil))
 		return check, actions.Job{}, false, nil
 	}
 	job, err := server.actions.LatestCheck(ctx, project.Path, settings.Root, engineID)
 	if errors.Is(err, actions.ErrJobNotFound) {
-		check.Revision = imageCheckRevision(settings, project.Project, engineID, nil)
+		check.setBaseRevision(imageCheckRevision(settings, project.Project, engineID, nil))
 		return check, actions.Job{}, false, nil
 	}
 	if err != nil {
@@ -159,7 +177,7 @@ func (server *authServer) imageCheckSnapshot(
 	check.JobID = job.ID
 	check.State = actionStateLabel(job.State)
 	check.Polling = job.State == actions.Pending || job.State == actions.Running
-	check.Revision = imageCheckRevision(settings, project.Project, engineID, &job)
+	check.setBaseRevision(imageCheckRevision(settings, project.Project, engineID, &job))
 	if check.Polling {
 		if job.State == actions.Pending {
 			check.Notice = "Accepted and queued. Queueing does not mean the check has run or succeeded."
@@ -186,44 +204,68 @@ func imageCheckRevision(settings discovery.Settings, project discovery.Project, 
 	return hex.EncodeToString(hash.Sum(nil))
 }
 
+func (check *imageCheckView) setBaseRevision(revision string) {
+	check.BaseRevision = revision
+	check.Revision = revision + ".0"
+}
+
+func (check *imageCheckView) setExpiryRevision(expiresAt time.Time) {
+	check.Revision = check.BaseRevision
+	if !expiresAt.IsZero() {
+		check.Revision += "." + strconv.FormatInt(expiresAt.UnixNano(), 10)
+	} else {
+		check.Revision += ".0"
+	}
+}
+
 func (server *authServer) populateImageCheckResults(ctx context.Context, check *imageCheckView, job actions.Job) {
-	checkedAt, rows, err := server.actions.CheckObservations(ctx, job.ID)
-	if err != nil && !errors.Is(err, actions.ErrCheckObservationsNotFound) {
+	now := time.Now().UTC()
+	copies, expiresAt, err := server.actions.ReconciledCheckObservations(ctx, job, now)
+	if err != nil {
 		server.logger.WarnContext(ctx, "read shared image check results", "reason", scanFailureReason(err))
 		check.Notice = "The check finished, but its results are temporarily unavailable."
 		check.Revision = ""
 		return
 	}
-	if err == nil {
-		results := make([]updates.Result, 0, len(rows))
-		for _, row := range rows {
-			result := updates.Result{
-				Service: row.Service, ContainerID: row.ContainerID, ObservedImage: row.ObservedImage,
-				RegistryImage: row.RegistryImage, Platform: row.Platform, Status: row.Status,
+	check.setReconciledResults(copies, job, expiresAt)
+}
+
+func (check *imageCheckView) setReconciledResults(copies []actions.ReconciledCheckCopy, job actions.Job, expiresAt time.Time) {
+	var latestCheckedAt time.Time
+	for _, copy := range copies {
+		row := copy.Current.Observation
+		latestCheckedAt = maxTime(latestCheckedAt, copy.Current.CheckedAt)
+		status := imageCheckStatusLabel(row.Status)
+		note := ""
+		if !copy.RemovedAt.IsZero() {
+			if row.Status != updates.Available && len(copy.Prior) == 0 {
+				continue
 			}
-			switch row.Problem {
-			case "platform_uncertain":
-				result.Problem = updates.ErrPlatformUncertain
-			case "registry_unavailable":
-				result.Problem = updates.ErrRegistryUnavailable
-			case "unsupported":
-				result.Problem = errors.New("unsupported image target")
-			case "unverified":
-				result.Problem = errors.New("image metadata could not be verified")
-			}
-			results = append(results, result)
+			status = "Stale - " + status
+			note = "This container copy was absent from a later successful Docker snapshot. Its result is historical only."
+		} else if copy.NotReverified {
+			status = "Stale - " + status
+			note = "This result was not reverified by the latest image check."
 		}
-		check.setResultsAt(results, nil, checkedAt)
+		check.appendImageCheckResult(resultFromObservation(row), copy.Current.CheckedAt, status, note)
+		for _, prior := range copy.Prior {
+			latestCheckedAt = maxTime(latestCheckedAt, prior.CheckedAt)
+			check.appendImageCheckResult(resultFromObservation(prior.Observation), prior.CheckedAt,
+				"Stale - Published image differs", "A later check did not verify this configured image target.")
+		}
 	}
+	if job.CompletedAt != nil {
+		latestCheckedAt = maxTime(latestCheckedAt, *job.CompletedAt)
+	}
+	if !latestCheckedAt.IsZero() {
+		check.CheckedAt = latestCheckedAt.Format("Jan 2, 2006 15:04:05 UTC")
+	}
+	check.setExpiryRevision(expiresAt)
 	switch job.State {
 	case actions.Succeeded:
 		check.Notice = "The latest shared image check completed. Results are a snapshot, not download-readiness evidence."
 	case actions.Failed:
-		if err == nil {
-			check.Notice = "The check did not complete for every service. Results below are partial; retry to check all services."
-		} else {
-			check.Notice = "The check did not complete. Retry to check all services."
-		}
+		check.Notice = "The check did not complete. Results below retain prior evidence as stale where applicable; retry to check all services."
 	case actions.Unknown:
 		check.Notice = "The check outcome is unknown. Its retained observations may be incomplete."
 	case actions.Canceled:
@@ -231,9 +273,53 @@ func (server *authServer) populateImageCheckResults(ctx context.Context, check *
 	}
 }
 
+func resultFromObservation(row actions.CheckObservation) updates.Result {
+	result := updates.Result{
+		Service: row.Service, ContainerID: row.ContainerID, ObservedImage: row.ObservedImage,
+		RegistryImage: row.RegistryImage, Platform: row.Platform, Status: row.Status,
+	}
+	switch row.Problem {
+	case "platform_uncertain":
+		result.Problem = updates.ErrPlatformUncertain
+	case "registry_unavailable":
+		result.Problem = updates.ErrRegistryUnavailable
+	case "unsupported":
+		result.Problem = errors.New("unsupported image target")
+	case "unverified":
+		result.Problem = errors.New("image metadata could not be verified")
+	}
+	return result
+}
+
+func maxTime(current, next time.Time) time.Time {
+	if next.After(current) {
+		return next
+	}
+	return current
+}
+
 func unchangedImageCheckRevision(request *http.Request, check *imageCheckView) bool {
+	return unchangedImageCheckRevisionAt(request, check, time.Now())
+}
+
+func unchangedImageCheckRevisionAt(request *http.Request, check *imageCheckView, now time.Time) bool {
 	revision := request.URL.Query().Get("revision")
-	return revision != "" && check.Revision != "" && revision == check.Revision
+	base, expiry, found := strings.Cut(revision, ".")
+	if !found || revision == "" {
+		return false
+	}
+	current := check.BaseRevision
+	if current == "" {
+		current = check.Revision
+	}
+	if base != current {
+		return false
+	}
+	expiresAt, err := strconv.ParseInt(expiry, 10, 64)
+	if err != nil {
+		return false
+	}
+	return expiresAt == 0 || now.Before(time.Unix(0, expiresAt))
 }
 
 func (server *authServer) checkProjectUpdates(w http.ResponseWriter, r *http.Request) {

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	goruntime "runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -65,15 +66,22 @@ func TestImageCheckViewSynchronizesIdleAndActiveStatusWithoutUnchangedSwaps(t *t
 		t.Fatalf("idle drawer did not expose a periodic enabled status check: %s", idle)
 	}
 
-	request := httptest.NewRequest(http.MethodGet, "/projects/check-updates?path=%2Fstacks%2Fexample&revision=same-revision", nil)
-	if !unchangedImageCheckRevision(request, &imageCheckView{Revision: "same-revision"}) {
+	request := httptest.NewRequest(http.MethodGet, "/projects/check-updates?path=%2Fstacks%2Fexample&revision=same-revision.0", nil)
+	if !unchangedImageCheckRevisionAt(request, &imageCheckView{BaseRevision: "same-revision"}, time.Now()) {
 		t.Fatal("an unchanged status revision should avoid replacing the existing drawer")
 	}
 	query := request.URL.Query()
-	query.Set("revision", "older-revision")
+	query.Set("revision", "older-revision.0")
 	request.URL.RawQuery = query.Encode()
-	if unchangedImageCheckRevision(request, &imageCheckView{Revision: "same-revision"}) {
+	if unchangedImageCheckRevisionAt(request, &imageCheckView{BaseRevision: "same-revision"}, time.Now()) {
 		t.Fatal("a changed status revision should render an updated drawer")
+	}
+	expiry := time.Now().Add(time.Minute).UTC()
+	query.Set("revision", "same-revision."+strconv.FormatInt(expiry.UnixNano(), 10))
+	request.URL.RawQuery = query.Encode()
+	if !unchangedImageCheckRevisionAt(request, &imageCheckView{BaseRevision: "same-revision"}, expiry.Add(-time.Nanosecond)) ||
+		unchangedImageCheckRevisionAt(request, &imageCheckView{BaseRevision: "same-revision"}, expiry) {
+		t.Fatal("an unchanged status revision did not expire at its evidence deadline")
 	}
 
 	pending := render(&imageCheckView{
@@ -86,12 +94,57 @@ func TestImageCheckViewSynchronizesIdleAndActiveStatusWithoutUnchangedSwaps(t *t
 		!strings.Contains(pending, "disabled") || !strings.Contains(pending, "Queued") {
 		t.Fatalf("queued check did not expose a disabled, synchronized shared status: %s", pending)
 	}
+
 	completed := render(&imageCheckView{Path: "/stacks/example", State: "Succeeded", Synchronize: true, Revision: "done"})
 	if !strings.Contains(completed, `hx-trigger="every 5s"`) || !strings.Contains(completed, "Succeeded") {
 		t.Fatalf("idle completed drawer stopped synchronizing or lost its result status: %s", completed)
 	}
 	if !strings.Contains(idle, "Without JavaScript") {
 		t.Fatalf("no-JavaScript refresh guidance was missing: %s", idle)
+	}
+}
+
+func TestImageCheckRendersStaleCopyWithOriginalCheckTime(t *testing.T) {
+	checkedAt := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	failedAt := checkedAt.Add(time.Hour)
+	check := &imageCheckView{BaseRevision: "revision"}
+	check.setReconciledResults([]actions.ReconciledCheckCopy{{
+		Current: actions.RetainedCheckObservation{
+			Observation: actions.CheckObservation{Service: "web", ContainerID: "copy-a",
+				Status: "inconclusive", Problem: "registry_unavailable"},
+			CheckedAt: failedAt,
+		},
+		Prior: []actions.RetainedCheckObservation{{
+			Observation: actions.CheckObservation{Service: "web", ContainerID: "copy-a",
+				ObservedImage: "sha256:old", RegistryImage: "sha256:published",
+				Status: "available"},
+			CheckedAt: checkedAt,
+		}},
+		NotReverified: true,
+	}}, actions.Job{State: actions.Failed, CompletedAt: &failedAt}, time.Time{})
+	pages := template.Must(template.ParseFS(content, "templates/partials/*.html"))
+	var output bytes.Buffer
+	if err := pages.ExecuteTemplate(&output, "image-check", check); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"Stale - Inconclusive", "Stale - Published image differs",
+		"Dec 10, 2026 09:00:00 UTC", "Dec 10, 2026 10:00:00 UTC",
+		"did not verify this configured image target",
+	} {
+		if !strings.Contains(output.String(), want) {
+			t.Fatalf("missing %q from reconciled result: %s", want, output.String())
+		}
+	}
+	empty := &imageCheckView{BaseRevision: "revision"}
+	empty.setReconciledResults(nil, actions.Job{State: actions.Failed, CompletedAt: &failedAt}, time.Time{})
+	output.Reset()
+	if err := pages.ExecuteTemplate(&output, "image-check", empty); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.String(), "No image-check observations are available.") ||
+		strings.Contains(output.String(), "No service definitions to check.") {
+		t.Fatalf("empty failed check misrepresented missing observations: %s", output.String())
 	}
 }
 

@@ -3306,3 +3306,36 @@ regression for stale refresh and admission after a configuration reversion was
 also compiled, not executed. The newly bundled Ace
 assets retain upstream whitespace; staged whitespace checks excluded those
 byte-preserved vendor files, whose contents were verified by `npm run assets:check`.
+
+## Image-Check Storage Reservation And Per-Copy Results (2026-12-10)
+
+The storage reservation follow-up moves payload reservation and eviction from
+queue admission to check start. The `c514c54` hosted run (`48620981625`) failed
+all four Go platform jobs. Ubuntu, Windows and Apple Silicon logs identified
+three storage tests still expecting admission-time eviction/refusal; the Intel
+macOS job also failed, but its log archive could not be decoded by the CLI.
+The browser, container, contracts, docs, JavaScript, security and workflow checks
+passed. Commits `d2bcb31` and `b20051b` update those regressions to verify that
+pending admission preserves evidence, capacity-blocked checks remain pending,
+and eviction occurs only when a check starts. These commits have not yet been
+covered by a new hosted run.
+
+The working per-copy reconciliation changes replay bounded history, preserve
+original checked times for stale positives, infer removal only from successful
+check-time inventory, and expire removed-copy evidence at its approved 24-hour
+deadline. On 2026-12-10 the owner approved UPD-033: Compose project-name changes
+form a separate evidence identity, and prior-name observations are hidden from
+current results. A SQLite regression now verifies that a new-name inventory
+does not carry forward old-name positives or start their removal timer. Focused
+pure reconciliation tests and focused presentation tests
+passed locally, as did compile-only `internal/actions` and `internal/web`
+checks, `make check-contracts`, `make docs` and `git diff --check`. The
+SQLite-backed reconciliation and storage tests were intentionally not run
+locally; hosted CI verification is pending.
+
+Eight focused browser cases for storage refusal and queued-result presentation
+passed across Chromium, Firefox, WebKit and mobile Chromium. A separate local
+12-case run had one reproducible Firefox timeout in the pre-existing synthetic
+multi-drawer synchronization case; the edited browser script and that test were
+unchanged. The hosted browser check passed, but this local Firefox result remains
+unresolved. Authenticated live-Docker verification was not performed.

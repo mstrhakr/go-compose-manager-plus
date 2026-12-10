@@ -1,6 +1,7 @@
 package actions
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -134,8 +135,124 @@ func TestProtectedCheckHistoryKeepsRestorationProof(t *testing.T) {
 		}},
 		{jobID: "latest", checkedAt: start.Add(3 * time.Hour)},
 	}
+
 	protected, err := protectedCheckHistory(history, start.Add(30*time.Hour))
 	if err != nil || !protected["original"] || !protected["restored"] || !protected["latest"] {
 		t.Fatalf("restored copy protection = %+v, %v", protected, err)
+	}
+}
+
+func TestReconciledCheckObservationsRetainRemovedCopyUntilItsDeadline(t *testing.T) {
+	f := newFixture(t)
+	first, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstAt := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	insertCompletedCheck(t, f, first.Job.ID, firstAt, checkObservationPayload{
+		Observations: []CheckObservation{{Service: "web", ContainerID: "copy-a", Target: "target",
+			Status: updates.Available}},
+		Inventory: &updates.CheckInventory{ObservedAt: firstAt,
+			Copies: []updates.InventoryCopy{{Service: "web", ContainerID: "copy-a"}}},
+	})
+	second, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	removedAt := firstAt.Add(time.Hour)
+	insertCompletedCheck(t, f, second.Job.ID, removedAt, checkObservationPayload{
+		Observations: []CheckObservation{},
+		Inventory:    &updates.CheckInventory{ObservedAt: removedAt},
+	})
+	job, err := f.store.Job(f.ctx, second.Job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copies, expiresAt, err := f.store.ReconciledCheckObservations(f.ctx, job, removedAt.Add(23*time.Hour))
+	if err != nil || len(copies) != 1 || copies[0].Current.Observation.Status != updates.Available ||
+		!copies[0].Current.CheckedAt.Equal(firstAt) || !copies[0].RemovedAt.Equal(removedAt) ||
+		!expiresAt.Equal(removedAt.Add(24*time.Hour)) {
+		t.Fatalf("removed copy evidence = %+v, expiry=%v, err=%v", copies, expiresAt, err)
+	}
+	copies, expiresAt, err = f.store.ReconciledCheckObservations(f.ctx, job, removedAt.Add(24*time.Hour))
+	if err != nil || len(copies) != 0 || !expiresAt.IsZero() {
+		t.Fatalf("expired copy evidence = %+v, expiry=%v, err=%v", copies, expiresAt, err)
+	}
+}
+
+func TestReconciledCheckObservationsHidePriorProjectNameEvidence(t *testing.T) {
+	f := newFixture(t)
+	prior, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	priorAt := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	insertCompletedCheck(t, f, prior.Job.ID, priorAt, checkObservationPayload{
+		Observations: []CheckObservation{{Service: "web", ContainerID: "old-copy", Target: "target",
+			Status: updates.Available}},
+		Inventory: &updates.CheckInventory{ObservedAt: priorAt,
+			Copies: []updates.InventoryCopy{{Service: "web", ContainerID: "old-copy"}}},
+	})
+	current, _, err := f.store.EnqueueScheduledCheck(f.ctx, f.path, "fixture-engine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	currentAt := priorAt.Add(time.Hour)
+	payload, err := json.Marshal(checkObservationPayload{
+		Observations: []CheckObservation{},
+		Inventory:    &updates.CheckInventory{ObservedAt: currentAt},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := f.db.SQL.BeginTx(f.ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(f.ctx, `UPDATE action_jobs
+		SET project_name = 'renamed', state = 'succeeded', completed_at_ns = ?
+		WHERE id = ?`, currentAt.UnixNano(), current.Job.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(f.ctx, `INSERT INTO image_check_observations(job_id, checked_at_ns, payload)
+		VALUES (?, ?, ?)`, current.Job.ID, currentAt.UnixNano(), payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	job, err := f.store.Job(f.ctx, current.Job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copies, expiresAt, err := f.store.ReconciledCheckObservations(f.ctx, job, currentAt)
+	if err != nil || len(copies) != 0 || !expiresAt.IsZero() {
+		t.Fatalf("prior-name evidence crossed project identity: copies=%+v expiry=%v err=%v",
+			copies, expiresAt, err)
+	}
+}
+
+func insertCompletedCheck(t *testing.T, f *fixture, id string, checkedAt time.Time, payload checkObservationPayload) {
+	t.Helper()
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := f.db.SQL.BeginTx(f.ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(f.ctx, `UPDATE action_jobs SET project_name = 'example',
+		state = 'succeeded', completed_at_ns = ? WHERE id = ?`, checkedAt.UnixNano(), id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(f.ctx, `INSERT INTO image_check_observations(job_id, checked_at_ns, payload)
+		VALUES (?, ?, ?)`, id, checkedAt.UnixNano(), encoded); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
 	}
 }
