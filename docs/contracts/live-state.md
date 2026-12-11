@@ -1093,9 +1093,14 @@ job states rather than inferring completion from queue acceptance.
 The owner subsequently selected Activity's main view as the notification log:
 events that belong there should generate notifications. Dismissing a
 notification clears it without removing its Activity history entry. Event
-taxonomy, notification presentation and Activity-history retention remain to
-be refined. UPD-034 separately owns the approved persistent Update-completion
-notification.
+taxonomy and Activity-history retention remain to be refined. UPD-034
+separately owns the approved persistent Update-completion notification.
+
+While using the app, present a brief popup for a new notification and an unread
+badge on Activity. Provide a small top-right unread-notification button
+available throughout the authenticated app; it lets users view unread
+notifications and open them from anywhere. The exact visual design and
+read/dismissal interaction remain to refine.
 
 For future routine background image checks, add Activity entries and
 notifications for meaningful changes or failures, such as a newly available
@@ -1116,6 +1121,8 @@ The owner then described Activity's main view as the notification log and
 requested notifications for events belonging there, and selected retaining
 the history entry when its notification is dismissed. For routine background
 checks the owner chose meaningful changes or failures over every completion.
+The owner selected a brief popup and Activity unread badge, and requested a
+top-right button for viewing and opening unread notifications from anywhere.
 
 **Source provenance:** Direct standalone owner decision; no plugin queue
 implementation or history policy is adopted.
