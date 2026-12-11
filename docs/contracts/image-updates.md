@@ -1019,9 +1019,17 @@ confirmation, show the job's queued or running status and its actual final
 outcome; accepting a job is not completion. Preserve the existing
 configuration-change reconfirmation and other approved safety boundaries.
 
+When an Update finishes, notify the user in the app even if they have left the
+stack drawer. The notification links to that job's result and distinguishes
+success, partial failure, failure and unknown outcomes rather than guessing
+success. Notification persistence, dismissal, delivery across sessions and
+other action types remain to be refined; external push and email are not
+selected by this decision.
+
 **Approval:** On 2026-12-11 the owner requested only Check for updates and
 Update as the main choices, reported that completion and effects were unclear,
-and selected confirmation followed by status and outcome tracking.
+selected confirmation followed by status and outcome tracking, and selected
+an in-app completion notification linking to the Update's result.
 
 **Source provenance:** Direct standalone owner decision. This refines the
 presentation of the approved manual Update workflow, not its execution effects.
