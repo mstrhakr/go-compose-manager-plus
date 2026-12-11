@@ -11,7 +11,8 @@ import (
 func testMutationGate(t *testing.T) *MutationGate {
 	t.Helper()
 	gate := NewMutationGate()
-	if err := gate.Verify("/", []ContainerMount{{Type: "bind", Source: "/", Destination: "/"}}); err != nil {
+	root := filepath.VolumeName(t.TempDir()) + string(os.PathSeparator)
+	if err := gate.Verify(root, []ContainerMount{{Type: "bind", Source: root, Destination: root}}); err != nil {
 		t.Fatal(err)
 	}
 	return gate
@@ -27,7 +28,7 @@ func TestMutationGateRequiresIdentityMappingAndBlocksNestedRemaps(t *testing.T) 
 	mounts := []ContainerMount{
 		{Type: "bind", Source: root, Destination: root},
 		{Type: "bind", Source: t.TempDir(), Destination: nested},
-		{Type: "tmpfs", Destination: "/run"},
+		{Type: "tmpfs", Destination: filepath.Join(filepath.Dir(root), "tmpfs-mount")},
 	}
 	if err := gate.Verify(root, mounts); err != nil {
 		t.Fatal(err)
@@ -66,10 +67,11 @@ func TestMutationGateFailsClosedAndRejectsMismatchedRootMount(t *testing.T) {
 
 func TestMutationGateRootChangeWaitsForMutationAndInvalidates(t *testing.T) {
 	gate := testMutationGate(t)
+	root := gate.root
 	started, release := make(chan struct{}), make(chan struct{})
 	mutationDone := make(chan error, 1)
 	go func() {
-		mutationDone <- gate.WithMutation("/", nil, func(string, []ContainerMount) error {
+		mutationDone <- gate.WithMutation(root, nil, func(string, []ContainerMount) error {
 			close(started)
 			<-release
 			return nil

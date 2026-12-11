@@ -19,6 +19,7 @@ import (
 	"github.com/mstrhakr/go-compose-manager-plus/internal/actions"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/auth"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
 )
 
 type blockedActionLog struct{ blocked chan struct{} }
@@ -145,7 +146,10 @@ func TestDiscoveryChangesWakeBlockedActions(t *testing.T) {
 			case <-ctx.Done():
 				t.Fatal("scheduler did not report blocked action")
 			}
-			server := authServer{manager: manager, discovery: store, scheduler: scheduler, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+			server := authServer{
+				manager: manager, discovery: store, scheduler: scheduler,
+				logger: slog.New(slog.NewTextHandler(io.Discard, nil)), mutationGate: runtime.NewMutationGate(),
+			}
 			var handler http.HandlerFunc
 			form := url.Values{}
 			switch change {

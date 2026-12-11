@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -61,9 +63,11 @@ func TestInspectContainerRejectsInvalidResponse(t *testing.T) {
 func TestInspectSelfContainerMountsVerifiesIdentityAndReturnsDaemonMounts(t *testing.T) {
 	id := strings.Repeat("a", 64)
 	hostname := id[:12]
+	mountRoot := filepath.Join(filepath.VolumeName(t.TempDir())+string(os.PathSeparator), "srv", "stacks")
+	tmpfsDestination := filepath.Join(filepath.Dir(mountRoot), "run")
 	body := fmt.Sprintf(
-		`{"Id":%q,"Config":{"Hostname":%q},"State":{"Status":"running"},"Mounts":[{"Type":"bind","Source":"/srv/stacks/","Destination":"/srv/stacks/"},{"Type":"tmpfs","Source":"","Destination":"/run"}]}`,
-		id, hostname,
+		`{"Id":%q,"Config":{"Hostname":%q},"State":{"Status":"running"},"Mounts":[{"Type":"bind","Source":%q,"Destination":%q},{"Type":"tmpfs","Source":"","Destination":%q}]}`,
+		id, hostname, mountRoot+string(os.PathSeparator), mountRoot+string(os.PathSeparator), tmpfsDestination,
 	)
 	client := &Client{http: &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
 		if request.Method != http.MethodGet || request.URL.Path != "/v1.40/containers/"+hostname+"/json" {
@@ -73,8 +77,8 @@ func TestInspectSelfContainerMountsVerifiesIdentityAndReturnsDaemonMounts(t *tes
 	})}}
 	mounts, err := client.inspectContainerMounts(context.Background(), hostname)
 	if err != nil || len(mounts) != 2 ||
-		mounts[0] != (ContainerMount{Type: "bind", Source: "/srv/stacks", Destination: "/srv/stacks"}) ||
-		mounts[1] != (ContainerMount{Type: "tmpfs", Destination: "/run"}) {
+		mounts[0] != (ContainerMount{Type: "bind", Source: mountRoot, Destination: mountRoot}) ||
+		mounts[1] != (ContainerMount{Type: "tmpfs", Destination: tmpfsDestination}) {
 		t.Fatalf("mount inspection = %+v, %v", mounts, err)
 	}
 }

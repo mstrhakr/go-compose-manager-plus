@@ -17,8 +17,12 @@ fails, and reject selected Update paths that are outside or remapped.
 - `go test ./internal/actions ./cmd/server -run '^$'` passed as a compile-only
   check.
 - The Chromium first-login/dashboard browser flow passed with a 90-second test
-  timeout. Desktop and compact warning screenshots were inspected in light and
-  dark themes; the warning remained legible without horizontal overflow.
+  timeout, and the focused single-container observability preview passed after
+  scrolling its first record into view. Desktop and compact warning screenshots
+  were inspected in light and dark themes; the warning remained legible without
+  horizontal overflow.
+- `GOOS=windows GOARCH=amd64 go test -c ./internal/runtime -o /tmp/runtime-windows.test.exe`
+  passed as cross-compilation only, not native Windows test execution.
 - `go vet ./...`, `go build ./...`, `make check-contracts`, `make check-docs`,
   `make docs`, `npm run assets:check`, `make check-security`,
   `make check-container`, and `git diff --check` passed.

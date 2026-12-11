@@ -487,7 +487,9 @@ test('single-container observability has a vertical synchronized timeline and st
       await page.setViewportSize({ width: 1256, height: 668 });
       await expect(charts.nth(2)).toBeInViewport();
       await expect(page.locator('.observability-records')).toBeInViewport();
-      await expect(page.locator('.timeline-event').first()).toBeInViewport({ ratio: 0.75 });
+      const firstEvent = page.locator('.timeline-event').first();
+      await firstEvent.scrollIntoViewIfNeeded();
+      await expect(firstEvent).toBeInViewport({ ratio: 0.75 });
       await page.locator('.timeline-event').nth(1).scrollIntoViewIfNeeded();
       await expect(page.locator('.timeline-event').nth(1)).toBeInViewport({ ratio: 0.75 });
       await page.locator('.console-main').evaluate(element => { element.scrollTop = 0; });

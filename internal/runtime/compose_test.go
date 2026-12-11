@@ -95,8 +95,9 @@ func (i *testComposeIdentity) EngineID(context.Context) (string, error) {
 }
 
 func localComposeProject() *types.Project {
+	workingDir := filepath.Join(filepath.VolumeName(os.TempDir())+string(os.PathSeparator), "fixture")
 	return &types.Project{
-		Name: "example", WorkingDir: "/fixture", ComposeFiles: []string{"/fixture/compose.yaml"},
+		Name: "example", WorkingDir: workingDir, ComposeFiles: []string{filepath.Join(workingDir, "compose.yaml")},
 		Services: types.Services{"web": {
 			Name: "web",
 			ContainerSpec: types.ContainerSpec{
@@ -190,7 +191,7 @@ func TestComposeUpUsesConfirmedProjectAndNativeOptions(t *testing.T) {
 	labels := up.project.Services["web"].CustomLabels
 	if labels[api.ProjectLabel] != "example" || labels[api.ServiceLabel] != "web" ||
 		labels[api.OneoffLabel] != "False" || labels[api.VersionLabel] != api.ComposeVersion ||
-		labels[api.WorkingDirLabel] != "/fixture" || labels[api.ConfigFilesLabel] != "/fixture/compose.yaml" {
+		labels[api.WorkingDirLabel] != project.WorkingDir || labels[api.ConfigFilesLabel] != strings.Join(project.ComposeFiles, ",") {
 		t.Fatalf("Compose identity labels are missing or inconsistent: %#v", labels)
 	}
 	if project.Services["web"].CustomLabels[api.ProjectLabel] != "incorrect" {
@@ -644,7 +645,7 @@ func TestComposeSDKApplyUpdateCreatesAndStartsOnlySelectedService(t *testing.T) 
 	}
 	if createdLabels[api.ProjectLabel] != "example" || createdLabels[api.ServiceLabel] != "web" ||
 		createdLabels[api.OneoffLabel] != "False" || createdLabels[api.ContainerNumberLabel] != "1" ||
-		createdLabels[api.WorkingDirLabel] != "/fixture" || createdLabels[api.ConfigFilesLabel] != "/fixture/compose.yaml" {
+		createdLabels[api.WorkingDirLabel] != project.WorkingDir || createdLabels[api.ConfigFilesLabel] != strings.Join(project.ComposeFiles, ",") {
 		t.Fatalf("saved project did not create an identifiable Compose container: %#v", createdLabels)
 	}
 	var starts int
