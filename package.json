@@ -17,13 +17,13 @@
     "contracts:check": "node scripts/contracts.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "semver": "7.8.6",
     "yaml": "2.9.1"
   },
   "dependencies": {
-    "ace-builds": "1.43.6",
-    "ace-diff": "4.0.0",
+    "ace-builds": "1.45.2",
+    "ace-diff": "4.0.1",
     "htmx.org": "2.0.11"
   }
 }
