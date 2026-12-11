@@ -1126,8 +1126,10 @@ Expose Pause and Resume controls for the shared queue under OPS-007: pausing
 prevents new starts but lets running actions finish; resuming permits eligible
 waiting work to start. Offer Move to top for waiting jobs under OPS-009,
 without bypassing queue pause, the worker limit or earlier work on the same
-stack. Other queue controls, filtering beyond action type and the relationship
-with the rest of Activity remain to be refined.
+stack. Expose Force stop for a running job under OPS-010, with confirmation,
+a warning that partial changes may remain, and truthful stopping/uncertain
+status. Other queue controls, filtering beyond action type and the
+relationship with the rest of Activity remain to be refined.
 
 **Approval:** On 2026-12-11 the owner requested a viewable queue and selected
 Activity in the sidebar, with Queue as the page's second tab. The owner then
@@ -1145,7 +1147,8 @@ The owner selected a 30-day starting Activity-history window with a storage
 limit and requested that the duration be configurable application-wide.
 The owner also selected cancellation of waiting jobs from Queue with
 confirmation, Pause and Resume controls for the shared queue, and Move to top
-for waiting jobs.
+for waiting jobs. The owner selected the already-approved warned Force stop
+direction for running jobs in the Queue view.
 
 **Source provenance:** Direct standalone owner decision; no plugin queue
 implementation or history policy is adopted.
