@@ -124,6 +124,10 @@ func makeUpdatePreparationResult(report UpdatePreparation, err error) ([]byte, e
 		result.Reason = "application_context_unverified"
 	case errors.Is(err, runtime.ErrComposeOutcomeUncertain):
 		result.Reason = "application_uncertain"
+	case errors.Is(err, runtime.ErrDockerMutationsDisabled):
+		result.Reason = "docker_mutations_disabled"
+	case errors.Is(err, runtime.ErrDockerPathUnverified):
+		result.Reason = "docker_path_unverified"
 	default:
 		return nil, errors.New("unrecognized update preparation result")
 	}

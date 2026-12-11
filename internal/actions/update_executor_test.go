@@ -229,6 +229,47 @@ func TestComposeUpdateExecutorMarksUncertainApplication(t *testing.T) {
 	}
 }
 
+func TestComposeUpdateExecutorRecordsMutationGateFailures(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		err    error
+		reason string
+		pull   bool
+	}{
+		{"pull gate closed", runtime.ErrDockerMutationsDisabled, "docker_mutations_disabled", true},
+		{"pull path unverified", runtime.ErrDockerPathUnverified, "docker_path_unverified", true},
+		{"apply gate closed", runtime.ErrDockerMutationsDisabled, "docker_mutations_disabled", false},
+		{"apply path unverified", runtime.ErrDockerPathUnverified, "docker_path_unverified", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			web := updateCopy("one", "web", "running")
+			project := &types.Project{Name: "stack", Services: types.Services{"web": updateService("web:v1")}}
+			docker := &updateRuntimeFixture{
+				engine: "engine", snapshots: []*runtime.Snapshot{updateSnapshot(web), updateSnapshot(web)},
+				pullErr: map[string]error{},
+			}
+			applier := &updateApplierFixture{}
+			if tt.pull {
+				docker.pullErr["web:v1"] = tt.err
+			} else {
+				applier.err = tt.err
+			}
+			state, report, err := ComposeUpdateExecutor(docker, applier)(t.Context(), updateJob(), project)
+			if state != Failed || !errors.Is(err, tt.err) {
+				t.Fatalf("gate failure = %s, %v", state, err)
+			}
+			payload, err := makeUpdatePreparationResult(report, err)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var result UpdatePreparationResult
+			if err := json.Unmarshal(payload, &result); err != nil || result.Reason != tt.reason {
+				t.Fatalf("failure result = %+v, %v", result, err)
+			}
+		})
+	}
+}
+
 func TestSchedulerPersistsPartialUpdateWithoutPausingLane(t *testing.T) {
 	f := newFixture(t)
 	compose := "name: example\nservices:\n  web:\n    image: web:v1\n  worker:\n    image: worker:v1\n"
@@ -283,15 +324,79 @@ func TestUpdateResultPreservesApplicationFailureClassWithoutRawError(t *testing.
 		{runtime.ErrComposeUnsupported, "application_unsupported"},
 		{runtime.ErrComposeEngineUnverified, "application_context_unverified"},
 		{runtime.ErrComposeOutcomeUncertain, "application_uncertain"},
+		{fmt.Errorf("private path: %w", runtime.ErrDockerMutationsDisabled), "docker_mutations_disabled"},
+		{fmt.Errorf("private path: %w", runtime.ErrDockerPathUnverified), "docker_path_unverified"},
 	} {
 		payload, err := makeUpdatePreparationResult(UpdatePreparation{}, tt.err)
 		if err != nil {
 			t.Fatal(err)
 		}
+		if strings.Contains(string(payload), "private path") {
+			t.Fatal("result persisted raw error")
+		}
 		var result UpdatePreparationResult
 		if err := json.Unmarshal(payload, &result); err != nil || result.Reason != tt.want {
 			t.Fatalf("application error reason=%q, want %q; err=%v", result.Reason, tt.want, err)
 		}
+	}
+}
+
+func TestSchedulerPersistsMutationGateFailures(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		err    error
+		reason string
+		pull   bool
+	}{
+		{"pull gate closed", runtime.ErrDockerMutationsDisabled, "docker_mutations_disabled", true},
+		{"pull path unverified", runtime.ErrDockerPathUnverified, "docker_path_unverified", true},
+		{"apply gate closed", runtime.ErrDockerMutationsDisabled, "docker_mutations_disabled", false},
+		{"apply path unverified", runtime.ErrDockerPathUnverified, "docker_path_unverified", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			if err := os.WriteFile(filepath.Join(f.path, "compose.yaml"), []byte("name: example\nservices:\n  web:\n    image: web:v1\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			job := f.confirm(t, f.prepare(t, f.path, Update), "").Job
+			web := updateCopy("one", "web", "running")
+			web.Project = "example"
+			snapshot := &runtime.Snapshot{ByProject: map[string][]runtime.Container{"example": {web}}}
+			docker := &updateRuntimeFixture{
+				engine: "fixture-engine", snapshots: []*runtime.Snapshot{snapshot, snapshot},
+				pullErr: map[string]error{},
+			}
+			applier := &updateApplierFixture{}
+			if tt.pull {
+				docker.pullErr["web:v1"] = tt.err
+			} else {
+				applier.err = tt.err
+			}
+			scheduler, err := NewScheduler(f.store, func(context.Context, Job, *types.Project) (State, error) {
+				return Unknown, errors.New("unexpected generic executor")
+			}, func(context.Context, Job, *types.Project) (State, *CheckEvidence, error) {
+				return Failed, nil, errors.New("unexpected check")
+			}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := scheduler.ConfigureUpdateExecution(docker, applier); err != nil {
+				t.Fatal(err)
+			}
+			cancel, done := runScheduler(t, scheduler)
+			waitSchedulerJob(t, f, job.ID, Failed)
+			result, err := f.store.UpdatePreparationResult(f.ctx, job.ID)
+			if err != nil || result.Reason != tt.reason {
+				t.Fatalf("stored failure = %+v, %v", result, err)
+			}
+			if tt.pull && applier.calls != 0 {
+				t.Fatal("failed pull reached application")
+			}
+			cancel()
+			if err := receiveScheduler(t, done); !errors.Is(err, context.Canceled) {
+				t.Fatalf("scheduler stopped before cancellation: %v", err)
+			}
+		})
 	}
 }
 
