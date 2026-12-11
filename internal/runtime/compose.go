@@ -225,8 +225,8 @@ func (c *ComposeExecutor) ApplyUpdate(ctx context.Context, engineID string, proj
 	if c == nil || project == nil {
 		return ErrComposeEngineUnverified
 	}
-	return c.mutationGate.WithMutation(project.WorkingDir, nil, func(_ string, mounts []ContainerMount) error {
-		return c.applyUpdate(ctx, engineID, project, targets, mounts)
+	return c.mutationGate.WithMutation(project.WorkingDir, nil, func(root string, mounts []ContainerMount) error {
+		return c.applyUpdate(ctx, engineID, project, targets, root, mounts)
 	})
 }
 
@@ -235,6 +235,7 @@ func (c *ComposeExecutor) applyUpdate(
 	engineID string,
 	project *types.Project,
 	targets []UpdateService,
+	discoveryRoot string,
 	mounts []ContainerMount,
 ) error {
 	if c == nil || c.up == nil || c.identity == nil || strings.TrimSpace(engineID) == "" {
@@ -266,7 +267,7 @@ func (c *ComposeExecutor) applyUpdate(
 	for _, name := range selectedNames {
 		selectedServices[name] = services[name]
 	}
-	if err := validateUpdateFileBackedPaths(project, selectedServices, mounts); err != nil {
+	if err := validateUpdateFileBackedPaths(project, selectedServices, discoveryRoot, mounts); err != nil {
 		return err
 	}
 	sort.Strings(selectedNames)
@@ -316,7 +317,7 @@ func (c *ComposeExecutor) applyUpdate(
 	return nil
 }
 
-func validateUpdateFileBackedPaths(project *types.Project, services types.Services, mounts []ContainerMount) error {
+func validateUpdateFileBackedPaths(project *types.Project, services types.Services, discoveryRoot string, mounts []ContainerMount) error {
 	root := project.WorkingDir
 	var resolvedRoot string
 	rootResolved := false
@@ -345,7 +346,7 @@ func validateUpdateFileBackedPaths(project *types.Project, services types.Servic
 		if !pathWithinRoot(source) {
 			return unsupportedPath()
 		}
-		if !identityMappedPath(mounts, source) {
+		if !identityMappedFilePath(mounts, discoveryRoot, source) {
 			return ErrDockerPathUnverified
 		}
 		return nil

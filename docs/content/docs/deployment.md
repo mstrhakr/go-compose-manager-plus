@@ -40,8 +40,10 @@ to <code>/srv/stacks</code>. Do not remap it to a different container path such
 as <code>/projects</code>. Manual Update passes file-backed paths to the Docker
 daemon without translation and rejects selected bind, config, secret or
 credential-spec paths outside or not verifiably within the project folder,
-including paths covered by nested remapped mounts. At startup, the app inspects
-the running manager container's daemon-reported mounts and enables Docker
+including paths covered by nested remapped mounts. The discovery root must not
+traverse symlinks, and selected file-backed paths must not traverse symlinks
+below it; otherwise their host mapping cannot be verified. At startup, the app
+inspects the running manager container's daemon-reported mounts and enables Docker
 mutations only when it can verify the discovery root's identity mapping. If
 the container identity or mapping cannot be verified, the app stays available
 in read-only mode with a persistent warning; Docker mutations, including image

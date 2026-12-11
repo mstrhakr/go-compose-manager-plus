@@ -48,7 +48,10 @@ func TestLiveDockerGuardedUpdate(t *testing.T) {
 	projectName := "cmp-update-test-" + hex.EncodeToString(nonce[:])
 	imageTag := projectName + ":fixture"
 	t.Logf("fixture project: %s; image tag: %s", projectName, imageTag)
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	projectDir := filepath.Join(root, "project")
 	if err := os.Mkdir(projectDir, 0o700); err != nil {
 		t.Fatal(err)

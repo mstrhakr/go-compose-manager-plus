@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/justinas/nosurf"
@@ -83,7 +84,7 @@ func (server *authServer) saveRoot(w http.ResponseWriter, r *http.Request) {
 		if err := server.discovery.SetRoot(r.Context(), root); err != nil {
 			return false, err
 		}
-		return current.Root != root, nil
+		return current.Root != filepath.Clean(root), nil
 	})
 	if err != nil {
 		message := "Unable to save discovery root due to a storage error."

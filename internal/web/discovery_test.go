@@ -24,6 +24,47 @@ import (
 
 type blockedActionLog struct{ blocked chan struct{} }
 
+func TestSavingEquivalentDiscoveryRootKeepsMutationGateEnabled(t *testing.T) {
+	ctx := t.Context()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := auth.OpenDatabase(ctx, filepath.Join(t.TempDir(), "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.SQL.Close() })
+	manager, err := auth.NewManager(ctx, db, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := discovery.NewStore(db.SQL)
+	if err := store.SetRoot(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	gate := runtime.NewMutationGate()
+	if err := gate.Verify(root, []runtime.ContainerMount{{Type: "bind", Source: root, Destination: root}}); err != nil {
+		t.Fatal(err)
+	}
+	server := authServer{manager: manager, discovery: store, mutationGate: gate}
+	form := url.Values{"root": {root + string(os.PathSeparator)}}
+	request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	response := httptest.NewRecorder()
+	manager.SessionManager().LoadAndSave(http.HandlerFunc(server.saveRoot)).ServeHTTP(response, request)
+	if response.Code != http.StatusSeeOther {
+		t.Fatalf("save root response = %d", response.Code)
+	}
+	settings, err := store.Settings(ctx)
+	if err != nil || settings.Root != root {
+		t.Fatalf("saved root = %q, err=%v", settings.Root, err)
+	}
+	if enabled, warning := gate.Status(); !enabled || warning != "" {
+		t.Fatalf("equivalent root disabled mutation gate: enabled=%t warning=%q", enabled, warning)
+	}
+}
+
 func (log blockedActionLog) Write(data []byte) (int, error) {
 	if strings.Contains(string(data), "pending action blocked") {
 		select {

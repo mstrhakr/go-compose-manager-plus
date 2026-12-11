@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 )
 
@@ -54,6 +55,11 @@ func (g *MutationGate) Verify(root string, mounts []ContainerMount) error {
 	if err != nil || !info.IsDir() {
 		g.Disable()
 		return errors.New("discovery root is not an accessible directory")
+	}
+	resolvedRoot, err := filepath.EvalSymlinks(root)
+	if err != nil || resolvedRoot != root {
+		g.Disable()
+		return ErrDockerPathUnverified
 	}
 	if !identityMappedPath(mounts, root) {
 		g.Disable()
@@ -130,6 +136,10 @@ func (g *MutationGate) WithMutation(
 	if !g.enabled {
 		return ErrDockerMutationsDisabled
 	}
+	resolvedRoot, err := filepath.EvalSymlinks(g.root)
+	if err != nil || resolvedRoot != g.root {
+		return ErrDockerPathUnverified
+	}
 	if projectRoot != "" && (!filepath.IsAbs(projectRoot) ||
 		filepath.Clean(projectRoot) != projectRoot || !isWithinPath(g.root, projectRoot) ||
 		!identityMappedPath(g.mounts, projectRoot)) {
@@ -141,6 +151,31 @@ func (g *MutationGate) WithMutation(
 		}
 	}
 	return mutate(g.root, g.mounts)
+}
+
+func identityMappedFilePath(mounts []ContainerMount, root, path string) bool {
+	if !filepath.IsAbs(root) || !filepath.IsAbs(path) || filepath.Clean(path) != path || !isWithinPath(root, path) {
+		return false
+	}
+	relative, err := filepath.Rel(root, path)
+	if err != nil {
+		return false
+	}
+	current := root
+	if !identityMappedPath(mounts, current) {
+		return false
+	}
+	for _, component := range strings.Split(relative, string(filepath.Separator)) {
+		if component == "." {
+			continue
+		}
+		current = filepath.Join(current, component)
+		info, err := os.Lstat(current)
+		if err != nil || info.Mode()&os.ModeSymlink != 0 || !identityMappedPath(mounts, current) {
+			return false
+		}
+	}
+	return true
 }
 
 func identityMappedPath(mounts []ContainerMount, path string) bool {

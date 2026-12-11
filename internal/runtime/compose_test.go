@@ -480,7 +480,7 @@ func TestComposeApplyUpdateRejectsFileBackedPathsOutsideProjectRoot(t *testing.T
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			root, outside := t.TempDir(), t.TempDir()
+			root, outside := resolvedTempDir(t), resolvedTempDir(t)
 			project := localComposeProject()
 			project.WorkingDir = root
 			test.setup(t, project, root, outside)
@@ -510,7 +510,7 @@ func TestComposeApplyUpdateRejectsFileBackedPathsOutsideProjectRoot(t *testing.T
 }
 
 func TestComposeApplyUpdateRejectsNestedRemappedMountBeforeDocker(t *testing.T) {
-	root, hostSource := t.TempDir(), t.TempDir()
+	root, hostSource := resolvedTempDir(t), resolvedTempDir(t)
 	nested := filepath.Join(root, "nested")
 	if err := os.Mkdir(nested, 0o700); err != nil {
 		t.Fatal(err)
@@ -536,6 +536,36 @@ func TestComposeApplyUpdateRejectsNestedRemappedMountBeforeDocker(t *testing.T) 
 	err := executor.ApplyUpdate(context.Background(), "engine", project, []UpdateService{{Name: "web", Replicas: 1}})
 	if !errors.Is(err, ErrDockerPathUnverified) || up.calls != 0 {
 		t.Fatalf("nested remapped path reached Compose: err=%v calls=%d", err, up.calls)
+	}
+}
+
+func TestComposeApplyUpdateRejectsSymlinkIntoRemappedMount(t *testing.T) {
+	root, hostSource := resolvedTempDir(t), resolvedTempDir(t)
+	nested := filepath.Join(root, "nested")
+	if err := os.Mkdir(nested, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(root, "alias")
+	if err := os.Symlink(nested, alias); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	gate := NewMutationGate()
+	if err := gate.Verify(root, []ContainerMount{
+		{Type: "bind", Source: root, Destination: root},
+		{Type: "bind", Source: hostSource, Destination: nested},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	project := localComposeProject()
+	project.WorkingDir = root
+	service := project.Services["web"]
+	service.Volumes = []types.ServiceVolumeConfig{{Type: types.VolumeTypeBind, Source: alias, Target: "/data"}}
+	project.Services["web"] = service
+	up := &testComposeUp{}
+	executor := &ComposeExecutor{up: up, identity: fixedComposeIdentity("engine"), mutationGate: gate}
+	err := executor.ApplyUpdate(context.Background(), "engine", project, []UpdateService{{Name: "web", Replicas: 1}})
+	if !errors.Is(err, ErrDockerPathUnverified) || up.calls != 0 {
+		t.Fatalf("symlink into remapped mount reached Compose: err=%v calls=%d", err, up.calls)
 	}
 }
 

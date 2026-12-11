@@ -38,6 +38,10 @@ fails, and reject selected Update paths that are outside or remapped.
   Apple Silicon macOS and Intel macOS Go tests, browser, container, contracts,
   docs, JavaScript, security and workflow checks. The Windows run verifies the
   native test suite; local Windows verification was compile-only.
+- A review follow-up rejects symlinked discovery roots and symlink traversal in
+  selected file-backed paths, and checks intermediate mounts before application.
+  Focused runtime tests exercise these cases with synthetic mounts; live-Docker
+  behavior and races with external filesystem changes remain unverified.
 
 ## Larger Manual Update Comparison Modal
 
