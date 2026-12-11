@@ -1128,8 +1128,10 @@ waiting work to start. Offer Move to top for waiting jobs under OPS-009,
 without bypassing queue pause, the worker limit or earlier work on the same
 stack. Expose Force stop for a running job under OPS-010, with confirmation,
 a warning that partial changes may remain, and truthful stopping/uncertain
-status. Other queue controls, filtering beyond action type and the
-relationship with the rest of Activity remain to be refined.
+status. Defer Force start from the first Queue version; this does not remove
+OPS-009's separately approved future direction. Other queue controls, filtering
+beyond action type and the relationship with the rest of Activity remain to be
+refined.
 
 **Approval:** On 2026-12-11 the owner requested a viewable queue and selected
 Activity in the sidebar, with Queue as the page's second tab. The owner then
@@ -1148,7 +1150,8 @@ limit and requested that the duration be configurable application-wide.
 The owner also selected cancellation of waiting jobs from Queue with
 confirmation, Pause and Resume controls for the shared queue, and Move to top
 for waiting jobs. The owner selected the already-approved warned Force stop
-direction for running jobs in the Queue view.
+direction for running jobs in the Queue view, and deferred Force start from
+the first version.
 
 **Source provenance:** Direct standalone owner decision; no plugin queue
 implementation or history policy is adopted.
