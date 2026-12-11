@@ -912,7 +912,8 @@ func testHandlerWithLogger(t *testing.T, trustedProxies []netip.Prefix, logger *
 func testHandlerWithDocker(t *testing.T, trustedProxies []netip.Prefix, logger *slog.Logger, docker *runtime.Client) http.Handler {
 	t.Helper()
 	mutationGate := runtime.NewMutationGate()
-	if err := mutationGate.Verify("/", []runtime.ContainerMount{{Type: "bind", Source: "/", Destination: "/"}}); err != nil {
+	root := filepath.VolumeName(t.TempDir()) + string(os.PathSeparator)
+	if err := mutationGate.Verify(root, []runtime.ContainerMount{{Type: "bind", Source: root, Destination: root}}); err != nil {
 		t.Fatal(err)
 	}
 	docker.SetMutationGate(mutationGate)
