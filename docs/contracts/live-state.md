@@ -1124,8 +1124,10 @@ Recheck that the job is still waiting when cancellation is applied; if it has
 started, report that it was not canceled instead of implying it stopped.
 Expose Pause and Resume controls for the shared queue under OPS-007: pausing
 prevents new starts but lets running actions finish; resuming permits eligible
-waiting work to start. Other queue controls, filtering beyond action type and
-the relationship with the rest of Activity remain to be refined.
+waiting work to start. Offer Move to top for waiting jobs under OPS-009,
+without bypassing queue pause, the worker limit or earlier work on the same
+stack. Other queue controls, filtering beyond action type and the relationship
+with the rest of Activity remain to be refined.
 
 **Approval:** On 2026-12-11 the owner requested a viewable queue and selected
 Activity in the sidebar, with Queue as the page's second tab. The owner then
@@ -1142,7 +1144,8 @@ The owner selected marking an unread notification read when it is opened.
 The owner selected a 30-day starting Activity-history window with a storage
 limit and requested that the duration be configurable application-wide.
 The owner also selected cancellation of waiting jobs from Queue with
-confirmation, and selected Pause and Resume controls for the shared queue.
+confirmation, Pause and Resume controls for the shared queue, and Move to top
+for waiting jobs.
 
 **Source provenance:** Direct standalone owner decision; no plugin queue
 implementation or history policy is adopted.
