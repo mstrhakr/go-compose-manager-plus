@@ -1081,6 +1081,23 @@ and browser tests cover saving, scanning, failure preservation, navigation and
 responsive interaction; see [verification](../verification.md) for checks and
 limits. This does not implement automatic discovery or update-check scheduling.
 
+### LIVE-013: Activity Navigation Includes A Queue Tab
+
+Make the sidebar Activity section available and provide a Queue tab as the
+second tab of that page so users can view the queue. This is a navigation and
+visibility decision, not approval of queue-management controls or a complete
+activity-history design. The queue's contents and the relationship between
+active jobs and completed history remain to be refined.
+
+**Approval:** On 2026-12-11 the owner requested a viewable queue and selected
+Activity in the sidebar, with Queue as the page's second tab.
+
+**Source provenance:** Direct standalone owner decision; no plugin queue
+implementation or history policy is adopted.
+
+**Enforcement:** Not implemented or verified. The current Activity sidebar
+entry is disabled.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -1100,6 +1117,8 @@ limits. This does not implement automatic discovery or update-check scheduling.
 - Consumes [UPD-001](image-updates.md) for update-check evidence and UPD-020 for
   interval configuration in Settings; a check or prepared image is not an
   applied container update.
+- Consumes [UPD-034](image-updates.md#upd-034-clear-manual-check-and-update-entry-points)
+  for clear manual Update entry points and truthful status and outcome tracking.
 - Consumes [ACT](stack-actions.md) for stack-action effects; presentation
   does not alter action scope or execution policy.
 - Consumed by the [prototype plan](../planning/README.md#local-prototype-contract-triage).

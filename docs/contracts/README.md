@@ -33,6 +33,11 @@ description of every implementation detail or a substitute for tests.
 | [LIVE](live-state.md) | Dashboard home and live delivery | Draft; bounded observability decisions implemented with local regression evidence; LIVE-001/003 resolution-aware following approved on 2026-12-02 and initial presentation amended on 2026-12-03 to require JavaScript and shell-first loading for signed-in pages; implementation/verification tracked separately; LIVE-005/006/007 on-demand logs, separate activity, LIVE-009 stack output viewer and unique associated-stack navigation implemented with current signed-in project access and exact manager-visible folder-path association approved 2026-12-08; manual Update progress and LIVE-010 diff are in progress, with full-value authenticated comparison approved on 2026-12-08; general action controls and real-Docker verification remain absent; LIVE-012 categorized Settings/discovery-control placement approved but unimplemented, LIVE-008 future cross-stack logs requested; other delivery and native-platform verification remain unresolved or unverified |
 | [AUTH](authentication.md) | App login and shared authentication boundary | Draft; AUTH-001 through AUTH-006 approved within stated scope; local-auth/dashboard-shell slice partially implemented and verified on `feat/local-auth`; OIDC, recovery, detailed security cases and Compose operations remain deferred or unverified |
 
+On 2026-12-11 the owner approved the bounded [UPD-034](image-updates.md#upd-034-clear-manual-check-and-update-entry-points)
+two-action Update entry flow and [LIVE-013](live-state.md#live-013-activity-navigation-includes-a-queue-tab)
+Activity queue-tab placement. Neither is implemented or verified; queue contents
+and controls need further refinement.
+
 The owner also authorized bounded [LIVE-011 replacement numeric history](live-state.md#live-011-numeric-history-across-proven-container-replacements)
 and [granular Observability loading](live-state.md#granular-loading-amendment-2026-12-04)
 on 2026-12-04. Implementation and verification remain separate from approval.

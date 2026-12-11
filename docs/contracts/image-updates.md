@@ -1011,6 +1011,25 @@ history regression passed in hosted CI run `48626314369` on `ecc9c0c`; the
 lookup and polling regressions passed in hosted CI run `48634781079` on
 `94ffa55`.
 
+### UPD-034: Clear Manual Check And Update Entry Points
+
+Offer Check for updates and Update as the two main update actions. Choosing
+Update opens a clear confirmation rather than immediately executing it. After
+confirmation, show the job's queued or running status and its actual final
+outcome; accepting a job is not completion. Preserve the existing
+configuration-change reconfirmation and other approved safety boundaries.
+
+**Approval:** On 2026-12-11 the owner requested only Check for updates and
+Update as the main choices, reported that completion and effects were unclear,
+and selected confirmation followed by status and outcome tracking.
+
+**Source provenance:** Direct standalone owner decision. This refines the
+presentation of the approved manual Update workflow, not its execution effects.
+
+**Enforcement:** Not yet implemented or verified. The current drawer exposes
+Prepare Update and Queue Update as separate steps and has a separate output
+section. The owner's reported update outcome has not been established.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted identity and Compose
