@@ -13,6 +13,25 @@ an exhaustive inventory, fresh forum audit or source implementation review.
 | Compose Specification | Local `/code/compose-spec`, `3a4a6995e4a971f6173dff9130cb3e38e6738651` | Clean worktree at the bounded 2026-11-19 reading of Compose files, include, build Git contexts and deploy purpose. Not a complete spec audit; network/volume chapters remain to inspect for those workstreams. No sibling files changed. |
 | VM script | Pending upload to `scratch/` | Not supplied or inspected. No inferred storage format, credential handling, operations or deployment model. |
 
+## Daemon Host Paths
+
+Consulted 2026-12-11 for RES-010. The local Compose Specification checkout was
+at `3a4a6995e4a971f6173dff9130cb3e38e6738651`; `container_spec.md`'s bind-mount
+section states that relative host paths are resolved from the Compose file's
+parent for local deployments. Docker's [bind-mount
+documentation](https://docs.docker.com/engine/storage/bind-mounts/) states
+that bind mounts target the daemon host, not the client.
+
+Comparative product references, not standalone requirements:
+
+- [Dockge's Compose file](https://raw.githubusercontent.com/louislam/dockge/master/compose.yaml)
+  requires a full stack path and identical host/container paths.
+- [Komodo's Compose deployment docs](https://komo.do/docs/deploy/compose)
+  specify a target server and its Compose run directory.
+- [Portainer's relative-path docs](https://docs.portainer.io/portainer-documentation/3.0-sts/advanced/relative-paths)
+  describe staging a Git repository under an explicit filesystem base and
+  setting Compose's working directory there.
+
 Template source at a published fixed revision:
 <https://github.com/mstrhakr/go-template/tree/f281859b8c912ab7e251c7b2a6ddcaf6e663393b>.
 The source repositories retain their own ownership; nothing in this product

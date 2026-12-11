@@ -6,7 +6,8 @@ weight = 7
 
 **Status:** Draft / RES-002 through RES-005 adopted as portable approved-source
 outcomes; RES-001 native naming and RES-006 native prototype selection approved;
-identity/adoption edge cases and env/profile details awaiting review
+RES-010 bounds path-backed manual Update; broader identity/adoption and
+env/profile details awaiting review
 
 **Baseline:** 2026-11-19, product `68ab9d2`; source plugin
 `10e9179cbb0331fb956a0b60ba671e477a74638e`. Source worktree has unrelated
@@ -206,6 +207,39 @@ snapshot rollback as future work that can be deferred.
 **Enforcement:** Not implemented or verified. Resource/history association and
 reclamation evidence still require technical design and outcome tests.
 
+### RES-010: Manual Update Uses Identity-Mounted Project Paths
+
+The bounded manual Update path supports file-backed sources only when the
+managed project root is available at the same absolute path in the manager and
+on the Docker daemon host. Do not translate host/container paths. Before
+recreating a selected service, reject host-file-backed paths outside that
+project's resolved working directory, including bind mount sources and
+file-backed configs, secrets, or credential specifications. If a selected
+path cannot be established as inside the project root, refuse application
+before calling Compose. Image preparation may already have completed; it does
+not authorize a container change.
+
+The operator must configure an identity mount for the discovery root. The
+current Docker-socket interface cannot prove that the manager's project-root
+mount is identical on the daemon host; the application check enforces
+in-model path containment, not the deployment's mount configuration. A
+misconfigured root mount remains unsupported and must not be presented as
+automatically detected. Explicit host/container mappings and paths outside
+the managed project root are deferred.
+
+**Approval:** On 2026-12-11 the owner selected the same-absolute-path policy
+for the initial manual Update scope: require an identity-mounted project root
+and block file-backed paths outside it. This does not approve path translation,
+remote-daemon path mapping, or path behavior for other actions.
+
+**Source evidence:** The Compose Specification's local bind-mount rules resolve
+relative host paths from the Compose file's parent; Docker documents that bind
+mounts are created on the daemon host, not the client. See the [source
+register](../planning/sources.md#daemon-host-paths) for the consulted revisions
+and external references.
+
+**Enforcement:** Not implemented or verified.
+
 ## Dependencies
 
 - Consumed by [PROJ](project-membership.md) for identifying selected projects;
@@ -225,6 +259,8 @@ reclamation evidence still require technical design and outcome tests.
   Action/update effects are not owned by resolution.
 - Consumed by [UPD](image-updates.md) for explicit Compose options overriding
   conflicting manager preferences under RES-007.
+- Consumed by [UPD-018](image-updates.md#upd-018-guarded-running-copy-and-dependency-application)
+  for path-gated manual Update application under RES-010.
 - Also consumed by [GIT](git-stacks.md) for shared identity/input outcomes;
   future Git acquisition/revision/credential policy stays with GIT. No Git
   default, source ownership or plugin migration compatibility is adopted here.
@@ -258,8 +294,9 @@ Adopted outcomes, not yet implemented as product behavior:
   produce an explicit limitation, not fallback to a different project config or
   suppression of applicable native `COMPOSE_FILE` behavior.
 
-Pending: other identity ambiguity/collision handling, native-name changes, overrides/path anchors,
-include/environment resolution, profiles, changed queued inputs and host paths.
+Pending: other identity ambiguity/collision handling, native-name changes,
+overrides/path anchors, include/environment resolution, profiles, changed
+queued inputs and host-path behavior beyond the bounded manual Update scope.
 
 ## Decisions
 
@@ -276,8 +313,12 @@ include/environment resolution, profiles, changed queued inputs and host paths.
   project `.env` interpolation without inheriting the manager process environment.
   This bounded choice does not settle broader environment controls or establish
   equivalence with an external Compose invocation.
-- No source runtime code or tests were imported, and no management
-  implementation is authorized by this record.
+- 2026-12-11: Owner selected the same-absolute-path policy for file-backed
+  paths in bounded manual Update (RES-010). The daemon-host identity mount is
+  an operator deployment requirement that the current socket interface cannot
+  verify; paths outside the resolved project root must be rejected.
+- No source runtime code or tests were imported. This record does not authorize
+  implementation beyond individually approved standalone requirements.
 
 ## Verification
 

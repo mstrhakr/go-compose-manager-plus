@@ -1015,7 +1015,8 @@ lookup and polling regressions passed in hosted CI run `48634781079` on
 
 - Depends on [RES](project-resolution.md) for accepted identity and Compose
   inputs, including RES-007's explicit Compose-option precedence over manager
-  preferences; target selection and environment details still need review.
+  preferences and RES-010's same-path gate for file-backed manual Update
+  application; other target selection and environment details still need review.
 - Consumed by [LIVE](live-state.md) for eventual presentation of update evidence.
   Checking and downloaded-image readiness must not be presented as an applied
   container update.
