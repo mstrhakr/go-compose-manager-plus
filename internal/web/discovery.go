@@ -74,7 +74,18 @@ func (server *authServer) saveRoot(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid discovery form", http.StatusBadRequest)
 		return
 	}
-	if err := server.discovery.SetRoot(r.Context(), r.FormValue("root")); err != nil {
+	root := r.FormValue("root")
+	err := server.mutationGate.ChangeRoot(func() (bool, error) {
+		current, err := server.discovery.Settings(r.Context())
+		if err != nil {
+			return false, err
+		}
+		if err := server.discovery.SetRoot(r.Context(), root); err != nil {
+			return false, err
+		}
+		return current.Root != root, nil
+	})
+	if err != nil {
 		message := "Unable to save discovery root due to a storage error."
 		if errors.Is(err, discovery.ErrInvalidRoot) {
 			message = "Enter an absolute application-visible discovery root."

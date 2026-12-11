@@ -70,7 +70,12 @@ func TestLiveDockerGuardedUpdate(t *testing.T) {
 		}
 		return out
 	}
+	mutationGate := runtime.NewMutationGate()
+	if err := mutationGate.Verify(root, []runtime.ContainerMount{{Type: "bind", Source: root, Destination: root}}); err != nil {
+		t.Fatal(err)
+	}
 	client := runtime.NewClient(socket)
+	client.SetMutationGate(mutationGate)
 	engineID, err := client.EngineID(ctx)
 	if err != nil {
 		t.Fatalf("verify fixture engine: %v", err)
@@ -252,7 +257,7 @@ func TestLiveDockerGuardedUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	applier, err := runtime.NewComposeExecutor(socket)
+	applier, err := runtime.NewComposeExecutor(socket, mutationGate)
 	if err != nil {
 		t.Fatal(err)
 	}

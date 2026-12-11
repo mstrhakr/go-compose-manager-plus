@@ -55,6 +55,7 @@
       <form action="/logout" method="post"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button class="text-button" type="submit">Sign out</button></form>
     </div>
   </header>
+  {{if .MutationWarning}}<aside class="mutation-warning" role="alert"><strong>Docker mutations disabled</strong><span>{{.MutationWarning}}</span></aside>{{end}}
   <div class="console-body{{if .LoadingShell}} workspace-loading-shell{{end}}{{if eq .View "settings"}} settings-layout{{else if eq .View "observability"}} inventory-layout observability-layout{{else if ne .View "dashboard"}} inventory-layout{{end}}">
     <nav class="console-rail" aria-label="Main navigation" id="main-navigation">
       <a class="rail-item{{if eq .View "dashboard"}} selected{{end}}" href="/" {{if eq .View "dashboard"}}aria-current="page"{{end}} aria-label="Overview" title="Overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h7V3H3v10Zm0 8h7v-5H3v5Zm11 0h7V11h-7v10Zm0-18v5h7V3h-7Z"/></svg><span class="rail-label">Overview</span></a>

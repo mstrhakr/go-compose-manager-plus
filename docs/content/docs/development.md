@@ -80,13 +80,21 @@ dependencies and unreferenced project resources, pins each selected service to
 its observed replica count, forces <code>pull_policy: never</code>, and refuses
 unsupported selected services before calling SDK Up. Both operations add
 Compose identity labels to a copy, not the saved snapshot. The Update boundary
-does not independently establish eligibility or exclude races from external
+also rejects selected bind, file-backed config/secret and credential-spec paths
+that are unresolved or outside the resolved project working directory. Startup
+inspects the manager container's actual daemon-reported mounts and gates image
+pulls and Compose mutations on an identity-mapped discovery root. If inspection
+or mapping verification fails, the server remains available with a persistent
+read-only warning. Selected file-backed paths are also checked against nested
+mount mappings before Compose runs. Changing the discovery root invalidates
+the gate until restart. This boundary does not exclude races from external
 Docker clients. Production startup configures the guarded executor and starts
 the scheduler when Docker is configured. The stack Updates tab exposes manual
 Update preparation and confirmation; general Up/Down controls and automatic
 regular-check scheduling remain unavailable. Run
 <code>go test -race ./internal/runtime ./internal/actions -run '^TestCompose'</code>
-for the fake-engine and guard tests; they are not live Docker validation.</p>
+for the fake-engine and guard tests; they do not prove live daemon mount
+identity or native Docker behavior.</p>
 <p>Internal Update preparation is separate from native Up. It reads the saved
 project, records initially running physical copies, prepares supported images,
 and rechecks the complete per-service replica sets. A service with mixed

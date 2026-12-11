@@ -22,7 +22,7 @@
           <input type="hidden" name="return_to" value="/settings/projects">
           <label for="discovery-root">Discovery root (application-visible path)</label>
           <input id="discovery-root" name="root" value="{{.Root}}" placeholder="/projects" required>
-          <p class="metrics-help">Mount the projects directory read-only. Resolution uses the project-local .env, not the manager's environment, and may differ from an external Compose invocation.</p>
+          <p class="metrics-help">Mount the projects directory read-only at the same absolute path on the Docker host and in the manager (for example, /srv/stacks:/srv/stacks). At startup, the manager checks Docker-reported mounts; if it cannot verify this mapping, Docker mutations stay disabled and a warning remains visible until restart. Changing the discovery root also requires a restart. Manual Update rejects file-backed paths outside a project folder or covered by a nested remapped mount. Resolution uses the project-local .env, not the manager's environment.</p>
           <button class="primary-button" type="submit">Save root</button>
         </form>
         <form action="/discovery/scan" method="post">

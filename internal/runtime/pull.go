@@ -38,6 +38,15 @@ var (
 // must enforce Compose policies, engine binding, and any required verification.
 // An uncertain outcome must not be reported as a successful preparation.
 func (c *Client) PullImage(ctx context.Context, image, platform string) error {
+	if c == nil {
+		return ErrDockerMutationsDisabled
+	}
+	return c.mutationGate.WithMutation("", nil, func(string, []ContainerMount) error {
+		return c.pullImage(ctx, image, platform)
+	})
+}
+
+func (c *Client) pullImage(ctx context.Context, image, platform string) error {
 	ref, err := name.ParseReference(image)
 	if err != nil {
 		return errors.New("invalid Docker image reference")

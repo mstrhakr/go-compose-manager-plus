@@ -126,6 +126,9 @@ test('first login forces password setup before protected dashboard and works on 
     });
     try {
       await page.goto('/containers/observability');
+      const mutationWarning = page.locator('.mutation-warning');
+      await expect(mutationWarning).toBeVisible();
+      await expect(mutationWarning).toContainText(/read-only mode/i);
       await expect(page.getByText('Loading containers...', { exact: true })).toBeVisible();
       await expect(page.locator('[data-live-page]')).toBeVisible();
       await expect(page.getByRole('heading', { name: 'CPU usage', exact: true })).toBeVisible();
@@ -135,6 +138,7 @@ test('first login forces password setup before protected dashboard and works on 
         await page.emulateMedia({ colorScheme: theme });
         for (const [label, width, height] of [['desktop', 1366, 900], ['compact', 390, 844]]) {
           await page.setViewportSize({ width, height });
+          await page.screenshot({ path: `test-results/mount-gate-warning-${label}-${theme}.png` });
           await page.screenshot({ path: `test-results/workspace-loading-${label}-${theme}.png` });
         }
       }
@@ -146,7 +150,7 @@ test('first login forces password setup before protected dashboard and works on 
     await expect(page.locator('[data-live-page]')).toBeVisible();
     await page.unroute('**/containers/observability/inventory**');
     await expect(page.locator('[data-live-toggle]')).toBeVisible();
-    await expect(page.getByRole('alert')).toContainText('Docker names and filters are unavailable');
+    await expect(page.locator('[data-inventory-status][role="alert"]')).toContainText('Docker names and filters are unavailable');
 
     let initialFailures = 0;
     await page.route('**/containers/observability/inventory**', route => {
@@ -177,6 +181,7 @@ test('first login forces password setup before protected dashboard and works on 
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await expect(page.locator('.mutation-warning')).toContainText(/read-only mode/i);
     await expect(page.getByRole('heading', { name: 'Observability settings' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Settings categories' }).getByRole('link', { name: 'Containers' })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByText('Disabled; no background metrics collection', { exact: false })).toBeVisible();
@@ -260,7 +265,7 @@ test('first login forces password setup before protected dashboard and works on 
     await expect(page.getByRole('status').filter({ hasText: 'Observability preferences saved' })).toBeVisible();
     await stats.getByRole('radio', { name: 'Medium', exact: true }).press('Space');
     await page.getByRole('button', { name: 'Save observability preferences' }).click();
-    await expect(page.getByRole('alert')).toContainText('Configure a Docker socket');
+    await expect(page.locator('.form-error')).toContainText('Configure a Docker socket');
     await stats.getByRole('radio', { name: 'Off', exact: true }).press('Space');
     await page.setViewportSize({ width: 375, height: 812 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -295,7 +300,7 @@ test('first login forces password setup before protected dashboard and works on 
     await page.keyboard.press('Tab');
     await expect(page.getByRole('button', { name: 'Save root' })).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('alert')).toContainText('Enter an absolute application-visible discovery root');
+    await expect(page.locator('.form-error')).toContainText('Enter an absolute application-visible discovery root');
     await page.getByLabel('Discovery root (application-visible path)').fill(root);
     await page.getByRole('button', { name: 'Save root' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Discovery root saved' })).toBeVisible();

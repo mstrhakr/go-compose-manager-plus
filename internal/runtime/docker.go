@@ -43,8 +43,9 @@ type Snapshot struct {
 }
 
 type Client struct {
-	http   *http.Client
-	stream *http.Client
+	http         *http.Client
+	stream       *http.Client
+	mutationGate *MutationGate
 }
 
 func NewClient(socket string) *Client {
@@ -63,6 +64,12 @@ func NewClient(socket string) *Client {
 		Timeout:       5 * time.Second,
 		CheckRedirect: noRedirect,
 	}, stream: &http.Client{Transport: transport, CheckRedirect: noRedirect}}
+}
+
+func (c *Client) SetMutationGate(gate *MutationGate) {
+	if c != nil {
+		c.mutationGate = gate
+	}
 }
 
 // Snapshot uses only the Docker Engine container-list endpoint.

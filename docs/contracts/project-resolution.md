@@ -251,8 +251,9 @@ and external references.
 **Enforcement:** The manager-visible path-containment guard is implemented and
 has focused fake-Compose regressions. Daemon-reported self-mount inspection,
 global Docker-mutation gating, the persistent warning and nested-mount checks
-are not yet implemented; RES-010 is therefore not fully enforced. Current
-tests do not establish daemon-host identity. See
+are implemented with focused synthetic runtime/web tests and responsive-browser
+evidence. Live Docker inspection and mutation refusal on a misconfigured
+running deployment remain unverified, so RES-010 is not fully verified. See
 [verification](../verification.md#res-010-same-path-manual-update-gate).
 
 ## Dependencies

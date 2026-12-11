@@ -420,7 +420,13 @@ func TestPrepareUpdateUsesDockerPullAndSnapshotBoundaries(t *testing.T) {
 	t.Cleanup(func() { _ = server.Close() })
 	project := &types.Project{Name: "stack", Services: types.Services{"web": updateService("web")},
 		DisabledServices: types.Services{"worker": updateService("worker")}}
-	report, err := PrepareUpdate(t.Context(), updateJob(), project, runtime.NewClient(socket))
+	docker := runtime.NewClient(socket)
+	gate := runtime.NewMutationGate()
+	if err := gate.Verify("/", []runtime.ContainerMount{{Type: "bind", Source: "/", Destination: "/"}}); err != nil {
+		t.Fatal(err)
+	}
+	docker.SetMutationGate(gate)
+	report, err := PrepareUpdate(t.Context(), updateJob(), project, docker)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -475,7 +481,13 @@ func TestPrepareUpdateUsesLocalPolicyDockerBoundaries(t *testing.T) {
 	web.PullPolicy, app.PullPolicy, worker.PullPolicy = "missing", "if_not_present", "never"
 	project := &types.Project{Name: "stack", Services: types.Services{"web": web, "app": app},
 		DisabledServices: types.Services{"worker": worker}}
-	report, err := PrepareUpdate(t.Context(), updateJob(), project, runtime.NewClient(socket))
+	docker := runtime.NewClient(socket)
+	gate := runtime.NewMutationGate()
+	if err := gate.Verify("/", []runtime.ContainerMount{{Type: "bind", Source: "/", Destination: "/"}}); err != nil {
+		t.Fatal(err)
+	}
+	docker.SetMutationGate(gate)
+	report, err := PrepareUpdate(t.Context(), updateJob(), project, docker)
 	if err != nil || report.ApplicationBlocked ||
 		!reflect.DeepEqual(report.Services, []UpdateServicePreparation{
 			{Service: "app", Status: ImagePrepared}, {Service: "web", Status: ImagePrepared},

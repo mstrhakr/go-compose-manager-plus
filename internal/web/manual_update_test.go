@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"html/template"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/mstrhakr/go-compose-manager-plus/internal/actions"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
 )
 
 func TestManualUpdateReconfirmationRequiresInitializedEscapedDiff(t *testing.T) {
@@ -29,6 +32,38 @@ func TestManualUpdateReconfirmationRequiresInitializedEscapedDiff(t *testing.T) 
 		strings.Contains(rendered, "<script>alert(1)</script>") ||
 		!strings.Contains(rendered, "&lt;/textarea&gt;&lt;script&gt;") {
 		t.Fatalf("reconfirmation did not require a safe initialized comparison: %s", rendered)
+	}
+}
+
+func TestManualUpdateIsDisabledWhenDockerMutationGateIsClosed(t *testing.T) {
+	project := projectView{Project: discovery.Project{
+		Path: "/projects/example", Root: "/projects", Available: true, Active: true,
+	}}
+	view := newManualUpdateView(project, discovery.Settings{Root: "/projects"}, "csrf-token", true, false)
+	pages := template.Must(template.ParseFS(content, "templates/partials/*.html"))
+	var output bytes.Buffer
+	if err := pages.ExecuteTemplate(&output, "manual-update", view); err != nil {
+		t.Fatal(err)
+	}
+	rendered := output.String()
+	if view.Reason == "" || !strings.Contains(rendered, `disabled>Prepare Update</button>`) ||
+		!strings.Contains(rendered, "Docker mutations are disabled") {
+		t.Fatalf("read-only Update control was not visibly disabled: %s", rendered)
+	}
+}
+
+func TestReadOnlyWarningPersistsAcrossAuthenticatedShellViews(t *testing.T) {
+	pages := template.Must(template.ParseFS(content, "templates/*.html", "templates/partials/*.html"))
+	server := authServer{pages: pages, mutationGate: runtime.NewMutationGate()}
+	for _, view := range []string{"dashboard", "projects", "containers", "observability", "settings"} {
+		response := httptest.NewRecorder()
+		server.render(response, pageData{Title: "Test", View: view, Username: "operator", Initial: "O"})
+		body := response.Body.String()
+		if response.Code != http.StatusOK || strings.Count(body, `class="mutation-warning"`) != 1 ||
+			!strings.Contains(body, `role="alert"`) ||
+			!strings.Contains(body, "Docker mutations disabled") {
+			t.Errorf("%s shell missing persistent read-only warning: %d %s", view, response.Code, body)
+		}
 	}
 }
 

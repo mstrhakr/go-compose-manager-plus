@@ -11,6 +11,7 @@ import (
 	"github.com/justinas/nosurf"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/actions"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
 )
 
 type manualUpdateView struct {
@@ -37,7 +38,7 @@ type manualUpdateReplacement struct {
 	CreatedAt string
 }
 
-func newManualUpdateView(project projectView, settings discovery.Settings, token string, available bool) *manualUpdateView {
+func newManualUpdateView(project projectView, settings discovery.Settings, token string, available, mutationsAllowed bool) *manualUpdateView {
 	view := &manualUpdateView{Path: project.Path, CSRFToken: token, Stage: "ready"}
 	switch {
 	case project.Root != settings.Root:
@@ -48,6 +49,8 @@ func newManualUpdateView(project projectView, settings discovery.Settings, token
 		view.Reason = "Scan again and resolve the project's Compose inputs before preparing an Update."
 	case !available:
 		view.Reason = "Docker actions are unavailable. Configure Docker and refresh project details."
+	case !mutationsAllowed:
+		view.Reason = "Docker mutations are disabled until the manager's discovery-root host mapping is verified and the manager is restarted."
 	}
 	return view
 }
@@ -89,8 +92,9 @@ func (server *authServer) prepareProjectUpdate(w http.ResponseWriter, r *http.Re
 		http.Error(w, "Project is not registered. Scan the current discovery root.", http.StatusNotFound)
 		return
 	}
+	mutationsAllowed, _ := server.mutationGate.Status()
 	view := newManualUpdateView(*selected, settings, nosurf.Token(r),
-		server.docker != nil && server.actions != nil && server.scheduler != nil)
+		server.docker != nil && server.actions != nil && server.scheduler != nil, mutationsAllowed)
 	if view.Reason != "" {
 		server.renderFragment(w, "manual-update", view)
 		return
@@ -177,6 +181,14 @@ func (server *authServer) confirmProjectUpdate(w http.ResponseWriter, r *http.Re
 		server.renderFragment(w, "manual-update", view)
 		return
 	}
+	mutationsAllowed, warning := server.mutationGate.Status()
+	if !mutationsAllowed {
+		view := manualConfirmationView(confirmation, nosurf.Token(r), "error")
+		view.Notice = warning
+		view.Error = true
+		server.renderFragment(w, "manual-update", view)
+		return
+	}
 	engineID, err := server.currentUpdateEngineID(r.Context())
 	if err != nil {
 		server.logger.WarnContext(r.Context(), "verify Docker identity for manual Update", "reason", scanFailureReason(err))
@@ -198,7 +210,12 @@ func (server *authServer) confirmProjectUpdate(w http.ResponseWriter, r *http.Re
 		http.Error(w, "A valid pending action must be selected for replacement.", http.StatusBadRequest)
 		return
 	}
-	admission, err := server.actions.Confirm(r.Context(), confirmation, replaceID)
+	var admission actions.Admission
+	err = server.mutationGate.WithMutation("", nil, func(string, []runtime.ContainerMount) error {
+		var confirmErr error
+		admission, confirmErr = server.actions.Confirm(r.Context(), confirmation, replaceID)
+		return confirmErr
+	})
 	if err != nil {
 		var changed *actions.ConfigurationChangedError
 		if errors.As(err, &changed) {
@@ -413,6 +430,8 @@ func manualUpdateErrorMessage(err error) string {
 		return "Protected action history is full. No Update was queued and existing work was not replaced."
 	case errors.Is(err, actions.ErrUpdateResultBudget):
 		return "Update result storage is temporarily full. No Update was queued."
+	case errors.Is(err, runtime.ErrDockerMutationsDisabled), errors.Is(err, runtime.ErrDockerPathUnverified):
+		return "Docker mutations are disabled because the discovery-root host mapping could not be verified. No Update was queued."
 	default:
 		return "The Update could not be prepared or queued. No action was reported as accepted; refresh project details and retry."
 	}

@@ -22,9 +22,13 @@ parent for local deployments. Docker's [bind-mount
 documentation](https://docs.docker.com/engine/storage/bind-mounts/) states
 that bind mounts target the daemon host, not the client. The
 [Engine API v1.40 reference](https://docs.docker.com/reference/api/engine/version/v1.40/)
-documents container inspection; the daemon-reported inspection response
-includes the mounts actually used by that container. This is stronger evidence
-for an active mount map than parsing deployment YAML.
+documents container inspection. Its [v1.40 OpenAPI
+schema](https://docs.docker.com/reference/api/engine/version/v1.40.yaml)
+defines the inspect response's `Mounts` as `MountPoint` entries with `Type`,
+`Source` and `Destination`; bind-mount `Source` is the host path and
+`Destination` is the path inside the container. `tmpfs` has no source path.
+This daemon-reported active mount map is stronger evidence than parsing
+deployment YAML.
 
 Comparative product references, not standalone requirements:
 

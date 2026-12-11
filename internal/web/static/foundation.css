@@ -213,6 +213,9 @@ form:not(.settings-enhanced) .metrics-profile-picker:has([data-metrics-profile][
 .form-error, .discovery-notice { margin: .75rem 0; padding: .75rem; font-size: .8rem; line-height: 1.45; overflow-wrap: anywhere; }
 .form-error { color: var(--danger); background: var(--danger-bg); border-left: 3px solid var(--danger); }
 .discovery-notice { color: var(--text); background: var(--blue-soft); border-left: 3px solid var(--blue); }
+.mutation-warning { display: flex; gap: .75rem; align-items: baseline; padding: .65rem 1rem; color: var(--danger); background: var(--danger-bg); border-bottom: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); font-size: .8rem; line-height: 1.45; }
+.mutation-warning strong { flex: 0 0 auto; }
+.mutation-warning span { overflow-wrap: anywhere; }
 .auth-footnote { margin: 1.8rem 0 0; padding-top: 1rem; color: var(--muted); border-top: 1px solid var(--border); font-size: .75rem; }
 .account-label { display: flex; justify-content: space-between; margin: 1.25rem 0 0; padding: .8rem .9rem; color: var(--muted); background: var(--raised); border-radius: 4px; font-size: .78rem; }
 .account-label strong { color: var(--text); }

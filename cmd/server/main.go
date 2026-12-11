@@ -79,9 +79,32 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if err := authManager.Bootstrap(ctx, cfg.BootstrapUsername, cfg.BootstrapPassword); err != nil {
 		return fmt.Errorf("initialize administrator: %w", err)
 	}
+	discoveryStore := discovery.NewStore(database.SQL)
+	mutationGate := runtime.NewMutationGate()
 	var docker *runtime.Client
 	if cfg.DockerSocket != "" {
 		docker = runtime.NewClient(cfg.DockerSocket)
+		docker.SetMutationGate(mutationGate)
+		settings, settingsErr := discoveryStore.Settings(ctx)
+		switch {
+		case settingsErr != nil:
+			logger.WarnContext(ctx, "Docker mutations remain disabled because discovery settings could not be verified",
+				"reason", "settings_unavailable")
+		case settings.Root == "":
+			logger.WarnContext(ctx, "Docker mutations remain disabled until a discovery root is configured",
+				"reason", "root_unconfigured")
+		default:
+			verifyContext, cancelVerify := context.WithTimeout(ctx, 5*time.Second)
+			mounts, inspectErr := docker.InspectSelfContainerMounts(verifyContext)
+			cancelVerify()
+			if inspectErr == nil {
+				inspectErr = mutationGate.Verify(settings.Root, mounts)
+			}
+			if inspectErr != nil {
+				logger.WarnContext(ctx, "Docker mutations remain disabled because the manager mount could not be verified",
+					"reason", "verification_failed", "error", inspectErr)
+			}
+		}
 	}
 	actionStore, err := actions.OpenStore(ctx, database.SQL)
 	if err != nil {
@@ -135,7 +158,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	var schedulerFailed <-chan struct{}
 	var schedulerErrors <-chan error
 	if docker != nil {
-		composeExecutor, err := runtime.NewComposeExecutor(cfg.DockerSocket)
+		composeExecutor, err := runtime.NewComposeExecutor(cfg.DockerSocket, mutationGate)
 		if err != nil {
 			return fmt.Errorf("initialize Compose action executor: %w", err)
 		}
@@ -193,7 +216,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}()
 	server := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           web.Handler(authManager, discovery.NewStore(database.SQL), metricsSettings, collector, cfg.PublicURL, cfg.TrustedProxyRanges, logger, docker, actionStore, scheduler, outputStore),
+		Handler:           web.Handler(authManager, discoveryStore, metricsSettings, collector, cfg.PublicURL, cfg.TrustedProxyRanges, logger, docker, actionStore, scheduler, outputStore, mutationGate),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      45 * time.Second, // Exceeds the 35-second image-check deadline.

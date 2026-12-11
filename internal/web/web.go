@@ -33,6 +33,7 @@ type pageData struct {
 	Projects             []projectView
 	RuntimeMessage       string
 	RuntimeState         string
+	MutationWarning      string
 	InventoryReady       bool
 	LoadingShell         bool
 	HistoryLoading       bool
@@ -86,21 +87,22 @@ func (project projectView) ActivationStatus() string {
 	return "Inactive"
 }
 
-func Handler(manager *auth.Manager, store *discovery.Store, metricsSettings *metrics.SettingsStore, collector *metrics.Collector, publicURL *url.URL, trustedProxies []netip.Prefix, logger *slog.Logger, docker *runtime.Client, actionStore *actions.Store, scheduler *actions.Scheduler, outputStore *actions.OutputStore) http.Handler {
+func Handler(manager *auth.Manager, store *discovery.Store, metricsSettings *metrics.SettingsStore, collector *metrics.Collector, publicURL *url.URL, trustedProxies []netip.Prefix, logger *slog.Logger, docker *runtime.Client, actionStore *actions.Store, scheduler *actions.Scheduler, outputStore *actions.OutputStore, mutationGate *runtime.MutationGate) http.Handler {
 	pages := template.Must(template.ParseFS(content, "templates/*.html", "templates/partials/*.html"))
 	assets, err := fs.Sub(content, "static")
 	if err != nil {
 		panic(err)
 	}
-	if manager == nil || store == nil || metricsSettings == nil || collector == nil || publicURL == nil || logger == nil {
-		panic("authenticated web handler requires auth manager and public origin")
+	if manager == nil || store == nil || metricsSettings == nil || collector == nil || publicURL == nil ||
+		logger == nil || mutationGate == nil {
+		panic("authenticated web handler requires application stores, origin, logger and mutation gate")
 	}
 	mux := http.NewServeMux()
 	server := &authServer{
 		manager: manager, discovery: store, metricsSettings: metricsSettings,
 		collector: collector, pages: pages, publicURL: publicURL,
 		trustedProxies: trustedProxies, logger: logger, docker: docker,
-		actions: actionStore, scheduler: scheduler, output: outputStore,
+		actions: actionStore, scheduler: scheduler, output: outputStore, mutationGate: mutationGate,
 	}
 	server.registerRoutes(mux)
 	static := http.StripPrefix("/static/", http.FileServerFS(assets))

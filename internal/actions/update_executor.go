@@ -63,7 +63,8 @@ func ComposeUpdateExecutor(docker UpdateRuntime, applier UpdateApplier) UpdateEx
 			if errors.Is(err, runtime.ErrComposeOutcomeUncertain) {
 				return Unknown, report, err
 			}
-			if errors.Is(err, runtime.ErrComposeUnsupported) || errors.Is(err, runtime.ErrComposeEngineUnverified) {
+			if errors.Is(err, runtime.ErrComposeUnsupported) || errors.Is(err, runtime.ErrComposeEngineUnverified) ||
+				errors.Is(err, runtime.ErrDockerMutationsDisabled) || errors.Is(err, runtime.ErrDockerPathUnverified) {
 				return Failed, report, err
 			}
 			return Unknown, report, runtime.ErrComposeOutcomeUncertain

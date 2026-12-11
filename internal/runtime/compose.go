@@ -40,10 +40,11 @@ type UpdateService struct {
 // ComposeExecutor exposes native Up and a narrowed SDK boundary for Update.
 // The caller owns confirmation, eligibility, scheduling and the saved snapshot.
 type ComposeExecutor struct {
-	up       composeUpAPI
-	newUp    func(api.EventProcessor) (composeUpAPI, error)
-	identity composeEngineIdentity
-	client   *client.Client
+	up           composeUpAPI
+	newUp        func(api.EventProcessor) (composeUpAPI, error)
+	identity     composeEngineIdentity
+	client       *client.Client
+	mutationGate *MutationGate
 }
 
 type composeProgressKey struct{}
@@ -85,9 +86,12 @@ func (c *composeCLI) ConfigFile() *configfile.ConfigFile { return c.config }
 func (c *composeCLI) CurrentContext() string             { return command.DefaultContextName }
 
 // NewComposeExecutor binds both SDK calls and identity checks to one Unix socket.
-func NewComposeExecutor(socket string) (*ComposeExecutor, error) {
+func NewComposeExecutor(socket string, mutationGate *MutationGate) (*ComposeExecutor, error) {
 	if !filepath.IsAbs(socket) || filepath.Clean(socket) != socket {
 		return nil, errors.New("Compose execution requires a clean absolute Docker socket path")
+	}
+	if mutationGate == nil {
+		return nil, errors.New("Compose execution requires a Docker mutation gate")
 	}
 	// Compose mutations can take longer than the read-only client's header timeout.
 	httpClient := &http.Client{
@@ -127,7 +131,10 @@ func NewComposeExecutor(socket string) (*ComposeExecutor, error) {
 	if err != nil {
 		return nil, errors.Join(errors.New("could not initialize Compose execution"), engine.Close())
 	}
-	return &ComposeExecutor{up: service, newUp: newUp, identity: NewClient(socket), client: engine}, nil
+	return &ComposeExecutor{
+		up: service, newUp: newUp, identity: NewClient(socket), client: engine,
+		mutationGate: mutationGate,
+	}, nil
 }
 
 func (c *ComposeExecutor) Close() error {
@@ -146,6 +153,15 @@ func (c *ComposeExecutor) Close() error {
 // Initial support is limited to already-local images with explicit pull_policy:
 // never. Docker Compose's SDK may otherwise consult Docker Desktop credentials.
 func (c *ComposeExecutor) Up(ctx context.Context, engineID string, project *types.Project, forceRecreate, wait bool) error {
+	if c == nil || project == nil {
+		return ErrComposeEngineUnverified
+	}
+	return c.mutationGate.WithMutation(project.WorkingDir, nil, func(_ string, _ []ContainerMount) error {
+		return c.runUp(ctx, engineID, project, forceRecreate, wait)
+	})
+}
+
+func (c *ComposeExecutor) runUp(ctx context.Context, engineID string, project *types.Project, forceRecreate, wait bool) error {
 	if c == nil || c.up == nil || c.identity == nil || strings.TrimSpace(engineID) == "" {
 		return ErrComposeEngineUnverified
 	}
@@ -206,6 +222,21 @@ func (c *ComposeExecutor) Up(ctx context.Context, engineID string, project *type
 // ApplyUpdate reconciles only services whose complete running replica set was
 // verified by the caller immediately before this call.
 func (c *ComposeExecutor) ApplyUpdate(ctx context.Context, engineID string, project *types.Project, targets []UpdateService) error {
+	if c == nil || project == nil {
+		return ErrComposeEngineUnverified
+	}
+	return c.mutationGate.WithMutation(project.WorkingDir, nil, func(_ string, mounts []ContainerMount) error {
+		return c.applyUpdate(ctx, engineID, project, targets, mounts)
+	})
+}
+
+func (c *ComposeExecutor) applyUpdate(
+	ctx context.Context,
+	engineID string,
+	project *types.Project,
+	targets []UpdateService,
+	mounts []ContainerMount,
+) error {
 	if c == nil || c.up == nil || c.identity == nil || strings.TrimSpace(engineID) == "" {
 		return ErrComposeEngineUnverified
 	}
@@ -230,6 +261,13 @@ func (c *ComposeExecutor) ApplyUpdate(ctx context.Context, engineID string, proj
 		}
 		replicas[target.Name] = target.Replicas
 		selectedNames = append(selectedNames, target.Name)
+	}
+	selectedServices := make(types.Services, len(selectedNames))
+	for _, name := range selectedNames {
+		selectedServices[name] = services[name]
+	}
+	if err := validateUpdateFileBackedPaths(project, selectedServices, mounts); err != nil {
+		return err
 	}
 	sort.Strings(selectedNames)
 
@@ -276,6 +314,88 @@ func (c *ComposeExecutor) ApplyUpdate(ctx context.Context, engineID string, proj
 		return ErrComposeOutcomeUncertain
 	}
 	return nil
+}
+
+func validateUpdateFileBackedPaths(project *types.Project, services types.Services, mounts []ContainerMount) error {
+	root := project.WorkingDir
+	var resolvedRoot string
+	rootResolved := false
+	pathWithinRoot := func(source string) bool {
+		if !filepath.IsAbs(root) || !filepath.IsAbs(source) {
+			return false
+		}
+		if !rootResolved {
+			var err error
+			resolvedRoot, err = filepath.EvalSymlinks(root)
+			if err != nil {
+				return false
+			}
+			rootResolved = true
+		}
+		resolvedSource, err := filepath.EvalSymlinks(source)
+		if err != nil || !isWithinPath(root, source) || !isWithinPath(resolvedRoot, resolvedSource) {
+			return false
+		}
+		return true
+	}
+	unsupportedPath := func() error {
+		return fmt.Errorf("%w: selected service has a file-backed path outside or not verifiably within the resolved project root", ErrComposeUnsupported)
+	}
+	verifyPath := func(source string) error {
+		if !pathWithinRoot(source) {
+			return unsupportedPath()
+		}
+		if !identityMappedPath(mounts, source) {
+			return ErrDockerPathUnverified
+		}
+		return nil
+	}
+
+	for _, service := range services {
+		for _, volume := range service.Volumes {
+			if volume.Type == types.VolumeTypeBind {
+				if err := verifyPath(volume.Source); err != nil {
+					return err
+				}
+			}
+		}
+		for _, reference := range service.Configs {
+			config, exists := project.Configs[reference.Source]
+			if !exists {
+				return unsupportedPath()
+			}
+			if file := types.FileObjectConfig(config).File; file != "" {
+				if err := verifyPath(file); err != nil {
+					return err
+				}
+			}
+		}
+		for _, reference := range service.Secrets {
+			secret, exists := project.Secrets[reference.Source]
+			if !exists {
+				return unsupportedPath()
+			}
+			if file := types.FileObjectConfig(secret).File; file != "" {
+				if err := verifyPath(file); err != nil {
+					return err
+				}
+			}
+		}
+		if service.CredentialSpec != nil && service.CredentialSpec.File != "" {
+			if err := verifyPath(service.CredentialSpec.File); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func isWithinPath(root, path string) bool {
+	relative, err := filepath.Rel(root, path)
+	if err != nil || relative == ".." {
+		return false
+	}
+	return !strings.HasPrefix(relative, ".."+string(filepath.Separator))
 }
 
 func composeIdentityLabels(project *types.Project, name string, service types.ServiceConfig) types.ServiceConfig {

@@ -35,6 +35,7 @@ type authServer struct {
 	trustedProxies  []netip.Prefix
 	logger          *slog.Logger
 	docker          *runtime.Client
+	mutationGate    *runtime.MutationGate
 	actions         *actions.Store
 	scheduler       *actions.Scheduler
 	output          *actions.OutputStore
@@ -434,8 +435,10 @@ func (server *authServer) workspaceContent(w http.ResponseWriter, r *http.Reques
 			if views[i].Path == detailsKey {
 				details = stackDetails(views[i], r.URL.Query(), runtimeMessage)
 				details.Updates = server.imageCheckView(r.Context(), views[i], settings, nosurf.Token(r))
+				mutationsAllowed, _ := server.mutationGate.Status()
 				details.ManualUpdate = newManualUpdateView(views[i], settings, nosurf.Token(r),
-					server.docker != nil && server.actions != nil && server.scheduler != nil)
+					server.docker != nil && server.actions != nil && server.scheduler != nil,
+					mutationsAllowed)
 				if check != nil && check.Path == views[i].Path {
 					details.Updates = check
 				}
@@ -666,6 +669,7 @@ func (server *authServer) requireUser(allowPasswordChange bool, next http.Handle
 }
 
 func (server *authServer) render(w http.ResponseWriter, data pageData) {
+	data.MutationWarning = server.mutationGate.Warning()
 	var result bytes.Buffer
 	if err := server.pages.ExecuteTemplate(&result, "page", data); err != nil {
 		http.Error(w, "Unable to render page", http.StatusInternalServerError)

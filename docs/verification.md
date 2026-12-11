@@ -2,21 +2,35 @@
 
 ## RES-010 Same-Path Manual Update Gate
 
-Date: 2026-12-11. Environment: Linux development container. Scope: implement
-manager-visible path containment for selected manual Update file-backed paths.
-This is partial RES-010 evidence only; daemon-reported mount inspection and
-global read-only fallback remain outstanding.
+Date: 2026-12-11. Environment: Linux development container. Scope: verify the
+manager container's daemon-reported mount identity, gate Docker mutations on an
+identity-mapped discovery root, preserve read-only views when verification
+fails, and reject selected Update paths that are outside or remapped.
 
-- `go test ./internal/runtime -run '^TestComposeApplyUpdate' -count=1` passed.
-  Fake-Compose cases cover in-root bind sources, outside/relative/missing and
-  symlink-escaping bind sources, file-backed configs/secrets/credential specs,
-  and ignoring unsupported paths on unselected services.
-- `go vet ./internal/runtime`, `make check-contracts`, `make docs`,
-  `make check-docs`, and `git diff --check` passed.
-- SQLite-backed tests were not run locally per request. Hosted CI and live Docker
-  Update validation remain pending. These tests establish manager-visible path
-  containment and refusal before Compose, not the required daemon-side identity
-  check or view-only behavior.
+- `go test ./internal/runtime -count=1` and
+  `go test -race ./internal/runtime -count=1` passed. Synthetic Docker API fixtures
+  cover manager identity/state, reported bind and tmpfs mounts, path
+  normalization, identity mapping, nested remaps, and root-change serialization.
+- `go test ./internal/web -run 'TestManualUpdateIsDisabledWhenDockerMutationGateIsClosed|TestReadOnlyWarningPersistsAcrossAuthenticatedShellViews' -count=1`
+  passed. The manual Update admission check and persistent warning are also
+  guarded in server code.
+- `go test ./internal/actions ./cmd/server -run '^$'` passed as a compile-only
+  check.
+- The Chromium first-login/dashboard browser flow passed with a 90-second test
+  timeout. Desktop and compact warning screenshots were inspected in light and
+  dark themes; the warning remained legible without horizontal overflow.
+- `go vet ./...`, `go build ./...`, `make check-contracts`, `make check-docs`,
+  `make docs`, `npm run assets:check`, `make check-security`,
+  `make check-container`, and `git diff --check` passed.
+- `go test` fake-Compose regressions cover selected in-root bind sources,
+  outside/relative/missing and symlink-escaping bind sources, file-backed
+  configs/secrets/credential specs, nested remaps, and ignoring unsupported
+  paths on unselected services.
+- SQLite-backed tests were not run locally per request, so full `make check` was
+  not run. Live Docker verification remains outstanding; synthetic daemon
+  responses and browser tests do not establish behavior against a real Docker
+  daemon or misconfigured running deployment. Hosted CI for this implementation
+  revision is also pending.
 
 ## Larger Manual Update Comparison Modal
 

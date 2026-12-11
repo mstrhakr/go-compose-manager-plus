@@ -121,7 +121,7 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 	stack.Updates = newImageCheckView(project, discovery.Settings{Root: "/projects"}, "synthetic-csrf-token", true)
 	stack.Updates.Synchronize = true
 	stack.Updates.Revision = "synthetic-initial"
-	stack.ManualUpdate = newManualUpdateView(project, discovery.Settings{Root: "/projects"}, "synthetic-csrf-token", true)
+	stack.ManualUpdate = newManualUpdateView(project, discovery.Settings{Root: "/projects"}, "synthetic-csrf-token", true, true)
 	first, second := containerDetails(containers[0], nil, notice, ""), containerDetails(containers[1], nil, notice, "")
 	long := containers[0]
 	long.Name = strings.Repeat("very-long-container-name-", 8)

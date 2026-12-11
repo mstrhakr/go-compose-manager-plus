@@ -17,7 +17,9 @@ services:
     volumes:
       - app-data:/data
       # Optional: mount a trusted project root for discovery.
-      # - /absolute/host/projects:/projects:ro
+      # Host and container paths must match for Docker mutations. The manager
+      # checks this at startup and stays read-only if it cannot verify the map.
+      # - /absolute/host/projects:/absolute/host/projects:ro
       # Docker API access is effectively host-administrative, even with :ro.
       # Set APP_DOCKER_SOCKET and explicitly mount the socket only if trusted.
       # - /var/run/docker.sock:/var/run/docker.sock

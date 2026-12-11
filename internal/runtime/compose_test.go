@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	goruntime "runtime"
 	"strings"
@@ -109,8 +110,9 @@ func TestComposeProgressIsIsolatedPerConcurrentInvocation(t *testing.T) {
 	ready := make(chan struct{}, 2)
 	release := make(chan struct{})
 	executor := &ComposeExecutor{
-		up:       &testComposeUp{},
-		identity: fixedComposeIdentity("engine"),
+		up:           &testComposeUp{},
+		identity:     fixedComposeIdentity("engine"),
+		mutationGate: testMutationGate(t),
 		newUp: func(processor api.EventProcessor) (composeUpAPI, error) {
 			return progressComposeUp{processor: processor, ready: ready, release: release}, nil
 		},
@@ -149,8 +151,9 @@ func TestComposeProgressInitializationFailureDoesNotExecute(t *testing.T) {
 	}
 	up := &testComposeUp{}
 	executor := &ComposeExecutor{
-		up:       up,
-		identity: fixedComposeIdentity("engine"),
+		up:           up,
+		identity:     fixedComposeIdentity("engine"),
+		mutationGate: testMutationGate(t),
 		newUp: func(api.EventProcessor) (composeUpAPI, error) {
 			return nil, errors.New("private initialization detail")
 		},
@@ -170,7 +173,7 @@ func TestComposeUpUsesConfirmedProjectAndNativeOptions(t *testing.T) {
 		p.Services["other"] = types.ServiceConfig{Name: "other"}
 	}}
 	identity := &testComposeIdentity{ids: []string{"engine", "engine"}}
-	executor := &ComposeExecutor{up: up, identity: identity}
+	executor := &ComposeExecutor{up: up, identity: identity, mutationGate: testMutationGate(t)}
 	project := localComposeProject()
 	service := project.Services["web"]
 	service.CustomLabels = types.Labels{api.ProjectLabel: "incorrect"}
@@ -195,6 +198,26 @@ func TestComposeUpUsesConfirmedProjectAndNativeOptions(t *testing.T) {
 	}
 	if _, changed := project.Services["other"]; changed {
 		t.Fatal("SDK mutated the saved project")
+	}
+}
+
+func TestComposeMutationsAreBlockedWhenMountVerificationIsUnavailable(t *testing.T) {
+	for _, action := range []string{"up", "update"} {
+		t.Run(action, func(t *testing.T) {
+			up := &testComposeUp{}
+			executor := &ComposeExecutor{
+				up: up, identity: fixedComposeIdentity("engine"), mutationGate: NewMutationGate(),
+			}
+			var err error
+			if action == "up" {
+				err = executor.Up(context.Background(), "engine", localComposeProject(), false, false)
+			} else {
+				err = executor.ApplyUpdate(context.Background(), "engine", localComposeProject(), []UpdateService{{Name: "web", Replicas: 1}})
+			}
+			if !errors.Is(err, ErrDockerMutationsDisabled) || up.calls != 0 {
+				t.Fatalf("unverified Docker mutation was not blocked: err=%v calls=%d", err, up.calls)
+			}
+		})
 	}
 }
 
@@ -240,7 +263,7 @@ func TestComposeUpRejectsUnsupportedConfigurationsBeforeDocker(t *testing.T) {
 			modify(project)
 			up := &testComposeUp{}
 			identity := &testComposeIdentity{}
-			executor := &ComposeExecutor{up: up, identity: identity}
+			executor := &ComposeExecutor{up: up, identity: identity, mutationGate: testMutationGate(t)}
 			if err := executor.Up(context.Background(), "engine", project, false, false); !errors.Is(err, ErrComposeUnsupported) || up.calls != 0 {
 				t.Fatalf("unsupported project: err=%v calls=%d", err, up.calls)
 			}
@@ -265,7 +288,10 @@ func TestComposeUpReportsEngineAndExecutionUncertainty(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			up := &testComposeUp{err: tt.upErr}
-			executor := &ComposeExecutor{up: up, identity: &testComposeIdentity{ids: tt.ids, err: tt.identityErr}}
+			executor := &ComposeExecutor{
+				up: up, identity: &testComposeIdentity{ids: tt.ids, err: tt.identityErr},
+				mutationGate: testMutationGate(t),
+			}
 			err := executor.Up(context.Background(), "engine", localComposeProject(), false, false)
 			if !errors.Is(err, tt.want) || strings.Contains(err.Error(), "private") || up.calls != tt.calls {
 				t.Fatalf("err=%v calls=%d", err, up.calls)
@@ -294,7 +320,7 @@ func TestComposeApplyUpdateNarrowsServicesResourcesAndScale(t *testing.T) {
 	project.Volumes = types.Volumes{"selected-data": {}, "other-data": {}}
 	up := &testComposeUp{}
 	identity := &testComposeIdentity{ids: []string{"engine", "engine"}}
-	executor := &ComposeExecutor{up: up, identity: identity}
+	executor := &ComposeExecutor{up: up, identity: identity, mutationGate: testMutationGate(t)}
 
 	if err := executor.ApplyUpdate(context.Background(), "engine", project, []UpdateService{{Name: "web", Replicas: 2}}); err != nil {
 		t.Fatal(err)
@@ -344,11 +370,171 @@ func TestComposeApplyUpdateRejectsInvalidTargetsBeforeDocker(t *testing.T) {
 				tt.modify(project)
 			}
 			up := &testComposeUp{}
-			executor := &ComposeExecutor{up: up, identity: &testComposeIdentity{}}
+			executor := &ComposeExecutor{up: up, identity: &testComposeIdentity{}, mutationGate: testMutationGate(t)}
 			if err := executor.ApplyUpdate(context.Background(), "engine", project, tt.targets); !errors.Is(err, ErrComposeUnsupported) || up.calls != 0 {
 				t.Fatalf("invalid target accepted: err=%v calls=%d", err, up.calls)
 			}
 		})
+	}
+}
+
+func TestComposeApplyUpdateRejectsFileBackedPathsOutsideProjectRoot(t *testing.T) {
+	tests := []struct {
+		name   string
+		setup  func(*testing.T, *types.Project, string, string)
+		reject bool
+	}{
+		{
+			name: "bind source inside project root",
+			setup: func(t *testing.T, project *types.Project, root, _ string) {
+				source := filepath.Join(root, "data")
+				if err := os.Mkdir(source, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				service := project.Services["web"]
+				service.Volumes = []types.ServiceVolumeConfig{{Type: types.VolumeTypeBind, Source: source, Target: "/data"}}
+				project.Services["web"] = service
+			},
+		},
+		{
+			name: "bind source outside project root",
+			setup: func(t *testing.T, project *types.Project, _, outside string) {
+				service := project.Services["web"]
+				service.Volumes = []types.ServiceVolumeConfig{{Type: types.VolumeTypeBind, Source: outside, Target: "/data"}}
+				project.Services["web"] = service
+			},
+			reject: true,
+		},
+		{
+			name: "relative bind source",
+			setup: func(t *testing.T, project *types.Project, _, _ string) {
+				service := project.Services["web"]
+				service.Volumes = []types.ServiceVolumeConfig{{Type: types.VolumeTypeBind, Source: "data", Target: "/data"}}
+				project.Services["web"] = service
+			},
+			reject: true,
+		},
+		{
+			name: "missing bind source",
+			setup: func(t *testing.T, project *types.Project, root, _ string) {
+				service := project.Services["web"]
+				service.Volumes = []types.ServiceVolumeConfig{{Type: types.VolumeTypeBind, Source: filepath.Join(root, "missing"), Target: "/data"}}
+				project.Services["web"] = service
+			},
+			reject: true,
+		},
+		{
+			name: "symlinked bind source escapes project root",
+			setup: func(t *testing.T, project *types.Project, root, outside string) {
+				if err := os.Symlink(outside, filepath.Join(root, "data")); err != nil {
+					t.Skipf("symlinks unavailable: %v", err)
+				}
+				service := project.Services["web"]
+				service.Volumes = []types.ServiceVolumeConfig{{Type: types.VolumeTypeBind, Source: filepath.Join(root, "data"), Target: "/data"}}
+				project.Services["web"] = service
+			},
+			reject: true,
+		},
+		{
+			name: "file-backed config outside project root",
+			setup: func(t *testing.T, project *types.Project, _, outside string) {
+				file := filepath.Join(outside, "config")
+				if err := os.WriteFile(file, []byte("value"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				project.Configs = types.Configs{"config": types.ConfigObjConfig{File: file}}
+				service := project.Services["web"]
+				service.Configs = []types.ServiceConfigObjConfig{{Source: "config"}}
+				project.Services["web"] = service
+			},
+			reject: true,
+		},
+		{
+			name: "file-backed secret outside project root",
+			setup: func(t *testing.T, project *types.Project, _, outside string) {
+				file := filepath.Join(outside, "secret")
+				if err := os.WriteFile(file, []byte("secret"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				project.Secrets = types.Secrets{"secret": types.SecretConfig{File: file}}
+				service := project.Services["web"]
+				service.Secrets = []types.ServiceSecretConfig{{Source: "secret"}}
+				project.Services["web"] = service
+			},
+			reject: true,
+		},
+		{
+			name: "credential spec outside project root",
+			setup: func(t *testing.T, project *types.Project, _, outside string) {
+				file := filepath.Join(outside, "credential-spec")
+				if err := os.WriteFile(file, []byte("{}"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				service := project.Services["web"]
+				service.CredentialSpec = &types.CredentialSpecConfig{File: file}
+				project.Services["web"] = service
+			},
+			reject: true,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			root, outside := t.TempDir(), t.TempDir()
+			project := localComposeProject()
+			project.WorkingDir = root
+			test.setup(t, project, root, outside)
+			project.Services["other"] = types.ServiceConfig{
+				Name: "other",
+				ContainerSpec: types.ContainerSpec{
+					Image:   "example/other:v1",
+					Volumes: []types.ServiceVolumeConfig{{Type: types.VolumeTypeBind, Source: outside, Target: "/data"}},
+				},
+			}
+			up := &testComposeUp{}
+			executor := &ComposeExecutor{
+				up:           up,
+				identity:     &testComposeIdentity{ids: []string{"engine", "engine"}},
+				mutationGate: testMutationGate(t),
+			}
+			err := executor.ApplyUpdate(context.Background(), "engine", project, []UpdateService{{Name: "web", Replicas: 1}})
+			if test.reject {
+				if !errors.Is(err, ErrComposeUnsupported) || up.calls != 0 {
+					t.Fatalf("unsupported path reached Compose: err=%v calls=%d", err, up.calls)
+				}
+			} else if err != nil || up.calls != 1 {
+				t.Fatalf("supported path rejected: err=%v calls=%d", err, up.calls)
+			}
+		})
+	}
+}
+
+func TestComposeApplyUpdateRejectsNestedRemappedMountBeforeDocker(t *testing.T) {
+	root, hostSource := t.TempDir(), t.TempDir()
+	nested := filepath.Join(root, "nested")
+	if err := os.Mkdir(nested, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(nested, "config")
+	if err := os.WriteFile(source, []byte("fixture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gate := NewMutationGate()
+	if err := gate.Verify(root, []ContainerMount{
+		{Type: "bind", Source: root, Destination: root},
+		{Type: "bind", Source: hostSource, Destination: nested},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	project := localComposeProject()
+	project.WorkingDir = root
+	service := project.Services["web"]
+	service.Volumes = []types.ServiceVolumeConfig{{Type: types.VolumeTypeBind, Source: source, Target: "/config"}}
+	project.Services["web"] = service
+	up := &testComposeUp{}
+	executor := &ComposeExecutor{up: up, identity: fixedComposeIdentity("engine"), mutationGate: gate}
+	err := executor.ApplyUpdate(context.Background(), "engine", project, []UpdateService{{Name: "web", Replicas: 1}})
+	if !errors.Is(err, ErrDockerPathUnverified) || up.calls != 0 {
+		t.Fatalf("nested remapped path reached Compose: err=%v calls=%d", err, up.calls)
 	}
 }
 
@@ -407,7 +593,7 @@ func TestComposeSDKApplyUpdateCreatesAndStartsOnlySelectedService(t *testing.T) 
 	})}
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(func() { _ = server.Close() })
-	executor, err := NewComposeExecutor(socket)
+	executor, err := NewComposeExecutor(socket, testMutationGate(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -508,7 +694,7 @@ func TestComposeSDKUsesConfiguredSocketAndReportsFailure(t *testing.T) {
 
 	t.Setenv("DOCKER_HOST", "tcp://127.0.0.1:1")
 	t.Setenv("DOCKER_CONFIG", filepath.Join(t.TempDir(), "unavailable"))
-	executor, err := NewComposeExecutor(socket)
+	executor, err := NewComposeExecutor(socket, testMutationGate(t))
 	if err != nil {
 		t.Fatal(err)
 	}

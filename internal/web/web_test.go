@@ -862,7 +862,7 @@ func TestTrustedProxyLoginRequiresHTTPSOrigin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := Handler(manager, discovery.NewStore(database.SQL), settings, collector, publicURL, proxies, slog.New(slog.NewTextHandler(io.Discard, nil)), nil, nil, nil, nil)
+	handler := Handler(manager, discovery.NewStore(database.SQL), settings, collector, publicURL, proxies, slog.New(slog.NewTextHandler(io.Discard, nil)), nil, nil, nil, nil, runtime.NewMutationGate())
 	page := httptest.NewRequest(http.MethodGet, "/login", nil)
 	page.Host = "backend:8080"
 	page.RemoteAddr = "192.0.2.10:12345"
@@ -911,6 +911,11 @@ func testHandlerWithLogger(t *testing.T, trustedProxies []netip.Prefix, logger *
 
 func testHandlerWithDocker(t *testing.T, trustedProxies []netip.Prefix, logger *slog.Logger, docker *runtime.Client) http.Handler {
 	t.Helper()
+	mutationGate := runtime.NewMutationGate()
+	if err := mutationGate.Verify("/", []runtime.ContainerMount{{Type: "bind", Source: "/", Destination: "/"}}); err != nil {
+		t.Fatal(err)
+	}
+	docker.SetMutationGate(mutationGate)
 	ctx := context.Background()
 	database, err := auth.OpenDatabase(ctx, filepath.Join(t.TempDir(), "state"))
 	if err != nil {
@@ -933,7 +938,7 @@ func testHandlerWithDocker(t *testing.T, trustedProxies []netip.Prefix, logger *
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Handler(manager, discovery.NewStore(database.SQL), settings, collector, publicURL, trustedProxies, logger, docker, nil, nil, nil)
+	return Handler(manager, discovery.NewStore(database.SQL), settings, collector, publicURL, trustedProxies, logger, docker, nil, nil, nil, mutationGate)
 }
 
 func performLoaded(handler http.Handler, method, path string, values url.Values, cookies map[string]*http.Cookie, csrfToken string) *httptest.ResponseRecorder {

@@ -282,6 +282,12 @@ func PrepareUpdate(ctx context.Context, job Job, project *types.Project, docker 
 			switch {
 			case err == nil:
 				status = ImagePrepared
+			case errors.Is(err, runtime.ErrDockerMutationsDisabled),
+				errors.Is(err, runtime.ErrDockerPathUnverified):
+				report.Services = append(report.Services, UpdateServicePreparation{
+					Service: serviceName, Status: ImageFailed, Problem: "mutations_disabled",
+				})
+				return report, err
 			case errors.Is(err, runtime.ErrImagePullFailed):
 				status = ImageFailed
 			default:
