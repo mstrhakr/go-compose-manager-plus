@@ -33,8 +33,11 @@ fails, and reject selected Update paths that are outside or remapped.
 - SQLite-backed tests were not run locally per request, so full `make check` was
   not run. Live Docker verification remains outstanding; synthetic daemon
   responses and browser tests do not establish behavior against a real Docker
-  daemon or misconfigured running deployment. Hosted CI for this implementation
-  revision is also pending.
+  daemon or misconfigured running deployment.
+- Hosted CI run `48812192780` passed on `2ed64d1`, including Linux, Windows,
+  Apple Silicon macOS and Intel macOS Go tests, browser, container, contracts,
+  docs, JavaScript, security and workflow checks. The Windows run verifies the
+  native test suite; local Windows verification was compile-only.
 
 ## Larger Manual Update Comparison Modal
 
