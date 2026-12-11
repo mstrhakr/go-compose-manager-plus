@@ -1097,6 +1097,12 @@ taxonomy, notification presentation and Activity-history retention remain to
 be refined. UPD-034 separately owns the approved persistent Update-completion
 notification.
 
+For future routine background image checks, add Activity entries and
+notifications for meaningful changes or failures, such as a newly available
+update or a failed check, rather than every unchanged successful check. This
+does not enable scheduled checks or settle repeat-notification frequency,
+deduplication or other event categories.
+
 This does not implement or authorize execution of action types that are not
 otherwise supported. Queue-management controls, filtering beyond action type,
 and the relationship with the rest of Activity remain to be refined.
@@ -1108,7 +1114,8 @@ with action-type filtering, in response to a proposal to include waiting,
 running and recently completed jobs.
 The owner then described Activity's main view as the notification log and
 requested notifications for events belonging there, and selected retaining
-the history entry when its notification is dismissed.
+the history entry when its notification is dismissed. For routine background
+checks the owner chose meaningful changes or failures over every completion.
 
 **Source provenance:** Direct standalone owner decision; no plugin queue
 implementation or history policy is adopted.
