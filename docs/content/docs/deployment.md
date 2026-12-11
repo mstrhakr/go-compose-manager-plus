@@ -33,6 +33,29 @@ file can miss committed WAL data. Protect log history as potentially sensitive
 application output. Legacy log rows in <code>metrics.db</code> are not silently
 moved or deleted by this prototype; automatic cross-store migration is not
 implemented.</p>
+<p>When enabling Docker access and project discovery, mount the project root at
+the <strong>same absolute path</strong> in the manager and on the Docker host,
+for example <code>/srv/stacks:/srv/stacks:ro</code>, and set the discovery root
+to <code>/srv/stacks</code>. Do not remap it to a different container path such
+as <code>/projects</code>. Manual Update passes file-backed paths to the Docker
+daemon without translation and rejects selected bind, config, secret or
+credential-spec paths outside or not verifiably within the project folder,
+including paths covered by nested remapped mounts. The discovery root must not
+traverse symlinks, and selected file-backed paths must not traverse symlinks
+below it; otherwise their host mapping cannot be verified. At startup, the app
+inspects the running manager container's daemon-reported mounts and enables Docker
+mutations only when it can verify the discovery root's identity mapping. If
+the container identity or mapping cannot be verified, the app stays available
+in read-only mode with a persistent warning; Docker mutations, including image
+pulls and service recreation, remain disabled until the mount is fixed and the
+manager is restarted. Changing the discovery root also requires a restart
+before mutations are re-enabled. For selected named volumes, Update permits
+only ordinary local Docker volumes without driver options; bind-backed and
+other custom-driver volumes are refused. Update also checks existing selected
+containers' mounts before Compose can inherit them, and does not support
+<code>volumes_from</code>. These checks cannot prevent simultaneous changes by
+other Docker clients. The read-only manager mount does not restrict host-side
+changes made by the Docker daemon.</p>
 <p>The app's built-in default listener is loopback-only for local use. For reverse
 proxy access, set <code>APP_PUBLIC_URL</code> to the external HTTPS origin and
 <code>APP_TRUSTED_PROXIES</code> to only the immediate proxy CIDRs. Prevent direct

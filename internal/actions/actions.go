@@ -23,6 +23,7 @@ const (
 	Up     Action = "up"
 	Down   Action = "down"
 	Update Action = "update"
+	Check  Action = "check"
 )
 
 type Placement string
@@ -38,10 +39,15 @@ const (
 	Pending   State = "pending"
 	Running   State = "running"
 	Succeeded State = "succeeded"
+	Partial   State = "partial"
 	Failed    State = "failed"
 	Canceled  State = "canceled"
 	Unknown   State = "unknown"
 )
+
+type FailureReason string
+
+const CheckInputsUnavailable FailureReason = "check_inputs_unavailable"
 
 var (
 	ErrActorUnavailable           = errors.New("action requires a current administrator identity with setup complete")
@@ -53,12 +59,15 @@ var (
 	ErrSnapshotTooLarge           = errors.New("resolved configuration snapshot exceeds the per-snapshot limit")
 	ErrSnapshotBudget             = errors.New("saved configuration snapshot budget is exhausted")
 	ErrJobNotFound                = errors.New("action job was not found")
+	ErrConfirmationNotFound       = errors.New("action confirmation was not found")
 	ErrNoEligibleJob              = errors.New("no action job is eligible to start")
 	ErrJobNotRunning              = errors.New("action job is not running")
 	ErrPauseNotFound              = errors.New("action pause was not found")
 	ErrUncertaintyNotAcknowledged = errors.New("resuming an uncertain action requires explicit acknowledgement")
 	ErrConfirmationExpired        = errors.New("action confirmation expired; prepare and review a new confirmation")
 	ErrAdmissionHistoryFull       = errors.New("protected canceled action history is full; wait for confirmation expiry")
+	ErrCheckContextChanged        = errors.New("image check project or runtime identity changed; retry the check")
+	ErrUpdateResultBudget         = errors.New("Update is waiting for result storage capacity")
 )
 
 type Options struct {
@@ -111,6 +120,7 @@ type Confirmation struct {
 	payload     []byte
 	projectName string
 	expiresAt   time.Time
+	stored      bool
 }
 
 func (c *Confirmation) checkExpiry(now time.Time) error {
@@ -125,9 +135,12 @@ func (c *Confirmation) String() string {
 }
 
 func (c *Confirmation) Fingerprint() string { return c.fingerprint }
+func (c *Confirmation) ID() string          { return c.id }
 func (c *Confirmation) Options() Options    { return c.options }
+func (c *Confirmation) ProjectPath() string { return c.path }
+func (c *Confirmation) EngineID() string    { return c.engineID }
 
-// Configuration returns a fresh copy for trusted consumers, not browser output.
+// Configuration returns a fresh copy that may contain sensitive values.
 func (c *Confirmation) Configuration() (*types.Project, error) {
 	return discovery.UnmarshalConfiguration(c.payload)
 }
@@ -140,23 +153,25 @@ func (e *ConfigurationChangedError) Error() string { return ErrConfigurationChan
 func (e *ConfigurationChangedError) Unwrap() error { return ErrConfigurationChanged }
 
 type Job struct {
-	ID          string
-	UserID      string
-	Path        string
-	Root        string
-	EngineID    string
-	ProjectName string
-	Action      Action
-	Options     Options
-	SnapshotID  string
-	State       State
-	Position    int64
-	CreatedAt   time.Time
-	CompletedAt *time.Time
+	ID            string
+	UserID        string
+	Path          string
+	Root          string
+	EngineID      string
+	ProjectName   string
+	Action        Action
+	Options       Options
+	SnapshotID    string
+	State         State
+	Position      int64
+	CreatedAt     time.Time
+	CompletedAt   *time.Time
+	FailureReason FailureReason
 }
 
-type BlockedJob struct {
+type QueueNotice struct {
 	ID     string
+	State  State
 	Reason error
 }
 

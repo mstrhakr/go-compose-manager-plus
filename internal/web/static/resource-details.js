@@ -1,5 +1,7 @@
 (() => {
   let opener = null;
+  let actionOutputState = null;
+  let manualUpdateRestoreFocus = false;
   const narrow = window.matchMedia('(max-width: 620px)');
   const host = () => document.getElementById('resource-details-host');
   const notice = () => document.querySelector('[data-resource-details-request]');
@@ -63,6 +65,7 @@
         panel.hidden = panel.dataset.resourcePanel !== tab.dataset.resourceTab;
         panel.tabIndex = 0;
       }
+      dialog.dispatchEvent(new CustomEvent('resource-details:tab-selected', { bubbles: true }));
       if (focus) tab.focus();
     }
     for (const [index, tab] of tabs.entries()) {
@@ -100,32 +103,157 @@
     }
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
     const row = event.target.closest('[data-resource-row]');
-    if (row && !event.target.closest('a,button,input,label,select,textarea') && !window.getSelection()?.toString()) {
+    if (row && !event.target.closest('a,button,input,label,select,textarea,.list-row-actions') && !window.getSelection()?.toString()) {
       row.querySelector('[data-resource-details-open]')?.click();
     }
   });
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !event.isComposing && (drawer() || (notice() && !notice().hidden))) {
+      if (drawer()?.querySelector('[data-configuration-diff-dialog][open]')) return;
       event.preventDefault();
       close();
     }
   });
   document.addEventListener('htmx:beforeRequest', event => {
+    if (event.detail.target?.id === 'action-output') {
+      event.detail.target.setAttribute('aria-busy', 'true');
+      return;
+    }
+    if (event.detail.target?.id === 'manual-update') {
+      manualUpdateRestoreFocus = event.detail.target.contains(document.activeElement);
+      event.detail.target.setAttribute('aria-busy', 'true');
+      return;
+    }
+    if (event.detail.target?.id === 'image-check') {
+      if (event.detail.requestConfig.verb === 'get') return;
+      event.detail.target.dataset.restoreFocus = String(event.detail.target.contains(document.activeElement));
+      event.detail.target.setAttribute('aria-busy', 'true');
+      const feedback = event.detail.target.querySelector('[data-image-check-feedback]');
+      feedback.textContent = 'Checking published images...';
+      feedback.setAttribute('role', 'status');
+      feedback.hidden = false;
+      return;
+    }
     if (event.detail.target !== host()) return;
     if (!event.detail.elt.closest('[data-resource-details]')) opener = event.detail.elt;
     report('Loading details...');
   });
+  document.addEventListener('htmx:beforeSwap', event => {
+    const target = event.detail.target;
+    if (target?.id === 'manual-update') return;
+    if (target?.id !== 'action-output') return;
+    const active = document.activeElement;
+    actionOutputState = {
+      openByResource: new Map([...target.querySelectorAll('[data-output-resource]')].map(resource => [
+        resource.dataset.outputResource,
+        resource.open,
+      ])),
+      focusedResource: active instanceof Element && target.contains(active)
+        ? active.closest('[data-output-summary]')?.dataset.outputSummary
+        : undefined,
+    };
+  });
   document.addEventListener('htmx:afterSwap', event => {
+    if (event.detail.target?.id === 'manual-update') {
+      const target = document.getElementById('manual-update');
+      if (target && manualUpdateRestoreFocus && document.activeElement === document.body) {
+        target.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
+      }
+      manualUpdateRestoreFocus = false;
+      return;
+    }
+    if (event.detail.target?.id === 'action-output') {
+      const target = document.getElementById('action-output');
+      if (!target || !actionOutputState) return;
+      for (const resource of target.querySelectorAll('[data-output-resource]')) {
+        const open = actionOutputState.openByResource.get(resource.dataset.outputResource);
+        if (open !== undefined) resource.open = open;
+      }
+      if (actionOutputState.focusedResource) {
+        for (const summary of target.querySelectorAll('[data-output-summary]')) {
+          if (summary.dataset.outputSummary === actionOutputState.focusedResource) {
+            summary.focus({ preventScroll: true });
+            break;
+          }
+        }
+      }
+      actionOutputState = null;
+      return;
+    }
+    if (event.detail.target?.id === 'image-check') {
+      if (event.detail.target.dataset.restoreFocus === 'true' && document.activeElement === document.body) {
+        document.getElementById('image-check-submit')?.focus({ preventScroll: true });
+      }
+      return;
+    }
     if (event.detail.target !== host() && event.target.id !== 'workspace-content') return;
     report('');
     initialize();
   });
+  document.addEventListener('htmx:afterRequest', event => {
+    const target = event.detail.target;
+    if (target?.id === 'manual-update') {
+      if (target.isConnected) target.setAttribute('aria-busy', 'false');
+      manualUpdateRestoreFocus = false;
+      return;
+    }
+    if (target?.id === 'action-output') {
+      if (target.isConnected) target.setAttribute('aria-busy', 'false');
+      return;
+    }
+    if (target?.id !== 'image-check') return;
+    if (event.detail.requestConfig.verb === 'get') {
+      if (event.detail.successful && target.isConnected) {
+        target.querySelector('[data-image-check-feedback]').hidden = true;
+      }
+      return;
+    }
+    target.setAttribute('aria-busy', 'false');
+    if (target.isConnected && target.dataset.restoreFocus === 'true' && document.activeElement === document.body) {
+      target.querySelector('#image-check-submit')?.focus({ preventScroll: true });
+    }
+  });
   for (const name of ['htmx:responseError', 'htmx:sendError', 'htmx:timeout']) {
     document.addEventListener(name, event => {
+      if (event.detail.target?.id === 'manual-update') {
+        for (const feedback of event.detail.target.querySelectorAll('[data-manual-update-feedback]')) {
+          feedback.textContent = 'Update request failed. Refresh details and retry; no new success is implied.';
+          feedback.hidden = false;
+        }
+        event.detail.target.setAttribute('aria-busy', 'false');
+        return;
+      }
+      if (event.detail.target?.id === 'action-output') {
+        const feedback = event.detail.target.querySelector('[data-action-output-feedback]');
+        if (feedback) {
+          feedback.textContent = 'Command output could not be refreshed. Refresh details to try again; active progress will retry while this stack drawer remains open.';
+          feedback.hidden = false;
+        }
+        event.detail.target.setAttribute('aria-busy', 'false');
+        return;
+      }
+      if (event.detail.target?.id === 'image-check') {
+        const feedback = event.detail.target.querySelector('[data-image-check-feedback]');
+        const capacityError = 'Protected history or queued checks fill image-check storage. No check was queued.';
+        feedback.textContent = event.detail.requestConfig.verb === 'get'
+          ? 'Image check status could not be refreshed. Automatic refresh will retry.'
+          : event.detail.xhr?.status === 409 && event.detail.xhr.responseText.trim() === capacityError
+            ? capacityError
+            : 'Image check could not be queued. Refresh details, check Docker connectivity, then retry.';
+        feedback.setAttribute('role', 'alert');
+        feedback.hidden = false;
+        return;
+      }
       if (event.detail.target !== host()) return;
       report('Details could not be loaded. Try again or refresh inventory.', true);
     });
   }
-  narrow.addEventListener('change', () => { if (drawer()) setMode(drawer()); });
+  narrow.addEventListener('change', () => {
+    if (drawer() && !drawer().querySelector('[data-configuration-diff-dialog][open]')) setMode(drawer());
+  });
+  document.addEventListener('configuration-diff:closed', () => {
+    const dialog = drawer();
+    if (dialog && dialog.matches(':modal') !== narrow.matches) setMode(dialog);
+  });
   document.addEventListener('DOMContentLoaded', initialize);
 })();

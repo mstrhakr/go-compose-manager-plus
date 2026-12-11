@@ -93,6 +93,11 @@ test('first login forces password setup before protected dashboard and works on 
       const noJavaScriptPage = await noJavaScript.newPage();
       await noJavaScriptPage.goto('/');
       await expect(noJavaScriptPage.getByText('JavaScript and application scripts are required to use signed-in pages. Enable them and reload.')).toBeVisible();
+      await noJavaScriptPage.goto('/settings/projects');
+      await expect(noJavaScriptPage.getByText('JavaScript and application scripts are required to use signed-in pages. Enable them and reload.')).toBeVisible();
+      await noJavaScriptPage.goto('/settings/projects?_content=1');
+      await expect(noJavaScriptPage.getByLabel('Discovery root (application-visible path)')).toBeVisible();
+      await expect(noJavaScriptPage.getByRole('button', { name: 'Scan for projects' })).toBeDisabled();
       await noJavaScriptPage.goto('/containers/observability');
       await expect(noJavaScriptPage.getByText('JavaScript and application scripts are required to load container lists and history. Enable them and reload.')).toBeVisible();
       await expect(noJavaScriptPage.getByLabel('Search', { exact: true })).toBeDisabled();
@@ -121,6 +126,9 @@ test('first login forces password setup before protected dashboard and works on 
     });
     try {
       await page.goto('/containers/observability');
+      const mutationWarning = page.locator('.mutation-warning');
+      await expect(mutationWarning).toBeVisible();
+      await expect(mutationWarning).toContainText(/read-only mode/i);
       await expect(page.getByText('Loading containers...', { exact: true })).toBeVisible();
       await expect(page.locator('[data-live-page]')).toBeVisible();
       await expect(page.getByRole('heading', { name: 'CPU usage', exact: true })).toBeVisible();
@@ -130,6 +138,7 @@ test('first login forces password setup before protected dashboard and works on 
         await page.emulateMedia({ colorScheme: theme });
         for (const [label, width, height] of [['desktop', 1366, 900], ['compact', 390, 844]]) {
           await page.setViewportSize({ width, height });
+          await page.screenshot({ path: `test-results/mount-gate-warning-${label}-${theme}.png` });
           await page.screenshot({ path: `test-results/workspace-loading-${label}-${theme}.png` });
         }
       }
@@ -141,7 +150,7 @@ test('first login forces password setup before protected dashboard and works on 
     await expect(page.locator('[data-live-page]')).toBeVisible();
     await page.unroute('**/containers/observability/inventory**');
     await expect(page.locator('[data-live-toggle]')).toBeVisible();
-    await expect(page.getByRole('alert')).toContainText('Docker names and filters are unavailable');
+    await expect(page.locator('[data-inventory-status][role="alert"]')).toContainText('Docker names and filters are unavailable');
 
     let initialFailures = 0;
     await page.route('**/containers/observability/inventory**', route => {
@@ -172,6 +181,7 @@ test('first login forces password setup before protected dashboard and works on 
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await expect(page.locator('.mutation-warning')).toContainText(/read-only mode/i);
     await expect(page.getByRole('heading', { name: 'Observability settings' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Settings categories' }).getByRole('link', { name: 'Containers' })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByText('Disabled; no background metrics collection', { exact: false })).toBeVisible();
@@ -255,7 +265,7 @@ test('first login forces password setup before protected dashboard and works on 
     await expect(page.getByRole('status').filter({ hasText: 'Observability preferences saved' })).toBeVisible();
     await stats.getByRole('radio', { name: 'Medium', exact: true }).press('Space');
     await page.getByRole('button', { name: 'Save observability preferences' }).click();
-    await expect(page.getByRole('alert')).toContainText('Configure a Docker socket');
+    await expect(page.locator('.form-error')).toContainText('Configure a Docker socket');
     await stats.getByRole('radio', { name: 'Off', exact: true }).press('Space');
     await page.setViewportSize({ width: 375, height: 812 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -281,15 +291,22 @@ test('first login forces password setup before protected dashboard and works on 
     await page.getByRole('link', { name: 'Overview', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Discovered stacks' })).toBeVisible();
     await expect(page.getByText('Docker integration pending')).toBeVisible();
+    await expect(page.getByLabel('Discovery root (application-visible path)')).toHaveCount(0);
+    await page.getByRole('link', { name: 'Project discovery settings' }).click();
+    await expect(page.getByRole('heading', { name: 'Project settings' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Settings categories' }).getByRole('link', { name: 'Projects' })).toHaveAttribute('aria-current', 'page');
     await page.getByLabel('Discovery root (application-visible path)').fill('relative-path');
     await page.getByLabel('Discovery root (application-visible path)').focus();
     await page.keyboard.press('Tab');
     await expect(page.getByRole('button', { name: 'Save root' })).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('alert')).toContainText('Enter an absolute application-visible discovery root');
+    await expect(page.locator('.form-error')).toContainText('Enter an absolute application-visible discovery root');
     await page.getByLabel('Discovery root (application-visible path)').fill(root);
     await page.getByRole('button', { name: 'Save root' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Discovery root saved' })).toBeVisible();
     await page.getByRole('button', { name: 'Scan for projects' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Scan complete' })).toBeVisible();
+    await page.getByRole('link', { name: 'Overview', exact: true }).click();
     await expect(page.getByText('1 project discovered')).toBeVisible();
     await page.getByRole('link', { name: 'Compose projects', exact: true }).click();
     await expect(page).toHaveURL(/\/projects$/);
@@ -437,9 +454,9 @@ test('first login forces password setup before protected dashboard and works on 
       await hostPanel.locator('summary').focus();
       await themedPage.keyboard.press('Enter');
       await expect(hostPanel).not.toHaveAttribute('open', '');
-      await expect(themedPage.getByLabel('Discovery root (application-visible path)')).toBeHidden();
+      await expect(themedPage.getByRole('link', { name: 'Project discovery settings' })).toBeHidden();
       await themedPage.keyboard.press('Enter');
-      await expect(themedPage.getByLabel('Discovery root (application-visible path)')).toBeVisible();
+      await expect(themedPage.getByRole('link', { name: 'Project discovery settings' })).toBeVisible();
       await themedPage.getByRole('button', { name: 'Expand navigation' }).focus();
       await themedPage.keyboard.press('Enter');
       await expect(themedPage.getByRole('button', { name: 'Collapse navigation' })).toHaveAttribute('aria-expanded', 'true');
@@ -514,8 +531,10 @@ test('first login forces password setup before protected dashboard and works on 
       await touchPage.reload();
       await expect(touchPage.locator('html')).toHaveAttribute('data-theme', 'light');
       await expect(touchPage.getByText('1 project discovered')).toBeVisible();
+      await touchPage.getByRole('link', { name: 'Project discovery settings' }).tap();
       await touchPage.getByRole('button', { name: 'Scan for projects' }).tap();
       await expect(touchPage.getByRole('status').filter({ hasText: 'Scan complete' })).toBeVisible();
+      await touchPage.getByRole('link', { name: 'Overview', exact: true }).tap();
       await expect(touchPage.getByText('1 project discovered')).toBeVisible();
       await touchPage.getByRole('link', { name: 'Compose projects', exact: true }).tap();
       await touchPage.getByRole('link', { name: 'Filters & sort' }).tap();
@@ -561,10 +580,10 @@ test('first login forces password setup before protected dashboard and works on 
       await mobilePage.goto('/');
       await expect(mobilePage.getByRole('heading', { name: 'System status' })).toBeVisible();
       await expect(mobilePage.getByText('1 project discovered')).toBeVisible();
-      await expect(mobilePage.getByLabel('Discovery root (application-visible path)')).toBeVisible();
+      await expect(mobilePage.getByRole('link', { name: 'Project discovery settings' })).toBeVisible();
       await expect(mobilePage.locator('[data-theme-toggle]')).toBeVisible();
       await mobilePage.getByText('Collapse host panel', { exact: true }).tap();
-      await expect(mobilePage.getByLabel('Discovery root (application-visible path)')).toBeHidden();
+      await expect(mobilePage.getByRole('link', { name: 'Project discovery settings' })).toBeHidden();
       await mobilePage.getByText('Expand host panel', { exact: true }).tap();
       await mobilePage.getByRole('link', { name: 'Compose projects', exact: true }).tap();
       await mobilePage.getByText('Collapse filters', { exact: true }).tap();

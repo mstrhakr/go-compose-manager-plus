@@ -6,7 +6,7 @@ weight = 10
 
 ## Run locally
 
-<p>Install the Go version specified in <code>go.mod</code> (currently 1.27.4).
+<p>Install the Go version specified in <code>go.mod</code> (currently 1.27.5).
 Set a temporary bootstrap account without placing its password in shell history:</p>
 <pre><code>read -rp 'Admin username: ' APP_BOOTSTRAP_USERNAME
 read -rsp 'Temporary admin password: ' APP_BOOTSTRAP_PASSWORD
@@ -14,8 +14,9 @@ printf '\n'
 export APP_BOOTSTRAP_USERNAME APP_BOOTSTRAP_PASSWORD
 make run</code></pre>
 <p>Open <code>http://127.0.0.1:8080/</code>, sign in and complete the required
-password change. Discovery is available on request; Docker inventory is disabled
-by default and management actions are not connected. Signed-in pages require
+password change. Discovery is available on request; Docker access is disabled
+by default. With Docker configured, manual Update is available in stack details.
+Signed-in pages require
 JavaScript. They open a page shell immediately and show a loading indicator
 until the content is ready; retry if loading fails. Stop the server with Ctrl+C.</p>
 
@@ -43,17 +44,19 @@ docker compose logs -f</code></pre>
 change. Compose binds the host port to loopback and stores account/session state
 in its persistent <code>app-data</code> volume. Remove the bootstrap values from
 <code>.env</code> after setup and run <code>docker compose up -d --force-recreate</code>
-to remove them from the container environment. Docker status is disabled
-by default; management actions are not connected.</p>
+to remove them from the container environment. Docker access is disabled
+by default; configure it before using manual Update.</p>
 
 ## Discovery and Docker inventory
 
-<p>Mount a trusted project root into the container and save its in-container
-path as the discovery root. Requested scans examine direct-child directories.
-Discovered projects begin inactive; activation grants permission only and does
-not start or modify containers. Project paths shown in the app are container
-paths. A read-only project mount prevents writes but is not a read-access
-sandbox for Compose references outside the project directory.</p>
+<p>Mount a trusted project root into the container. Open <strong>Settings &gt;
+Projects</strong>, save its in-container path as the discovery root, then choose
+<strong>Scan for projects</strong>. Saving the root does not scan. Requested
+scans examine direct-child directories. Discovered projects begin inactive;
+activation grants permission only and does not start or modify containers.
+Project paths shown in the app are container paths. A read-only project mount
+prevents writes but is not a read-access sandbox for Compose references outside
+the project directory.</p>
 <p>Docker inventory requires both <code>APP_DOCKER_SOCKET</code> and a socket
 mount. The app user must have permission to connect: inspect the host socket's
 numeric group with <code>stat -Lc '%g' /var/run/docker.sock</code> and, if its
@@ -63,12 +66,14 @@ the service. Inspect socket ownership and mode with
 Docker API access is effectively host-administrative; a <code>:ro</code> socket
 mount does not make API access read-only. Only grant it inside a trusted security
 boundary. Inventory snapshots list running and stopped containers. Background
-stats, state/event history and container logs are separate opt-in sources;
-lifecycle management operations are not connected.</p>
+stats, state/event history and container logs are separate opt-in sources.
+Manual Update is available for eligible stacks; general Up and Down controls
+are not yet available.</p>
 <p>On the Projects and Containers pages, use <strong>Customize columns</strong>
 to choose visible columns and restore the defaults. Preferences are saved
 separately for each view in your browser; the identifying column always stays
-visible.</p>
+visible. The Projects table includes an Actions column with disabled Update,
+Up and Down placeholders; none of them performs an operation yet.</p>
 <p>Both inventories use the same table. Select a stack or container name to
 open its details; stack rows no longer expand inline. The right-hand drawer
 overlays the desktop inventory without resizing it, so you can select another
@@ -84,8 +89,81 @@ use <strong>Refresh details</strong> for a new read. Unavailable Docker status
 does not imply an empty stack. A removed/recreated container may no longer be
 available when selected. Environment values and arbitrary Docker labels are
 not displayed. The existing permission-only <strong>Activate</strong> control
-is in stack details; lifecycle actions, editing and tags/groups are not yet
-available.</p>
+is in stack details; general Up/Down actions, editing and tags/groups are not
+yet available.</p>
+<p>When retained progress is available, a stack's <strong>Updates</strong> tab
+shows the latest per-resource progress from a manager-run operation. This is
+progress data, not a terminal log. Manual Update submission is also available
+there; Up and Down submission controls are not yet available. Container details
+do not show stack-wide output; when a
+container resolves to one registered stack, use its stack-details link.</p>
+
+## Check published images
+
+<p>After configuring Docker access and scanning your project root, open a stack
+on <strong>Compose projects</strong>, select its <strong>Updates</strong> tab,
+then choose <strong>Check for updates</strong>. An inactive stack can be checked:
+inspection does not activate or change it. The folder must still be available
+with valid Compose inputs in the current discovery root.</p>
+<p>Each physical container copy has its own result, including stopped copies.
+<strong>Current</strong> means its immutable image ID matches the selected
+published image configuration. <strong>Published image differs</strong> means
+the registry configuration differs, not that an image has been downloaded or
+is ready to apply. Expand a result to inspect the full container ID, observed
+image ID, published configuration ID and selected platform.</p>
+<p><strong>Inconclusive</strong> is not current: a missing container baseline,
+uncertain platform, private registry, rate limit or connection problem may
+prevent verification. Initial support is public HTTPS registries and Linux/amd64
+without architecture variants. Build-based and non-pullable services are
+<strong>Unsupported</strong>. Credential management is planned but deferred.</p>
+<p>Manual checks join the shared action queue and worker limit. The Updates tab
+automatically synchronizes status across open drawers, including while idle,
+and displays the latest completed result again when details are refreshed or
+reopened. Status is scoped to the current discovery root and Docker engine. If
+JavaScript is unavailable, choose <strong>Refresh details</strong> to load the
+latest status. A stale manual request is refused while a regular check is
+already running. Retry a failed check; partial results and their checked time
+remain explicit. Checking never pulls images, starts/recreates containers or
+edits project files. Automatic regular scheduling is not available yet.</p>
+<p>Earlier positive results remain visible as stale when a later check cannot
+verify that copy or its image target. Each result keeps its original checked
+time. A successful Docker snapshot can identify removed copies; their positive
+history is shown for up to 24 hours from the first observed absence. An unknown
+inventory does not prove a copy was removed.</p>
+<p>Image-check observations share a 32 MiB storage budget. Running checks reserve
+space before execution, and evidence needed to preserve results is protected.
+If there is not enough room to start a check, it waits in the shared queue.
+Job outcomes are retained separately.</p>
+
+## Apply a manual Update
+
+<p>On an active, available stack with Docker configured, open
+<strong>Updates</strong> and choose <strong>Prepare Update</strong>. Review the
+captured rebuild option, then choose <strong>Queue Update</strong>. The initial
+rebuild default is Off. Queueing confirms acceptance only; it does not mean the
+action has started or succeeded.</p>
+<p>If the resolved Compose configuration changes during confirmation, the app
+shows a larger read-only comparison that can include sensitive values. Closing
+the comparison does not confirm or cancel the preparation; use
+<strong>Review configuration changes</strong> in the stack drawer to reopen it.
+Review it and confirm the updated configuration; if it changes again, review the new
+comparison. Confirmation remains disabled if the comparison cannot initialize.
+Preparations expire after one hour, and canceling a preparation queues nothing.</p>
+<p>If this stack's pending manual-action limit is full, the Updates tab shows
+the queued action and offers explicit replacement. The existing action is not
+canceled unless the replacement Update is accepted. A queued Update waits behind
+same-stack work rather than running concurrently. If action coordination fails,
+the service stops instead of continuing to accept work. Check its logs, resolve
+the cause and review action status after restarting.</p>
+<p>After acceptance, the Updates tab follows that specific job and displays
+per-resource progress and its final outcome while the drawer remains open.
+When available, the result lists applied and skipped services and image
+preparation status; older details may be removed under storage pressure.
+Progress snapshots are not terminal logs. Only eligible running copies are
+updated: stopped copies are not started, and a service with mixed running and
+stopped replicas is skipped as a whole. A failed application may leave partial
+changes; the app does not automatically roll them back. Review the reported
+applied and skipped services before taking further action.</p>
 
 ## Metrics and container observability
 

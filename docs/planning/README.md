@@ -396,9 +396,9 @@ actions remain unimplemented.
 | Area | Settled enough to guide a slice | Remaining gate for that slice |
 | --- | --- | --- |
 | AUTH | Local form/server sessions, one-time bootstrap and forced password change implemented | Further exposure/security, recovery and multi-account scope remain separate work. |
-| PROJ / RES | Entry-path active membership, native naming/selection, portable source/env safety | Path/env/profile scope, existing-project ambiguity/collisions, saved-state and SDK verification before real targeting. |
-| Lifecycle/manual Update | Source contracts and approved portable action outcomes are available for adoption | A bounded standalone action matrix has not yet been recorded/approved; preserve Update scope, stopped/never-deployed safety and partial effects. |
-| OPS | Shared bounded same-stack queueing, serialized execution and manual-job viewer independence | Minimal order/capacity/full-queue/interruption and execution revalidation before mutating jobs ship. |
+| PROJ / RES | Entry-path active membership, native naming/selection, portable source/env safety; RES-010 path containment has focused local evidence | Actual daemon-mount identity inspection, global mutation gating/read-only warning, broader path/env/profile scope, existing-project ambiguity/collisions and SDK verification. |
+| Lifecycle/manual Update | Initial manual Update scope and same-path path-gating policy approved | Preserve Update scope, stopped/never-deployed safety and partial effects; verify actual mount inspection, view-only behavior, hosted CI and remaining SDK behavior. |
+| OPS | Shared bounded same-stack queueing, serialized execution, production scheduler wiring and manual Update admission | Integrate RES-010 mutation gate, Force start, broader action controls, browser verification and external-client guarantees. |
 | LIVE | Dashboard scope, SSE preference, separate runtime/operation/metrics responsibilities | Concrete reconciliation/fallback/freshness rules and measured collection cost before real live-state claims. |
 | GIT / history / resource management | Product direction and selected Git decisions recorded | Later slices; not blockers for initial local auth/dashboard work. |
 
@@ -444,17 +444,38 @@ limits. Persistent jobs/admission now have focused regression evidence before
 public mutations. The reservation primitive serializes the approved single-job
 folder/runtime domains and records unknown interruptions. Failure/uncertainty
 pauses now persist independently of historical jobs, with an internal
-acknowledgement-gated resume primitive. A single-use internal scheduler now
-provides transient global pause/resume, event-driven dispatch and latched
-coordination/storage failure handling while draining reserved work. It is not
-wired into the app and has no Docker executor. The app does not yet enforce
-exclusive startup or provide a public warned resume.
-Next are production scheduler/executor and safe recovery integration, bounded
-output/history with snapshot/deployment protection, actual Up/Down integration
-and disposable outcome checks, manual Update, then action/diff/settings UI and
-explicit Apply configuration as dependencies permit. The owner deferred an
-app-enforced duplicate-process guard and restart recovery until executor
-integration; shared-volume replicas are not in current scope.
+acknowledgement-gated resume primitive. A single-use internal scheduler now provides transient global pause/resume,
+event-driven dispatch and latched coordination/storage failure handling while
+draining reserved work. At that planning checkpoint, it was not wired into the
+app and had no Docker executor; the app did not yet enforce exclusive startup or
+provide a public warned resume. The next steps at that time were production
+scheduler/executor integration, bounded output/history, actual Up/Down
+integration, manual Update and action UI. The owner deferred an app-enforced
+duplicate-process guard and restart recovery until executor integration;
+shared-volume replicas are not in current scope.
+
+On 2026-12-04, after Observability fixes merged in PR #33, the owner prioritized
+usable on-demand Check for updates followed by safe manual Update ahead of
+general Up/Down controls. The approved first slice covers published-image
+Compose stacks: checks do not pull images or change containers; manual Update
+prepares eligible images and applies only to eligible running copies, preserving
+stopped and missing containers under UPD-007/008/011/014 through UPD-018.
+Unverifiable targets and unsupported build-only cases must be reported explicitly.
+Automatic updates and build-base checking are deferred from this slice.
+The owner selected public registries for the first checker, with private-registry
+and authentication failures reported explicitly. A credential manager remains
+a planned deferred feature, not an excluded capability; no access to host Docker
+login files or credential-storage mechanism is approved by this choice.
+Accurate Docker pull-target selection still requires bounded support decisions.
+This changes delivery priority, not
+the existing update safety requirements or proof of implemented behavior.
+
+On 2026-12-08, production startup was wired to the guarded Update executor and
+the stack Updates tab gained authenticated manual Update preparation,
+confirmation/cancellation, reconfirmation diffs and accepted-job progress.
+This work remains in progress. General Up/Down controls, automatic regular-check
+scheduling and live Docker verification remain incomplete. See the [verification record](../verification.md)
+for executed checks and explicit skips.
 
 On 2026-11-22 the owner selected opt-in per-container metrics and historical
 views as the next direction, including real dashboard charts, a summary-focused

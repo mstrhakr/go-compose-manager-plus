@@ -1,0 +1,60 @@
+{
+  "packages": [
+    {
+      "name": "ace-builds",
+      "version": "1.43.6",
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "ace-diff",
+      "version": "4.0.0",
+      "license": "MIT"
+    },
+    {
+      "name": "@sanity/diff-match-patch",
+      "version": "3.2.0",
+      "license": "Apache-2.0"
+    }
+  ],
+  "files": {
+    "ace.js": "7458949f6f1279c2147720124a9e9161c891a0e2e4e6958690ee8dd7c6faf9d8",
+    "ace-mode-json.js": "010feab73fd75cfcdee30cdc71bdcc868e4f914465a59a7141c5ee4983a8afec",
+    "ace-theme-chrome.js": "2131ded9bfd8835cab931b89f67f0d1cea4f7abf4b67515a9b069f74231354ce",
+    "ace-theme-tomorrow-night.js": "757fb017f0ff7a6f2b47f30a3ff7bd6211529deceebf07909d4647ae1175a38a",
+    "ace-diff.js": "cd0a163a0a654bf343b062ddd2a78a940d55591daf585619cc169e3728500192",
+    "ace-diff.css": "95b0fb8e2f3f8c4d96f2873beda59ed910c35a7d5cf3c73e4b2249083d094208",
+    "ace/ace.css": "1b466937b3b4b7ec2fb8bba7a29c78658e4f7f5e9ecfab8ee18160a7a317ba05",
+    "ace/theme/chrome.css": "2c50daa7ba7e0485ae78e7485900d92889eb9e6b01610f2a57a1d3c60c19b2a6",
+    "ace/theme/tomorrow_night.css": "87360884be7deccc55f3f0e0c06258b986614584eeb2a0a025dcbcb1f9227e21",
+    "ace/main-1.png": "b0bbaf193d4ad8501ad5cbedfe46baf723220c0050586e6aa32f1b63e1381041",
+    "ace/main-2.png": "38eb4f90c90b001e6f9b9a4964a0505a94665e049882fc47f1681a5c86da2593",
+    "ace/main-3.png": "2ac2faa1d2bf9705f09d04011148f86bca12c92f46a9e96a1353b53c5e5349e3",
+    "ace/main-4.png": "e1042e35af12aa6719ebb1caebbdfd3870b28e7009b1e5356e4727e39e0a450b",
+    "ace/main-5.svg": "6f77d7eda75a43203e44eb3ede0811bd00521169a0cb6aa7b4ce3a58454315bb",
+    "ace/main-6.svg": "aa91ed1aa6b222e26e112ec27cd743998e9e799e5e302725a05ca0787bd6889d",
+    "ace/main-7.svg": "5b7826039d9166410e14c66e209ea95391acaaebf58c66e32bd2dbf9d246efe6",
+    "ace/main-8.svg": "28609535adc207661bad712be836c3d95961a4f15c7a13762aedccbaf9398a14",
+    "ace/main-9.svg": "fd71dcf667d06601a4732e2148d5eeb903223caececa61e3686f123b417179ca",
+    "ace/main-10.svg": "8aa7e401f5186e00fab6568e73bf60672d35a01662846cfba3a8c3bb7aad13f9",
+    "ace/main-11.svg": "968022dd259f4d77d4700c07cd7fdbe491c76b467aae3c474811b33d01ba6cf7",
+    "ace/main-12.svg": "9b0dbdbf0934bb6efdf2a2ce17ceea1834097c03c9dad76f639f3c6f15ef6166",
+    "ace/main-13.png": "215f5ce60e8f1074586091f57304dd2b37421d92aaf4f8133a4eac46f2ccda53",
+    "ace/main-14.png": "1bdb09eb2115acf75ad9f4eeb2a56af98d09abf00510afb71dc19c028f359137",
+    "ace/main-15.png": "215f5ce60e8f1074586091f57304dd2b37421d92aaf4f8133a4eac46f2ccda53",
+    "ace/main-16.png": "ec0ef427eec99ef164324d4cd297068bcfeda3601bcef50df3c3866b63a4dd16",
+    "ace/main-17.png": "d0813bef17881631cd4fccc0a707d46e7c1233d4bb3ce8409f6185262fe1d449",
+    "ace/main-18.png": "f490485bcea193badedb7aa9dcd14c453cf2404db9749f3e2bee9a2be8707eee",
+    "ace/main-19.png": "bc584bdac605f389365de2a72006e42e960981c5ce943eebcc2df06828eef698",
+    "ace/main-20.png": "f02a1991536045f3807bad97d5d53e0190efc21fe711229a41b94499a5f65ebb",
+    "ace/main-21.png": "9c88b75996a7c0c49fe3f0b5d60829291f3ad0ad41d4a9a2e87a8cc6ae0c1998",
+    "ace/main-22.png": "d87d7878e0904726611462752a7d8b1f58fbd244c5d50a29e2f1feb622aac8f2",
+    "ace/main-23.png": "1a020e872a95cde139d1be39a9c9a4905fdf67e9bd7fa53e72d6e83218cdabf6",
+    "ace/main-24.png": "5dcf845557b32e1af2c3a19623209bfef6f335f215d19f46f4d152544acc94d3",
+    "ace/main-25.svg": "ba67e2434b2373c32f785527cd1517eeecc69c9c140a648a05cbab1c3d89cc3a",
+    "ace/main-26.png": "676bc3ed63c2a4f0a64a891e5b82dc01d15ac587ce4c5e54bc660f3e1cfaaf2e",
+    "ace/chrome-1.png": "1a020e872a95cde139d1be39a9c9a4905fdf67e9bd7fa53e72d6e83218cdabf6",
+    "ace/chrome-2.png": "5dcf845557b32e1af2c3a19623209bfef6f335f215d19f46f4d152544acc94d3",
+    "ace/tomorrow_night-1.png": "a69279bcce72286b42ab0f71b84fb94f58f0a933819f653042753e4cf115e7e4",
+    "ace/tomorrow_night-2.png": "7302a6836a6f8913089eeca3d4b0ccb43179cfa1b475f9708987e339fd257ae8"
+  }
+}

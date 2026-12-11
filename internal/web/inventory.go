@@ -28,8 +28,8 @@ type inventoryFilters struct {
 }
 
 func projectInventoryList(projects []projectView, total int, status string) listPanel {
-	list := listPanel{ID: "projects-title", Title: "Projects", Status: status, Customize: true,
-		Columns: []string{"Project", "Discovery", "Activation", "Containers"}, Empty: "No projects discovered. Set a discovery root and scan from the overview."}
+	list := listPanel{ID: "projects-title", Title: "Projects", Status: status, Customize: true, ActionColumn: true,
+		Columns: []string{"Project", "Discovery", "Activation", "Containers", "Actions"}, Empty: "No projects discovered. Set a discovery root and scan from the overview."}
 	if total > 0 {
 		list.Empty = "No projects match these filters."
 	}
@@ -41,6 +41,11 @@ func projectInventoryList(projects []projectView, total int, status string) list
 		list.Rows = append(list.Rows, listRow{
 			Cells:       []string{project.DisplayName, project.DiscoveryStatus(), project.ActivationStatus(), count},
 			DetailsHref: project.DetailsHref,
+			Actions: []listAction{
+				{Label: "Update", Reason: "Update is not available yet."},
+				{Label: "Up", Reason: "Up is not available yet."},
+				{Label: "Down", Reason: "Down is not available yet."},
+			},
 		})
 	}
 	return list

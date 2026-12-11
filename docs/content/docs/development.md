@@ -6,7 +6,7 @@ weight = 30
 
 ## Daily commands
 
-<p>Install Go 1.27.4, Node 24, GNU Make, and a C compiler (Go race tests use CGO).
+<p>Install Go 1.27.5, Node 24, GNU Make, and a C compiler (Go race tests use CGO).
 On Windows, use an appropriate Make/GCC toolchain or WSL for the local full suite;
 native Windows behavior is separately checked by CI. Docs builds need extended
 Hugo 0.169.0; Hugo resolves the pinned theme as a Go module. Docker is optional
@@ -34,6 +34,119 @@ needed: a wrapper would only delegate to Make, never maintain a second test list
 to reuse an unrelated existing listener. Two workers bound memory use; tests
 do not retry failures. Reports and failure traces are local ignored artifacts.
 Node unit tests use the built-in runner; HTTP and browser tests use Playwright.</p>
+<p>The internal <code>updates.Check</code> foundation compares configured published
+images with each observed container's immutable Docker image ID. It reads public
+registry manifests and image configuration through the pinned
+<code>go-containerregistry</code> client with anonymous authentication, bounded
+HTTPS responses and no layer downloads. It does not use Docker credential
+files, pull images or change containers. The shared action store persists bounded
+job-time observations separately from configuration snapshots. Matching configuration
+digests describe observed image identity, not pull readiness or deployment.
+Initial support is Linux/amd64 without CPU-variant or OS-feature selection;
+ambiguous indexes, other platforms, missing baselines and registry failures are
+explicitly inconclusive. Build-based/non-pullable services are unsupported.
+The check uses the Compose service platform before
+<code>DOCKER_DEFAULT_PLATFORM</code>, then the Engine platform.
+Action confirmation fingerprints also track the resolved default platform.
+The stack drawer's Updates tab admits authenticated, CSRF-protected manual
+checks to the same durable action queue and worker limit used by mutations.
+Checks resolve their Compose inputs when execution begins, can inspect inactive
+available stacks, and retain bounded, escaped job observations for status and
+result presentation. Per-copy result reconciliation retains stale positive
+evidence with its original check time, detects removal only from a successful
+check-time Docker inventory and expires removed-copy presentation after 24
+hours. A 32 MiB payload budget protects replay evidence; checks reserve space
+before execution. The status is polled across open browsers; closing the drawer
+does not cancel accepted work. Automatic regular-check scheduling and live
+Docker pull parity remain unverified. Storage-pressure and removal-expiry
+SQLite regressions passed in hosted CI run <code>48626314369</code> on revision
+<code>ecc9c0c</code>; the local SQLite-backed test run was intentionally skipped.
+Manual Update uses a persisted, authenticated confirmation and the production scheduler; its
+read-only reconfirmation diff can include sensitive values for the signed-in
+administrator. Responses use no-store; the comparison and request diagnostics
+do not log configuration values.
+The drawer follows the
+accepted job's progress without treating queue acceptance as success. Run
+<code>go test -race ./internal/updates ./internal/runtime -run 'TestRegistry|TestMetadataTransport|TestCheck|TestImageCheck|TestSnapshot'</code>
+for focused fixture checks. These do not establish live Docker pull parity.</p>
+<p>The internal Compose SDK execution boundary supports native Up and a separate,
+service-scoped Update operation. Both use the configured Unix socket and check
+the expected Engine identity before and after execution. Native Up accepts only
+services with an image and explicit <code>pull_policy: never</code>; builds,
+providers, models, jobs, image volumes and API-socket injection are refused.
+Update receives only services whose complete all-running replica set was
+revalidated by its caller. It narrows the saved Compose model, removes
+dependencies and unreferenced project resources, pins each selected service to
+its observed replica count, forces <code>pull_policy: never</code>, and refuses
+unsupported selected services before calling SDK Up. Both operations add
+Compose identity labels to a copy, not the saved snapshot. The Update boundary
+also rejects selected bind, file-backed config/secret and credential-spec paths
+that are unresolved or outside the resolved project working directory. Startup
+inspects the manager container's actual daemon-reported mounts and gates image
+pulls and Compose mutations on an identity-mapped discovery root. If inspection
+or mapping verification fails, the server remains available with a persistent
+read-only warning. Selected file-backed paths are also checked against nested
+mount mappings before Compose runs. Changing the discovery root invalidates
+the gate until restart. This boundary does not exclude races from external
+Docker clients. Production startup configures the guarded executor and starts
+the scheduler when Docker is configured. The stack Updates tab exposes manual
+Update preparation and confirmation; general Up/Down controls and automatic
+regular-check scheduling remain unavailable. Run
+<code>go test -race ./internal/runtime ./internal/actions -run '^TestCompose'</code>
+for the fake-engine and guard tests; they do not prove live daemon mount
+identity or native Docker behavior.</p>
+<p>Internal Update preparation is separate from native Up. It reads the saved
+project, records initially running physical copies, prepares supported images,
+and rechecks the complete per-service replica sets. A service with mixed
+running/stopped replicas is skipped as a whole; any service replica-set change
+during preparation also excludes that service. No newly started or added
+service is included. Its report retains per-service preparation failures and
+blocks all application when an eligible target failed preparation, while a
+non-target preparation failure does not block ready targets. Omitted and
+<code>always</code> policies pull; <code>never</code> requires a verified local image and
+<code>missing</code>/<code>if_not_present</code> pull only when absent, except
+for <code>latest</code>. Ambiguous local platform evidence fails safely.
+Timed policies, build-based and dependent-image arrangements are explicitly
+unsupported. The opt-in scheduler executor applies only narrowed eligible
+services and atomically saves the preparation/application report with the job
+outcome. Successful partial application is recorded as <code>partial</code>
+without pausing the action lane; uncertain Compose execution is
+<code>unknown</code>. The report excludes configured image references and raw
+errors. The queue reserves 1 MiB per running Update against a separate 32 MiB
+result-payload budget before execution. Under pressure it evicts oldest completed
+details first, then acknowledged unknown details, while preserving job outcomes
+and marking evictions. Unknown results remain protected until acknowledgement;
+when capacity remains unavailable the Update stays pending and unrelated work
+can proceed. Oversized reports are explicitly refused before application.
+This is not a filesystem quota, ordinary result expiry is not implemented, and
+the public unavailable-details presentation is not wired. A bounded live-Docker fixture
+checks service-scoped convergence and revalidation; it does not prove safety
+against concurrent external clients. Run
+<code>go test -race ./internal/actions -run 'TestPrepareUpdate|TestComposeUpdateExecutor|TestSchedulerPersistsPartialUpdateWithoutPausingLane|TestUpdatePreparationOutcomeAndResultAreAtomic'</code>
+for focused fixture checks.</p>
+<p>The internal action-output store uses its own SQLite database and preserves
+job identity independently of job outcomes. It keeps the newest 1 MiB per job,
+marks truncation, and evicts globally oldest output under a best-effort 32 MiB
+SQLite-file target. File lengths include the database and SQLite sidecars; this
+is not a hard filesystem quota. Recording failures are returned and marked
+unavailable when possible. Completed output can be expired explicitly after
+24 hours. A bounded internal progress processor accepts Compose and Docker pull
+events, coalesces same-phase snapshots by resource, and exposes latest
+per-resource state to an in-process consumer. The scheduler captures output for
+running mutations. Persistence runs asynchronously; queue or storage failure
+marks output unavailable without changing the action outcome. Startup opens the
+output database, expires completed output at startup and every five minutes,
+and starts the scheduler only when Docker is configured. Scheduler startup
+recovers interrupted action records as unknown. The authenticated stack
+Updates tab reads the latest retained output by exact registered project path
+and polls every two seconds while capture is running or finalizing; the
+container drawer links to stack details only for a unique Compose-name match.
+The viewer currently renders per-resource progress records, not arbitrary
+command stdout. The stack Updates tab can submit a manual Update and follow its
+accepted job; general Up/Down controls are not wired. The action and output databases are
+separate; cross-database recovery remains unresolved, and interrupted output
+may be incomplete. Output can contain sensitive data and is shown only through
+the authenticated, registered-project access check.</p>
 <p>For populated dashboard screenshots without a Docker connection, run
 <code>npx playwright test tests/e2e/dashboard-preview.spec.js --project=chromium</code>.
 This test renders the real dashboard templates and aggregate-chart builders
@@ -118,27 +231,29 @@ inactive service/job selection and resolved config contents are preserved.
 Live action capture resolves inactive service environment/label files without
 enabling those services or changing ordinary inventory discovery. Restoration
 does not reread environment or label files.
-Never render or log raw snapshots. Payload caps are 1 MiB each and initially
+Never log raw snapshots. LIVE-010 permits an authenticated manual Update
+reconfirmation comparison to display resolved values. Payload caps are 1 MiB each and initially
 64 MiB total, not filesystem quotas. Snapshots are conservatively retained;
 deployment pins and safe reclamation are still pending. Focused validation is
 <code>CGO_ENABLED=1 go test -race -count=1 ./internal/auth ./internal/actions ./internal/discovery ./internal/composeresolution</code>.
-Production scheduler/executor wiring, output/history UI and the redacted
-reconfirmation diff remain unimplemented. Snapshot restoration tests do not prove a future lifecycle
+Production scheduler/executor wiring, output/history UI and the reconfirmation
+diff are in progress. Snapshot restoration tests do not prove a lifecycle
 executor avoids rereading environment or source references.</p>
 <p>Internal action reservation uses SQLite writer ownership to select normal
 jobs within the worker limit, preserving pending folder and confirmed
 engine/project order. It returns an explicit list of pending jobs blocked by
 inactive or changed membership while allowing unrelated eligible jobs to
 proceed. It checks saved snapshot integrity before recording a running state.
-A separate internal recovery operation
-marks interrupted running jobs unknown; it must only be invoked after exclusive
-manager startup is established, which the app does not yet enforce. Failed
+A separate internal recovery operation marks interrupted running jobs unknown.
+The internal scheduler acquires its own exclusive SQLite ownership transaction
+before invoking it; direct recovery callers must establish the same boundary.
+Failed
 runtime lanes and unknown folder/runtime domains are recorded as durable pauses
 independently of job history. Internal resume removes only the selected pause;
 an unknown outcome requires explicit acknowledgement, without changing its
 recorded outcome. Callers must authenticate and present the uncertainty warning;
 there is no public resume control. These primitives are not wired to public
-actions or a Docker executor. The internal scheduler below adds runtime queue
+actions. The internal scheduler below adds runtime queue
 controls and failure latching; safe startup integration, runtime/engine validation
 and actual lifecycle effects remain unfinished.</p>
 <p><code>actions.Scheduler</code> is a single-use internal owner around these
@@ -151,8 +266,13 @@ The owner must call Notify after committed queue or eligibility changes, includi
 admission, membership, settings or domain resume through any handle.
 Wakes coalesce; idle and paused
 schedulers do not poll or write the database.</p>
-<p>Run the scheduler only with a server-owned context under exclusive manager
-ownership. Stopping Run drains reserved work without canceling it. Unexpected
+<p>Run the scheduler only with a server-owned context. It holds a write
+transaction in <code>actions-owner.db</code> for its lifetime, acquires it
+before recovering interrupted jobs, and retains it while draining reserved
+work. This prevents a second cooperating scheduler using the same data directory
+from recovering or starting jobs concurrently. It does not guard direct store
+callers, external Docker clients, other data directories or filesystems without
+reliable SQLite locking. Unexpected
 reservation or outcome-persistence failures permanently halt new starts for that
 scheduler, even if storage later recovers; other reserved work can finish and
 attempt to record its outcomes. Run and Resume report the latched failure.
@@ -161,9 +281,9 @@ fabricated completion occurs. Invalid or contradictory executor reports are
 logged and recorded as Unknown with a durable domain pause when possible.
 Do not construct a replacement scheduler to bypass a failure latch.
 Controlled-executor race tests exercise this orchestration, not Docker effects.
-No application startup, recovery invocation, public control or real executor is
-connected; the deferred exclusive-startup/recovery boundary must be established
-before enabling any of them.</p>
+No application startup, recovery presentation, public control or container
+application executor is connected. The internal ownership guard does not establish a
+complete application-level startup/recovery boundary.</p>
 <p>For shorter interactive output, use <code>make check QUIET=1</code>.
 Each check announces its start and completion; output is captured and printed
 in full if that check fails. The default remains unchanged. This reduces
@@ -182,6 +302,18 @@ anonymous volumes. It requires
 the development image to be present locally; it does not pull, build or prune.
 It is not part of <code>make check</code> and a crash can leave a fixture behind.
 Use a disposable daemon when stronger isolation is needed.</p>
+<p>For the opt-in guarded Update integration test, run
+<code>CMP_LIVE_DOCKER=1 CMP_LIVE_ACK=/var/run/docker.sock make test-live-update</code>
+against an approved socket. It requires the already-local
+<code>postgres:16-alpine</code> image and builds a uniquely labeled fixture
+image without pulling. The fixture has no host mounts, ports, networks or named
+volumes. It checks two updated running replicas, mixed and stopped services,
+an excluded dependency and an undeployed service, plus a replica stopped during
+preparation. Cleanup checks the engine identity and fixture ownership before
+removing fixture containers, anonymous volumes and the image tag; it never
+prunes. Docker's build cache may retain a layer, and a crash can leave fixture
+resources behind. The test is not part of <code>make check</code>; use a
+disposable daemon for stronger isolation.</p>
 <p>The test-only metrics spike can stream read-only stats for one explicitly
 selected running container for ten seconds, writing only to a temporary
 tstorage directory. It does not create, start or stop containers:</p>

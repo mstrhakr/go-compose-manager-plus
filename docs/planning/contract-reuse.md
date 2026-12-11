@@ -77,12 +77,17 @@ source-plugin adoption or verified scheduler/executor/UI behavior. Internal
 normal-job reservations, durable failure pauses and explicit interruption marking
 now have separate focused evidence. A bounded internal scheduler consumes these
 primitives through controlled executors, with event-driven wakeups, transient
-global pause/resume and latched coordination failures; production wiring and
-Docker effects remain absent. See the
+global pause/resume and latched coordination failures. Production startup now
+wires the scheduler and guarded Update executor, and the authenticated manual
+Update confirmation, diff and accepted-job progress UI are in progress.
+Synthetic browser/CSP coverage exists, but live Docker verification remains absent; this does not establish
+whole-contract fulfillment. See the
 [verification record](../verification.md#durable-action-pause-foundation).
 Standalone [LIVE-010](../contracts/live-state.md#live-010-read-only-resolved-configuration-diff-on-reconfirmation)
-owns the read-only resolved snapshot diff for OPS-017 reconfirmation, with
-server-side sensitive-value redaction. This is not source-plugin editor
+owns the read-only resolved snapshot diff for OPS-017 reconfirmation, allowing
+full values for the signed-in administrator without logging or caching. The
+owner requested a larger modal on 2026-12-09; notifications are deferred.
+This is not source-plugin editor
 adoption or approval to implement full editing.
 Standalone [OPS-002](../contracts/operation-coordination.md#ops-002-manual-jobs-independent-of-their-viewer)
 also approves manual jobs independent of their viewer with immediate optional
@@ -128,6 +133,48 @@ preparation barrier remains.
 [UPD-018](../contracts/image-updates.md#upd-018-guarded-running-copy-and-dependency-application)
 guards running-copy-only application and no dependency expansion; unsupported
 safe execution must be reported, not replaced with Up.
+[UPD-019](../contracts/image-updates.md#upd-019-regular-read-only-checks-cover-available-in-root-stacks)
+selects all available registered stacks in the current root for regular
+read-only checks, including inactive stacks. It is a standalone owner decision,
+not adoption of plugin scheduling defaults; cadence, evidence retention,
+coordination and inline presentation remain to refine. UPD-020 subsequently
+selects an initial configurable six-hour interval managed in Settings, without
+adopting plugin scheduling or lifecycle behavior.
+UPD-021 selects regular checks On by default for new installations, with an Off
+control. UPD-022 extends the On default to existing installations without a
+preference.
+UPD-023 selects an immediate first check when enabled stacks become eligible,
+including newly found stacks before they join the bulk schedule. UPD-024
+preserves the schedule across restarts and checks promptly if overdue.
+UPD-025 requires shared checking status and refusal with a warning for stale
+manual duplicates of a running regular check; other concurrency remains open.
+UPD-026 retains an earlier published-image difference as stale with its checked
+time and failure indication after a subsequent regular check fails.
+UPD-027 allows the inline Update action in that prior-positive scenario without
+changing existing action safety, confirmation or eligibility rules.
+UPD-028 keeps an earlier positive result visibly stale when its configured
+image reference or platform changes, while allowing normal confirmed Update.
+UPD-029 retains successful service and physical-copy results from mixed regular
+checks while failed results remain stale or inconclusive. UPD-030 treats a
+removed or replaced copy's earlier evidence as history rather than enabling
+Update for its replacement, retained for up to 24 hours; other invalidation
+remains open.
+OPS-022 directs scheduled and manual image checks through the shared action
+queue and its worker limit; it does not adopt plugin coordination behavior.
+OPS-023 queues a scheduled check behind a running same-stack mutation.
+OPS-024 queues confirmed manual Update behind a running same-stack check rather
+than canceling the check.
+OPS-025 continues eligible queued work after a known read-only image check
+failure while showing that failure.
+OPS-026 prioritizes a manual action on another stack over pending bulk checks,
+without interrupting running checks.
+OPS-027 resolves the current Compose configuration when a queued image check
+starts instead of using a queued snapshot.
+OPS-028 fails a pending check whose Compose inputs cannot be resolved and
+allows a confirmed Update behind it to proceed using its saved snapshot;
+membership failure and retry policies remain separate.
+OPS-029 also fails an unresolvable regular check without a waiting Update,
+with the next regular attempt at the configured interval or a manual retry.
 [RES-009](../contracts/project-resolution.md#res-009-retain-configurations-for-potentially-unreclaimed-deployments)
 and [ACT-008](../contracts/stack-actions.md#act-008-explicit-apply-configuration)
 retain potentially unreclaimed configurations and authorize explicit

@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"errors"
 	"html/template"
 	"net/url"
 	"os"
@@ -9,8 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mstrhakr/go-compose-manager-plus/internal/actions"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/updates"
 )
 
 func TestResourceDetailsPreserveFiltersAndFormatSnapshotMetadata(t *testing.T) {
@@ -22,7 +25,7 @@ func TestResourceDetailsPreserveFiltersAndFormatSnapshotMetadata(t *testing.T) {
 			{PrivatePort: 443, Type: "tcp"},
 		},
 	}
-	details := containerDetails(container, query, "Snapshot taken.")
+	details := containerDetails(container, query, "Snapshot taken.", "")
 	pages := template.Must(template.ParseFS(content, "templates/partials/*.html"))
 	var output bytes.Buffer
 	if err := pages.ExecuteTemplate(&output, "resource-details", details); err != nil {
@@ -45,6 +48,52 @@ func TestResourceDetailsPreserveFiltersAndFormatSnapshotMetadata(t *testing.T) {
 	}
 	if strings.Contains(details.CloseHref, "details=") || query.Get("details") != "old" {
 		t.Fatalf("close link retained selection or mutated the caller's query: %s, %v", details.CloseHref, query)
+	}
+	linked := containerDetails(container, nil, "Snapshot taken.", resourceDetailsURL("projects", nil, "/projects/stack"))
+	var linkedOutput bytes.Buffer
+	if err := template.Must(template.ParseFS(content, "templates/partials/*.html")).ExecuteTemplate(&linkedOutput, "resource-details", linked); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(linkedOutput.String(), `href="/projects?details=%2Fprojects%2Fstack#resource-details"`) ||
+		strings.Contains(linkedOutput.String(), "action-output") {
+		t.Fatalf("container stack link or output boundary is incorrect: %s", linkedOutput.String())
+	}
+	stack := stackDetails(projectView{
+		Project:     discovery.Project{Path: "/projects/stack"},
+		DisplayName: "stack",
+	}, nil, "Snapshot taken.")
+	var stackOutput bytes.Buffer
+	if err := template.Must(template.ParseFS(content, "templates/partials/*.html")).ExecuteTemplate(&stackOutput, "resource-details", stack); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stackOutput.String(), `hx-get="/projects/action-output?path=%2Fprojects%2Fstack" hx-trigger="load"`) ||
+		!strings.Contains(stackOutput.String(), "data-action-output-feedback") {
+		t.Fatalf("stack output viewer is not loaded with visible request feedback: %s", stackOutput.String())
+	}
+}
+
+func TestAssociatedStackPathRequiresOneResolvedComposeName(t *testing.T) {
+	root := t.TempDir()
+	makeProject := func(folder string) discovery.Project {
+		t.Helper()
+		path := filepath.Join(root, folder)
+		if err := os.MkdirAll(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		content := []byte("name: shared-name\nservices:\n  web:\n    image: nginx\n")
+		if err := os.WriteFile(filepath.Join(path, "compose.yaml"), content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return discovery.Project{Path: path, Root: root}
+	}
+	first := makeProject("first")
+	path, found, err := associatedStackPath(t.Context(), []discovery.Project{first}, "shared-name")
+	if err != nil || !found || path != first.Path {
+		t.Fatalf("unique association = %q, %v, %v", path, found, err)
+	}
+	second := makeProject("second")
+	if path, found, err := associatedStackPath(t.Context(), []discovery.Project{first, second}, "shared-name"); err != nil || found || path != "" {
+		t.Fatalf("ambiguous association = %q, %v, %v", path, found, err)
 	}
 }
 
@@ -69,7 +118,11 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 	}
 	notice := "Synthetic preview only. No Docker connection or production data."
 	stack := stackDetails(project, nil, notice)
-	first, second := containerDetails(containers[0], nil, notice), containerDetails(containers[1], nil, notice)
+	stack.Updates = newImageCheckView(project, discovery.Settings{Root: "/projects"}, "synthetic-csrf-token", true)
+	stack.Updates.Synchronize = true
+	stack.Updates.Revision = "synthetic-initial"
+	stack.ManualUpdate = newManualUpdateView(project, discovery.Settings{Root: "/projects"}, "synthetic-csrf-token", true, true)
+	first, second := containerDetails(containers[0], nil, notice, ""), containerDetails(containers[1], nil, notice, "")
 	long := containers[0]
 	long.Name = strings.Repeat("very-long-container-name-", 8)
 	long.Image = strings.Repeat("registry.example/deeply-nested/image/", 6) + ":latest"
@@ -99,9 +152,50 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 			}
 		}
 	}
-	for name, detail := range map[string]*resourceDetails{"stack": stack, "container-a": first, "container-b": second, "container-long": containerDetails(long, nil, notice)} {
+	for name, detail := range map[string]*resourceDetails{"stack": stack, "container-a": first, "container-b": second, "container-long": containerDetails(long, nil, notice, "")} {
 		save(name, "resource-details", detail)
 	}
+	output := actionOutputView{
+		Href: actionOutputURL(project.Path), JobID: "synthetic-job", Action: "update",
+		State: "Running", Notice: "Synthetic progress preview only.",
+		Resources:  []actionProgressResource{{ID: "media-services-web-1", Status: "Pulling", Progress: 42, HasProgress: true}},
+		Refreshing: true, HasOutput: true,
+	}
+	save("action-output-active", "action-output", output)
+	output.State, output.Notice, output.Refreshing = "Succeeded", "Synthetic completed preview only.", false
+	output.Resources[0].Status, output.Resources[0].Progress = "Done", 100
+	output.UpdateResult = newUpdateResultView(actions.UpdatePreparationResult{
+		Preparation: actions.UpdatePreparation{
+			AppliedServices: []string{"web"},
+			SkippedServices: []actions.UpdateServiceSkip{{Service: "worker", Reason: "mixed_replicas"}},
+		},
+	})
+	save("action-output-done", "action-output", output)
+	save("image-check-initial", "image-check", stack.Updates)
+	queued := *stack.Updates
+	queued.State, queued.Polling, queued.Notice = "Queued", true, "Accepted and queued. Queueing does not mean the check has run or succeeded."
+	queued.Revision = "synthetic-queued"
+	save("image-check-queued", "image-check", &queued)
+	failed := *stack.Updates
+	failed.State, failed.Notice = "Failed", "The check did not complete. Retry to check all services."
+	failed.Revision = "synthetic-failed"
+	save("image-check-failed", "image-check", &failed)
+	save("manual-update-reconfirm", "manual-update", &manualUpdateView{
+		Path: project.Path, CSRFToken: "synthetic-csrf-token", Stage: "reconfirm",
+		ConfirmationID: strings.Repeat("a", 32), Fingerprint: "synthetic-fingerprint",
+		Previous: "{\n  \"image\": \"example:old\",\n  \"environment\": {\"API_TOKEN\": \"synthetic-old\"}\n}",
+		Current:  "{\n  \"image\": \"example:new\",\n  \"environment\": {\"API_TOKEN\": \"synthetic-new\"}\n}",
+	})
+	checked := newImageCheckView(project, discovery.Settings{Root: "/projects"}, "synthetic-csrf-token", true)
+	checked.setResults([]updates.Result{
+		{Service: "web", ContainerID: containers[0].ID, ObservedImage: "sha256:" + strings.Repeat("a", 64), RegistryImage: "sha256:" + strings.Repeat("b", 64), Platform: "linux/amd64", Status: updates.Available},
+		{Service: "database", ContainerID: containers[1].ID, ObservedImage: "sha256:" + strings.Repeat("c", 64), RegistryImage: "sha256:" + strings.Repeat("c", 64), Platform: "linux/amd64", Status: updates.Current},
+		{Service: "private", Status: updates.Inconclusive, Problem: updates.ErrRegistryUnavailable},
+		{Service: "builder", Status: updates.Unsupported, Problem: errors.New("build-based service")},
+	}, nil)
+	checked.CheckedAt = "Dec 4, 2026 12:00:00 UTC"
+	checked.Synchronize, checked.Revision = true, "synthetic-results"
+	save("image-check-results", "image-check", checked)
 	base := pageData{Title: "Resource details preview", Username: "Preview", Initial: "P", Notice: notice, RuntimeState: "Snapshot", RuntimeMessage: notice, Root: "/projects"}
 	base.View = "projects"
 	base.Filters, base.Projects, _ = filterInventory("projects", nil, []projectView{project}, nil)
@@ -109,6 +203,12 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 	save("projects", "page", base)
 	base.ResourceDetails = stack
 	save("projects-selected", "page", base)
+	checkedStack := *stack
+	checkedStack.Updates = &queued
+	base.ResourceDetails = &checkedStack
+	save("projects-queued", "page", base)
+	checkedStack.Updates = checked
+	save("projects-checked", "page", base)
 	base.View, base.Projects, base.Containers, base.ResourceDetails = "containers", nil, list, nil
 	base.Filters, _, _ = filterInventory("containers", nil, nil, containers)
 	save("containers", "page", base)

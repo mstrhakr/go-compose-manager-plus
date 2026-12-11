@@ -13,12 +13,14 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mstrhakr/go-compose-manager-plus/internal/actions"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/auth"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/config"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/logging"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/metrics"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/updates"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/web"
 )
 
@@ -77,9 +79,123 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if err := authManager.Bootstrap(ctx, cfg.BootstrapUsername, cfg.BootstrapPassword); err != nil {
 		return fmt.Errorf("initialize administrator: %w", err)
 	}
+	discoveryStore := discovery.NewStore(database.SQL)
+	mutationGate := runtime.NewMutationGate()
 	var docker *runtime.Client
 	if cfg.DockerSocket != "" {
 		docker = runtime.NewClient(cfg.DockerSocket)
+		docker.SetMutationGate(mutationGate)
+		settings, settingsErr := discoveryStore.Settings(ctx)
+		switch {
+		case settingsErr != nil:
+			logger.WarnContext(ctx, "Docker mutations remain disabled because discovery settings could not be verified",
+				"reason", "settings_unavailable")
+		case settings.Root == "":
+			logger.WarnContext(ctx, "Docker mutations remain disabled until a discovery root is configured",
+				"reason", "root_unconfigured")
+		default:
+			verifyContext, cancelVerify := context.WithTimeout(ctx, 5*time.Second)
+			mounts, inspectErr := docker.InspectSelfContainerMounts(verifyContext)
+			cancelVerify()
+			if inspectErr == nil {
+				inspectErr = mutationGate.Verify(settings.Root, mounts)
+			}
+			if inspectErr != nil {
+				logger.WarnContext(ctx, "Docker mutations remain disabled because the manager mount could not be verified",
+					"reason", "verification_failed", "error", inspectErr)
+			}
+		}
+	}
+	actionStore, err := actions.OpenStore(ctx, database.SQL)
+	if err != nil {
+		return fmt.Errorf("open action store: %w", err)
+	}
+	defer func() {
+		if err := actionStore.Close(); err != nil {
+			logger.Error("close action store", "error", err)
+		}
+	}()
+	outputStore, err := actions.OpenOutputStore(ctx, cfg.DataDir)
+	if err != nil {
+		return fmt.Errorf("open action output store: %w", err)
+	}
+	defer func() {
+		if err := outputStore.Close(); err != nil {
+			logger.Error("close action output store", "error", err)
+		}
+	}()
+	if err := outputStore.Expire(ctx, time.Now().UTC()); err != nil {
+		logger.WarnContext(ctx, "expire retained action output", "error", err)
+	}
+	if _, err := actionStore.ExpireConfirmations(ctx, time.Now().UTC()); err != nil {
+		logger.WarnContext(ctx, "expire action confirmations", "error", err)
+	}
+	maintenanceContext, stopMaintenance := context.WithCancel(ctx)
+	maintenanceDone := make(chan struct{})
+	go func() {
+		defer close(maintenanceDone)
+		ticker := time.NewTicker(5 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-maintenanceContext.Done():
+				return
+			case now := <-ticker.C:
+				if err := outputStore.Expire(maintenanceContext, now.UTC()); err != nil {
+					logger.WarnContext(maintenanceContext, "expire retained action output", "error", err)
+				}
+				if _, err := actionStore.ExpireConfirmations(maintenanceContext, now.UTC()); err != nil {
+					logger.WarnContext(maintenanceContext, "expire action confirmations", "error", err)
+				}
+			}
+		}
+	}()
+	defer func() {
+		stopMaintenance()
+		<-maintenanceDone
+	}()
+	var scheduler *actions.Scheduler
+	var schedulerFailed <-chan struct{}
+	var schedulerErrors <-chan error
+	if docker != nil {
+		composeExecutor, err := runtime.NewComposeExecutor(cfg.DockerSocket, mutationGate)
+		if err != nil {
+			return fmt.Errorf("initialize Compose action executor: %w", err)
+		}
+		defer func() {
+			if err := composeExecutor.Close(); err != nil {
+				logger.Warn("close Compose action executor", "error", err)
+			}
+		}()
+		scheduler, err = actions.NewScheduler(actionStore, actions.ComposeUpExecutor(composeExecutor),
+			actions.ImageCheckExecutor(docker, updates.NewRegistry()), logger)
+		if err != nil {
+			return fmt.Errorf("initialize action scheduler: %w", err)
+		}
+		if err := scheduler.ConfigureUpdateExecution(docker, composeExecutor); err != nil {
+			return fmt.Errorf("configure guarded Update execution: %w", err)
+		}
+		if err := scheduler.ConfigureOutputStore(outputStore); err != nil {
+			return fmt.Errorf("configure action output capture: %w", err)
+		}
+		schedulerContext, stopScheduler := context.WithCancel(ctx)
+		schedulerDone := make(chan struct{})
+		errorsFromScheduler := make(chan error, 1)
+		schedulerFailed = scheduler.Failed()
+		schedulerErrors = errorsFromScheduler
+		go func() {
+			defer close(schedulerDone)
+			if err := scheduler.Run(schedulerContext); !errors.Is(err, context.Canceled) {
+				if err == nil {
+					err = errors.New("action scheduler stopped unexpectedly")
+				}
+				errorsFromScheduler <- err
+			}
+		}()
+		defer func() {
+			stopScheduler()
+			<-schedulerDone
+		}()
 	}
 	logger.DebugContext(ctx, "application initialized", "version", version, "commit", commit, "docker_configured", docker != nil)
 	metricsSettings := metrics.NewSettingsStore(database.SQL)
@@ -100,10 +216,10 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}()
 	server := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           web.Handler(authManager, discovery.NewStore(database.SQL), metricsSettings, collector, cfg.PublicURL, cfg.TrustedProxyRanges, logger, docker),
+		Handler:           web.Handler(authManager, discoveryStore, metricsSettings, collector, cfg.PublicURL, cfg.TrustedProxyRanges, logger, docker, actionStore, scheduler, outputStore, mutationGate),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      15 * time.Second,
+		WriteTimeout:      45 * time.Second, // Exceeds the 35-second image-check deadline.
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
@@ -111,22 +227,27 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	result := make(chan error, 1)
 	go func() { result <- server.ListenAndServe() }()
 	logger.Info("server starting", "addr", cfg.Addr)
+	var stopErr error
 	select {
 	case err := <-result:
 		return err
 	case <-ctx.Done():
-		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := server.Shutdown(shutdown); err != nil {
-			_ = server.Close()
-			return fmt.Errorf("shutdown: %w", err)
-		}
-		if err := <-result; !errors.Is(err, http.ErrServerClosed) {
-			return err
-		}
-		logger.Info("server stopped")
-		return nil
+	case <-schedulerFailed:
+		stopErr = fmt.Errorf("action scheduler failed: %w", scheduler.Failure())
+	case err := <-schedulerErrors:
+		stopErr = fmt.Errorf("action scheduler stopped: %w", err)
 	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := server.Shutdown(shutdown); err != nil {
+		_ = server.Close()
+		return errors.Join(stopErr, fmt.Errorf("shutdown: %w", err))
+	}
+	if err := <-result; !errors.Is(err, http.ErrServerClosed) {
+		return errors.Join(stopErr, err)
+	}
+	logger.Info("server stopped")
+	return stopErr
 }
 
 func checkHealth(addr string) error {

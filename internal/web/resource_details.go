@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"net"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/runtime"
 )
 
@@ -31,15 +33,18 @@ type resourceDetailTab struct {
 }
 
 type resourceDetails struct {
-	Key        string
-	Kind       string
-	Title      string
-	Subtitle   string
-	Notice     string
-	Href       string
-	CloseHref  string
-	Tabs       []resourceDetailTab
-	Activation *resourceDetailActivation
+	Key          string
+	Kind         string
+	Title        string
+	Subtitle     string
+	Notice       string
+	Href         string
+	CloseHref    string
+	OutputHref   string
+	Tabs         []resourceDetailTab
+	Activation   *resourceDetailActivation
+	Updates      *imageCheckView
+	ManualUpdate *manualUpdateView
 }
 
 type resourceDetailActivation struct {
@@ -74,7 +79,7 @@ func detailValue(value string) string {
 	return value
 }
 
-func containerDetails(container runtime.Container, query url.Values, message string) *resourceDetails {
+func containerDetails(container runtime.Container, query url.Values, message, stackHref string) *resourceDetails {
 	name := container.Name
 	if name == "" {
 		name = container.ID
@@ -110,7 +115,7 @@ func containerDetails(container runtime.Container, query url.Values, message str
 					{Label: "Observability", Value: "Open Observability", Href: "/containers/observability?container=" + url.QueryEscape(container.ID)},
 				}},
 				{Title: "Compose association", Note: "Compose labels describe an association, not proof of exclusive ownership.", Fields: []resourceDetailField{
-					{Label: "Project", Value: detailValue(container.Project)},
+					{Label: "Project", Value: detailValue(container.Project), Href: stackHref},
 					{Label: "Service", Value: detailValue(container.Service)},
 				}},
 			}},
@@ -124,6 +129,27 @@ func containerDetails(container runtime.Container, query url.Values, message str
 			}},
 		},
 	}
+}
+
+func associatedStackPath(ctx context.Context, projects []discovery.Project, composeName string) (string, bool, error) {
+	if composeName == "" {
+		return "", false, nil
+	}
+	var match string
+	for _, project := range projects {
+		name, err := discovery.ResolveProjectName(ctx, project.Root, project.Path)
+		if err != nil {
+			return "", false, fmt.Errorf("resolve possible Compose stack association: %w", err)
+		}
+		if name != composeName {
+			continue
+		}
+		if match != "" {
+			return "", false, nil
+		}
+		match = project.Path
+	}
+	return match, match != "", nil
 }
 
 func stackDetails(project projectView, query url.Values, message string) *resourceDetails {
@@ -155,6 +181,7 @@ func stackDetails(project projectView, query url.Values, message string) *resour
 	return &resourceDetails{
 		Key: project.Path, Kind: "Stack", Title: project.DisplayName, Subtitle: runtimeName, Notice: notice,
 		Href: resourceDetailsURL("projects", query, project.Path), CloseHref: resourceDetailsURL("projects", query, ""),
+		OutputHref: actionOutputURL(project.Path),
 		Tabs: []resourceDetailTab{
 			{ID: "overview", Label: "Overview", Sections: []resourceDetailSection{
 				{Title: "Stack", Fields: []resourceDetailField{
@@ -173,6 +200,7 @@ func stackDetails(project projectView, query url.Values, message string) *resour
 					{Label: "Runtime name", Value: runtimeName},
 				}},
 			}},
+			{ID: "updates", Label: "Updates"},
 		},
 	}
 }

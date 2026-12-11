@@ -1,5 +1,149 @@
 # Product Staging Verification
 
+## RES-010 Same-Path Manual Update Gate
+
+Date: 2026-12-11. Environment: Linux development container. Scope: verify the
+manager container's daemon-reported mount identity, gate Docker mutations on an
+identity-mapped discovery root, preserve read-only views when verification
+fails, and reject selected Update paths that are outside or remapped.
+
+- `go test ./internal/runtime -count=1` and
+  `go test -race ./internal/runtime -count=1` passed. Synthetic Docker API fixtures
+  cover manager identity/state, reported bind and tmpfs mounts, path
+  normalization, identity mapping, nested remaps, and root-change serialization.
+- `go test ./internal/web -run 'TestManualUpdateIsDisabledWhenDockerMutationGateIsClosed|TestReadOnlyWarningPersistsAcrossAuthenticatedShellViews' -count=1`
+  passed. The manual Update admission check and persistent warning are also
+  guarded in server code.
+- `go test ./internal/actions ./cmd/server -run '^$'` passed as a compile-only
+  check.
+- The Chromium first-login/dashboard browser flow passed with a 90-second test
+  timeout, and the focused single-container observability preview passed after
+  scrolling its first record into view. Desktop and compact warning screenshots
+  were inspected in light and dark themes; the warning remained legible without
+  horizontal overflow.
+- `GOOS=windows GOARCH=amd64 go test -c ./internal/runtime -o /tmp/runtime-windows.test.exe`
+  passed as cross-compilation only, not native Windows test execution.
+- `go vet ./...`, `go build ./...`, `make check-contracts`, `make check-docs`,
+  `make docs`, `npm run assets:check`, `make check-security`,
+  `make check-container`, and `git diff --check` passed.
+- `go test` fake-Compose regressions cover selected in-root bind sources,
+  outside/relative/missing and symlink-escaping bind sources, file-backed
+  configs/secrets/credential specs, nested remaps, and ignoring unsupported
+  paths on unselected services.
+- SQLite-backed tests were not run locally per request, so full `make check` was
+  not run. Live Docker verification remains outstanding; synthetic daemon
+  responses and browser tests do not establish behavior against a real Docker
+  daemon or misconfigured running deployment.
+- Hosted CI run `48812192780` passed on `2ed64d1`, including Linux, Windows,
+  Apple Silicon macOS and Intel macOS Go tests, browser, container, contracts,
+  docs, JavaScript, security and workflow checks. The Windows run verifies the
+  native test suite; local Windows verification was compile-only.
+- A review follow-up rejects symlinked discovery roots and symlink traversal in
+  selected file-backed paths, and checks intermediate mounts before application.
+  Focused runtime tests exercise these cases with synthetic mounts; live-Docker
+  behavior and races with external filesystem changes remain unverified.
+- Further follow-ups check declared named volumes and selected existing
+  containers' inherited mounts before application, and reject `volumes_from`.
+  Focused runtime and race tests cover plain local volumes, bind-backed volumes,
+  inherited binds and inspection failures; a synthetic Docker HTTP endpoint
+  exercises volume inspection and a missing-volume response. These observations
+  are not atomic with Compose application; external Docker changes and live
+  Docker behavior remain unverified.
+
+## Larger Manual Update Comparison Modal
+
+Date: 2026-12-09. Environment: Linux development container. Scope: present
+LIVE-010 reconfirmation in a larger modal, retaining explicit approval, cancel,
+no-store and full-value rules. Closing the modal leaves the preparation intact
+and a drawer button reopens it. Notifications are deferred.
+
+- Chromium synthetic tests passed for the modal, read-only editors, keyboard
+  focus, Escape/reopen, error reporting, reconfirmation and dark contrast.
+  Desktop and compact screenshots were inspected in both themes against the
+  earlier drawer comparison. These fixtures are not live Docker evidence.
+- The same two modal and contrast cases passed in WebKit and mobile Chromium.
+  Firefox timed out navigating to the synthetic page before either case could
+  exercise the modal.
+- The escaped template and synthetic-preview Go tests passed without SQLite.
+  Go compile-only, contract, asset, documentation and whitespace checks passed.
+- SQLite-backed tests and `make check` were not run locally per request.
+  Authenticated live-Docker reconfirmation remains unverified.
+
+## Final Manual Update Review Follow-Up
+
+Date: 2026-12-09. Environment: Linux development container. Scope: wake the
+action scheduler after discovery changes, stop HTTP service on scheduler
+coordination failure, drain progress persistence during shutdown, and improve
+dark-mode configuration diff contrast.
+
+- Compile-only Go tests, `go vet` for the changed packages, `go build ./...`,
+  Node unit tests, asset and contract checks, `make docs`, and `git diff --check`
+  passed.
+- Synthetic diff and interaction tests passed in Chromium, Firefox and mobile
+  Chromium. Both WebKit cases initially timed out setting up a page; the dark
+  contrast case passed in an isolated WebKit retry. The contrast test checks
+  the rendered fixture's text against both highlight backgrounds at 4.5:1.
+- Chromium dark desktop and compact screenshots were inspected against the
+  earlier synthetic light comparison; they are not live Docker evidence.
+- New SQLite-backed scheduler, discovery and server lifecycle tests were not run
+  locally per request; CI must verify them. `make check` was not run locally
+  because it includes those tests. Authenticated live-Docker Update remains
+  unverified.
+
+## UPD-025 Idle Drawer Synchronization Follow-Up
+
+Date: 2026-12-08. Environment: Linux development container. Scope: synchronize
+idle as well as active open image-check drawers, avoid replacing unchanged
+results, scope visible status to current discovery membership and Docker engine,
+and validate the discovery execution context atomically with check completion.
+
+- `go test ./internal/actions ./internal/discovery ./internal/web -run '^$' -count=1`:
+  passed compile-only; no SQLite-backed tests executed.
+- `go test ./internal/web -run '^TestImageCheck(ViewSynchronizesIdleAndActiveStatusWithoutUnchangedSwaps|RevisionTracksVisibleScopeAndJobState)$' -count=1`:
+  passed the non-SQLite view/revision regressions.
+- `go vet ./internal/actions ./internal/discovery ./internal/web`: passed.
+- `make check-contracts`, `make docs`, and `git diff --check`: passed.
+- Focused Chromium and WebKit runs of the queued-check, multi-drawer and
+  configuration-diff scenarios passed against synthetic fixtures. Desktop and
+  compact screenshots were inspected; these are not live Docker evidence.
+- The full resource-drawer browser file passed 48 tests with three skips; one
+  unrelated Firefox container-selection test timed out, then passed in
+  isolation. The new status, race and diff cases passed in all four projects.
+- The native queued-check refresh and stale-poll race cases subsequently passed
+  in all four browser projects (eight tests).
+- `make test-unit check-assets check-contracts docs check-docs` and
+  `go build ./...`: passed.
+
+SQLite-backed tests for root/engine result scoping, transactional finish
+validation and HTTP 204 behavior were added or updated but intentionally not
+executed. The full Go suite, `make check`, and live Docker operations were not
+run. A Docker engine identity is checked before and after the executor, but
+the external daemon cannot be locked atomically with the SQLite finish
+transaction; a brief identity-change race remains.
+
+## Manual Image Checks Through The Shared Queue
+
+Date: 2026-12-08. Environment: Linux development container. Scope: authenticated
+manual image-check admission, shared queue execution/status presentation and the
+OPS-022/024 queue interaction. The approved bounded scope preserves inactive
+available-stack checking, existing scheduled-check de-duplication, the global
+pending ceiling and shared worker limit. This does not implement regular-check
+scheduling or broaden result-retention policy.
+
+- `go test ./internal/actions ./internal/web -run '^$' -count=1`: passed as
+  compile-only; no SQLite-backed tests executed.
+- `go test ./internal/web -run '^TestImageCheckViewPollsSharedPendingStatusAndStopsAfterCompletion$' -count=1`:
+  passed the non-SQLite view/polling regression.
+- `go vet ./internal/actions ./internal/web`: passed.
+- `make check-contracts`: passed structure and stable-ID checks.
+- `make docs`: passed with Hugo 0.169.0.
+- `git diff --check`: passed after the final edits.
+
+SQLite-backed admission, queue interleaving and HTTP-route regression tests were
+added or updated but intentionally not executed per request. See the follow-up
+above for subsequent browser verification. No live Docker behavior, regular
+scheduler or bounded observation cleanup is verified by this change.
+
 Date: 2026-11-19. Environment: Linux development container. Scope: initial
 product scaffold and planning, imported from published go-template main
 `f281859b8c912ab7e251c7b2a6ddcaf6e663393b`. This record applies to the bootstrap
@@ -2542,6 +2686,25 @@ selected.
   This local full gate is failed; these results neither establish Docker action
   outcomes nor prove the metrics timeout is a baseline failure.
 
+## Scheduler Ownership And Recovery Integration
+
+Date: 2026-12-07. Branch `feat/image-update-checks`, based on `bd79bbd`.
+Internal scheduler runs acquire a separate SQLite ownership transaction before
+recovering interrupted jobs and retain it until reserved work drains. The
+transaction protects cooperating schedulers using the same ownership database;
+it does not protect direct store callers, other data directories, external
+Docker clients or filesystems without reliable SQLite locking.
+
+- Focused action scheduler race tests passed, including a separate-process
+  ownership probe before and during drain, a competing scheduler, recovery
+  before dispatch, recovery write failure, and existing scheduler failure
+  and pause/drain cases. `go vet ./...`, `go build ./...`,
+  `make check-contracts` and `git diff --check` passed.
+- No production startup, mutation executor, recovery UI, Docker mutation or
+  live Docker verification was added. Full `make check` was not run on the
+  shared host; these tests do not establish native cross-platform behavior or
+  an application-level duplicate-process guard.
+
 ## Replacement Numeric History (LIVE-011, 2026-12-04)
 
 Branch `fix/observability-continuity-loading`, base `b69eff6`, Linux development
@@ -2720,3 +2883,523 @@ projects with tmpfs profiles and a 90-second test budget passed 163 cases with
 nine configured skips. The two WebKit cases took 42.1 and 34.3 seconds in that
 run. Asset and contract checks passed separately. A full `make check` has not
 passed on this host; tmpfs results do not establish durable disk behavior.
+
+## Internal Published Image Checker (UPD-001, 2026-12-04)
+
+On `feat/image-update-checks`, following scope commits `6b9ace9` and `25b7e75`,
+the first internal checker compares registry image configuration digests with
+each observed physical container's immutable Docker image ID. It includes
+defined inactive-profile services without deploying them. Missing baselines,
+unsupported build/pull policies, registry failures and uncertain platform
+selection remain explicit rather than becoming current/available results.
+Result reuse is confined to one check; results are not persisted or interpreted
+as download readiness or applied updates.
+
+Focused race tests for `internal/updates` and `internal/runtime` passed.
+Fixtures cover single and multi-platform manifests, pinned references,
+anonymous bearer-token access, physical current/older/stopped copies, inactive
+and undeployed services, private-registry failure, ambiguous variants and
+duplicate/unknown platforms, mismatched config digests, cancellation, immutable
+Docker image inspection, metadata size limits and read-only HTTPS requests.
+No layer-download or Docker mutation endpoint is used in these checks.
+
+`go vet ./...`, `go build ./...`, documentation build and contract structure
+checks passed. The first security scan found GO-2026-6865 in the registry
+client's introduced compression dependency; upgrading it to v1.20.2 resolved
+the report. The subsequent npm audit and govulncheck passed.
+
+There is no public check control or manual Update executor yet. Initial remote
+platform support is Linux/amd64 without CPU-variant or OS-feature selection.
+No live registry/Docker pull-equivalence, native non-Linux, browser or container
+validation is claimed. Metrics tests and the full local gate were not rerun,
+per the owner's request to use focused local checks and CI for the full suite.
+
+## On-Demand Published Image Check UI (UPD-001, 2026-12-04)
+
+On `feat/image-update-checks`, after foundation commit `817f667`, the stack
+drawer's Updates tab exposes an authenticated, CSRF-protected check. Only an
+available registered project in the current discovery root is resolved through
+`ResolveActionProject`. Inactive project/profile definitions remain inspectable
+without activation or deployment. Discovery changes during a check invalidate
+publication; results are not stored or used as preparation/application approval.
+
+Focused Go race tests passed for the checker, Docker metadata and web integration.
+The web fixture exercises the real resolver, checker, Docker Unix-socket client,
+HTML rendering and both fragment and native form responses. It includes a
+stopped physical baseline and an inactive-profile missing service. Rejected
+unknown/old-root/invalid-input checks do not reach Docker, registry failures are
+not current/available, check-only leaves activation and Compose files unchanged,
+and partial/error rendering does not expose raw source errors.
+
+Sixteen targeted browser cases passed across Chromium, Firefox, WebKit and
+mobile Chromium, serially with memory-backed profiles and default 30-second
+case deadlines. These use synthetic evidence with production templates, assets
+and CSP; they are not live registry/Docker integration. They cover local loading
+and disabled controls, retry/error retention, keyboard focus, expanded evidence,
+touch, desktop/compact overflow, Escape cancellation, discard-on-reopen, native
+already-loaded form fallback and existing drawer replacement/geometry behavior.
+Before/after screenshots were inspected in desktop and compact light/dark
+states. Results were condensed into expandable per-copy summaries after the
+initial image comparison. Signed-in shell navigation still requires JavaScript.
+An earlier disk-backed run exposed focus restoration and fixture-routing issues
+which were corrected; Firefox also hit the host's existing setup/request stalls.
+No default full-browser or full local gate success is claimed.
+
+A temporary probe called the production anonymous registry client against
+`index.docker.io/library/alpine:3.23` for Linux/amd64 and obtained a configuration
+digest. It used no Docker socket or layer downloads, and was removed afterward.
+This verifies one live public metadata path, not Docker/Compose pull-target
+equivalence or a live physical-container comparison. Other platforms/variants
+remain inconclusive; credential management remains deferred.
+
+Manual Update, background checks and persisted check status are not implemented.
+`go vet ./...`, `go build ./...`, `make docs check-contracts`,
+`npm run assets:check` and `make check-security` passed after the UI integration.
+The full local gate/metrics suite remains deferred per owner direction; hosted
+CI and container/native-platform evidence for this branch are still pending.
+
+## Project Discovery Settings (LIVE-012, 2026-12-04)
+
+On `feat/image-update-checks`, based on `3345717`, discovery-root editing and
+requested scanning moved to Settings > Projects. Focused web race tests passed
+for authentication, redirects, validation, scanning, inactive projects, failed
+scan state preservation and existing Observability settings. Saving the root
+does not scan.
+
+Synthetic production-template previews passed in Chromium, Firefox, WebKit and
+mobile Chromium, including category navigation and desktop/compact overflow.
+Desktop and compact screenshots in light and dark themes were compared with
+existing Settings captures. The authenticated Chromium flow passed with keyboard,
+touch, errors, shell loading and the already-loaded no-JavaScript fallback.
+One run hit the default 30-second test timeout; a retry with a 90-second limit
+passed. Synthetic previews are not live Docker validation.
+
+`go vet ./...`, `go build ./...`, `make docs check-assets check-contracts` and
+`git diff --check` passed. The full local gate and metrics suite were not rerun
+per owner direction; hosted CI and native/container checks remain pending.
+Automatic discovery, scheduled image checks and manual Update are not included.
+
+## Image Check Preference Storage (2026-12-05)
+
+The internal image-check preference store initializes On and a six-hour
+interval for new databases and upgrades from schema 9. Focused tests cover
+upgrade preservation, restart persistence, invalid intervals and stale saves.
+The store is not connected to a Settings control or scheduler; it does not
+perform checks or change existing on-demand behavior.
+
+`go test -race -count=1 ./internal/updates ./internal/auth` passed (as part of
+a combined run). Focused action queue race tests, existing on-demand web flow,
+`go vet ./...`, `go build ./...` and `make check-contracts` passed. The combined
+full actions-package run was stopped after exceeding five minutes; focused
+action tests passed separately. The full `make check`, metrics suite and hosted
+CI were not run for this slice.
+
+## Scheduled Image Check Queue Admission (2026-12-05)
+
+Schema 11 preserves existing action jobs and preferences while allowing
+scheduled checks without a user or saved mutation snapshot. Internal admission
+checks current-root availability without requiring activation, serializes
+concurrent duplicate admissions, and uses the existing global pending ceiling.
+Scheduled checks do not consume or replace the manual per-stack slot. The
+mutation-only dispatcher explicitly reports them as blocked; it does not yet
+resolve or execute checks. No production scheduler or automatic check is wired.
+
+Focused Go race tests cover admission across independent database handles,
+queue limits, mutation coexistence and existing action admission/reservation;
+v7/v8/v10 migration fixtures preserve jobs, pauses and preferences. Existing
+image preference and legacy migration tests, `go vet ./...` and `go build ./...`
+passed. The full local gate, metrics suite and hosted CI were not run.
+
+## Read-Only Check Failure Coordination (2026-12-05)
+
+Focused action race tests passed for known failed checks allowing a queued
+mutation to proceed, unknown checks retaining acknowledgement requirements,
+mutation failure pauses and rollback when pause storage fails. Check dispatch
+and user-visible failure reporting are not wired.
+
+## Running Image Check Input Resolution (2026-12-05)
+
+Focused Go race tests exercise current Compose inputs for a running check,
+including an inactive project, changed image, changed runtime project name,
+invalid inputs, unavailable membership and missing reservation. The resolver
+rechecks discovery revision after reading. This does not implement runtime-lane
+reservation, dispatch, or invalidation after resolution.
+
+The running job and discovery membership are now read in one database
+statement, avoiding a mixed snapshot if completion or membership changes
+between separate reads. The resolver still requires its caller to own the
+running reservation; it cannot protect against a caller releasing that
+reservation during execution.
+
+## Image Check Lane Reservation (2026-12-05)
+
+Focused Go race tests cover runtime-alias serialization across database handles,
+the shared worker ceiling, manual-action priority, discovery revision changes,
+and invalid inputs not preventing a separate check. Candidates are resolved
+outside the database write transaction and reservation rechecks eligibility.
+At this point the reservation was not invoked by the dispatcher or production
+scheduler; the subsequent section records internal dispatcher integration.
+
+## Internal Queued Check Dispatch (2026-12-05)
+
+Focused scheduler and action-store race tests exercise current-input resolution
+after a check is reserved, manual priority, the worker ceiling, runtime aliases,
+and a failed check followed by a queued Update while an independent action
+proceeds. Invalid candidate inputs are reported as blocked, not executed.
+The internal executor is a test fixture: no production scheduler, regular
+checking, retained evidence, or check-result presentation is wired.
+An additional scheduler fixture invokes the real read-only checker with fake
+Docker and registry adapters and verifies that the registry sees the edited
+image and the checker reports the differing physical baseline. It does not
+establish production result publication or partial-result policy.
+At this point an invalid pre-reservation check blocked its same-folder
+successor; OPS-028 subsequently approved the narrower recovery below.
+
+The complete `internal/actions` race suite, `go vet ./...`, `go build ./...`,
+and `make check-contracts` passed after these slices. Full `make check`, local
+metrics tests, hosted CI and production integration were not run.
+
+## Check Input Failure Before Confirmed Update (OPS-028, 2026-12-05)
+
+Focused Go race tests exercise invalid and missing Compose files after an
+Update was confirmed, durable check failure and reason, the original saved
+Update configuration, absence of a lane pause, stale discovery context, a
+failed outcome write, and migration from schema 11. Existing authentication
+migration tests also passed. Public failure presentation, regular scheduling
+and Update execution remain unwired; other queue recovery policies remain open.
+
+The internal queue now returns the committed pre-start failure as a distinct
+notice, including when a subsequent reservation fails. A scheduler fixture
+verifies that it logs the check ID and safe failure reason before continuing
+the Update, without logging Compose contents. This does not implement public
+failure presentation.
+
+## Running Check Input-Failure Reason (2026-12-07)
+
+Focused action race tests verify that a reserved check's input failure reason
+is persisted without pausing its lane and cannot be attached to a mutation.
+The scheduler passes the reason for resolver input failures to the same outcome
+transaction. This is internal state only; it is not user-visible check
+evidence or production scheduler integration.
+
+- `go test -race -count=1 ./internal/actions -run 'Test(RunningCheckInput|CheckInputFailureReason|UnknownCheckOutcome|FailedReadOnlyCheck|Scheduler|UnresolvableCheck)'`: passed.
+- `go vet ./...`, `go build ./...`, `make check-contracts` and
+  `git diff --check`: passed.
+- Full `make check` and hosted CI were not run for this slice.
+
+## Unresolvable Regular Check Without A Waiting Update (2026-12-07)
+
+Focused action race tests passed for invalid inputs with no waiting Update,
+continued processing of another check, a later admission, safe scheduler
+reporting, the existing confirmed-Update case, storage failure, and stale
+discovery or newly uncertain-pause guards. The production interval scheduler,
+manual retry and user-facing failure indication are not implemented by this
+slice.
+
+- `go test -race -count=1 ./internal/actions` with the eight related input-failure,
+  scheduler and reservation test selectors: passed.
+- `go vet ./...`, `go build ./...`, `make check-contracts` and
+  `git diff --check`: passed.
+- Full `make check` and hosted CI were not run for this slice.
+
+## Queued Image Check Observations (2026-12-07)
+
+The internal scheduler runs the read-only checker against current resolved
+inputs with an Engine ID check before and after the operation. It records
+per-copy observations and the job outcome in one FULL-synchronous transaction;
+raw errors and configured image references are not stored in the observation
+payload. Job-time observations are not proof that the current configuration,
+container or Engine is unchanged. Before production wiring, evidence needs
+current-context reconciliation, bounded retention and cleanup, shared
+presentation and a startup ownership boundary. Job deletion is currently
+restricted while observation records refer to it; no observation cleanup is
+implemented.
+
+- Focused action race tests passed for real queued checker integration, mixed
+  replica outcomes, failure rollback, Engine ID mismatch, preservation of a
+  prior observation after a failed check, migration and existing scheduler
+  lane/failure safeguards. A target-fingerprint test covers image and platform
+  changes versus unrelated environment edits and secret-free payloads.
+- Selected auth migration tests passed. Image-check settings tests passed after
+  correcting an upgrade fixture to remove the newer failure-reason column.
+- `go vet ./...`, `go build ./...`, `make check-contracts` and
+  `git diff --check` passed. A broader local action race run was stopped after
+  more than six minutes without output; it is not a pass. Full `make check`
+  and hosted CI were not run.
+
+## Internal Compose Execution Boundary (2026-12-07)
+
+Docker Compose SDK v5.8.1 is bound to the configured Unix socket without
+loading the host CLI configuration. The internal native Up boundary uses a
+copy of the saved selected project, preserves anonymous volumes on recreation,
+and verifies the expected Engine identity before and after execution. It
+refuses configurations requiring unsupported preparation or credential paths.
+The scheduler adapter rejects Update rather than treating Up as selective-copy
+application, and maps uncertain outcomes to Unknown. This is not production
+scheduler wiring or an implemented Update action.
+
+- `go test -race ./internal/runtime ./internal/actions -run '^TestCompose' -count=1`
+  passed with bounded Go parallelism. A fake Unix-socket Engine exercised the
+  real SDK's create/start requests for one selected service, a delayed mutation
+  response longer than the read-only client's timeout, and failure handling.
+  Other fixtures cover unsupported inputs, engine checks, snapshot copying,
+  Up options and the scheduler adapter's outcome mapping.
+- `go vet ./...`, `go build ./...`, `make docs`, `make check-contracts`,
+  `make check-docs` and `git diff --check` passed.
+- The first `make check-security` found GO-2026-6974 in the SDK dependency
+  graph. OpenTelemetry was upgraded to v1.47.0; the repeated security check
+  reported no vulnerabilities.
+- A disposable image built from the production Dockerfile passed the repository
+  image scan with zero findings; its dedicated validation tag was removed.
+- Full `make check` was stopped during its Go race suite when the dependency
+  vulnerability was found; it is not a pass. No live Docker mutation,
+  native Windows/macOS execution, Update targeting or production UI was
+  verified. Identity checks do not lock out external Docker clients or socket
+  replacement.
+
+## Internal Update Preparation And Targeting (2026-12-07)
+
+The unwired preparation boundary consumes the saved project and job identity,
+selects defined running copies, prepares supported images through the Docker
+pull primitive, and revalidates the initial copies without expanding the target
+set. Unsupported preparation and non-target failures remain visible in the
+internal report; a failed remaining target blocks application. Shared image
+references with conflicting policies or platforms are refused. No container
+application, production scheduling, durable result reporting or UI is wired.
+
+- `go test -race ./internal/actions -run '^TestPrepareUpdate' -count=1` passed
+  with bounded Go parallelism. Fixtures cover inactive and stopped services,
+  failure barriers, changed copy identity, engine changes, cancellation,
+  unsupported policies, shared references and fake Docker HTTP boundaries.
+- `go vet ./...`, `go build ./...`, `make docs`, `make check-contracts`,
+  `make check-docs` and `git diff --check` passed.
+- `GOFLAGS='-p=1' timeout 300s make check QUIET=1` passed vet but timed out
+  during the Go race suite; the full check is not a pass. No live Docker pull
+  or mutation, external-client exclusion, complete Compose policy support or
+  native-platform behavior was verified.
+
+## Internal Update Preparation Outcomes (2026-12-07)
+
+An opt-in internal scheduler executor runs saved Update preparation and stores
+its bounded, reference-free preparation report atomically with the outcome.
+It refuses running-copy application, records incomplete preparation as failure,
+and preserves uncertain pull outcomes as Unknown. A completed preparation with
+no initial targets does not imply any container was updated. This does not wire
+application startup, admission, status presentation, a safe copy-level executor
+or production scheduling. Result cleanup and a total storage bound are absent.
+
+- Focused action race tests passed for successful no-target preparation, refusal
+  of eligible application targets, ordinary and uncertain pull failures,
+  non-target preparation failure, outcome rollback, wrong-action rejection,
+  existing queued check execution and migration.
+- Selected auth and image-check settings migration tests passed. `go build
+  ./...`, `make check-contracts`, `make check-docs` and `git diff --check`
+  passed.
+- `GOFLAGS='-p=1' timeout 300s make check QUIET=1` passed vet but timed out in
+  the Go race suite; the full gate did not pass. No live pulls or container
+  mutations, production UI, native-platform behavior or hosted CI were tested.
+
+## Explicit Local Image Policies (2026-12-07)
+
+Internal Update preparation now handles explicit `never`, `missing` and
+`if_not_present` policies for supported image-only services. `never` does not
+pull; `missing` uses verified local evidence or pulls an absent reference, with
+the `latest` exception. Platform ambiguity, inspection failure and absent
+`never` images are reported as failed preparation. Shared references with
+conflicting policies remain unsupported; equivalent aliases share a result.
+Application and production scheduling are still not wired.
+
+- Focused runtime and action race tests passed for policy decisions, `latest`,
+  platform normalization and ambiguity, missing images, sanitized failures,
+  shared references, Engine changes, fake Docker HTTP calls and persisted
+  scheduler results. A read-only local Docker probe returned HTTP 200 for an
+  existing encoded image reference and 404 for a nonexistent reference.
+- `go build ./...`, `go mod tidy -diff`, `make check-security`, `make docs`,
+  `make check-contracts`, `make check-docs` and `git diff --check` passed.
+  `containerd/platforms` was promoted from indirect to direct without changing
+  its version or the dependency graph.
+- `GOFLAGS='-p=1' timeout 300s make check QUIET=1` passed vet but timed out in
+  Go race tests; the full gate did not pass. Live pulls, container mutations,
+  production UI and hosted CI were not tested.
+
+## Internal Compose Identity Labels (2026-12-07)
+
+The internal native Up boundary now supplies the identity labels normally
+added by the SDK's CLI project loader, without modifying the saved project.
+It refuses inconsistent service names before contacting Docker. This does not
+enable Up or Update in production or provide selective-copy targeting.
+
+- `go test -race ./internal/runtime ./internal/actions -run '^TestCompose' -count=1`
+  passed. The fake Engine verified identity and container-number labels on a
+  real SDK create request after the project snapshot was restored.
+- `go vet ./...`, `go build ./...`, `make docs`, `make check-docs`,
+  `make check-contracts` and `git diff --check` passed.
+- Full `make check` was not rerun for this slice after the prior repeated
+  timeouts. Live Docker mutations, native-platform behavior and hosted CI were
+  not tested.
+
+## Image Check Default Platform (2026-12-07)
+
+The read-only checker now uses the service's configured platform, then the
+resolved Compose default platform, then the Engine platform. Stored observation
+target hashes reflect the effective configured platform. Older observations
+made with a nonempty default platform may therefore be treated as stale; they
+are not reclassified as new checks.
+
+- `go test -race ./internal/updates ./internal/actions -run
+  '^(TestCheck|TestPrepareUpdate|TestUpdateExecutor)' -count=1` passed.
+  Fixtures cover platform precedence, unsupported variants and observation
+  target changes.
+- `go vet ./...`, `go build ./...`, `make docs`, `make check-docs`,
+  `make check-contracts` and `git diff --check` passed.
+- Live Docker/registry pull parity, shared evidence reconciliation, production
+  scheduling and the full `make check` were not verified.
+
+## Confirmation Default Platform (2026-12-07)
+
+Internal action confirmations now detect changes to the resolved Compose
+default platform before admission. Already accepted snapshots using the older
+fingerprint remain readable, though their original confirmations did not
+compare that value. Accepted jobs still retain their saved environment rather
+than rereading later source edits.
+
+- Focused discovery and action race tests passed for changed-platform
+  reconfirmation, saved snapshot restoration and legacy fingerprint handling.
+- `go vet ./...`, `go build ./...`, `make docs`, `make check-docs`,
+  `make check-contracts` and `git diff --check` passed.
+- Public confirmation UI and execution, live Docker behavior, hosted CI and
+  the full `make check` were not verified.
+
+## Production Action Startup And Output Viewer (2026-12-08)
+
+The working tree based on `2d90282` wires the action/output stores, completed
+output expiration, and a production scheduler configured for Up, guarded
+Update and image checks when Docker is configured. Stack details load the
+latest retained progress by exact registered project path through an
+authenticated endpoint. The container drawer remains output-free and links to
+stack details only when its Compose project name resolves uniquely. Public
+action submission controls are still absent.
+
+- Focused non-SQLite web tests passed for progress parsing, output view state,
+  unique stack association, drawer template boundaries and synthetic preview
+  rendering. `go test -run '^$' ./internal/actions ./internal/web ./cmd/server`
+  compiled the touched packages and test code; `go vet ./...` passed.
+- `make test-js` passed 17 Node unit tests and 7 HTTP tests. Asset verification
+  passed.
+- `npx playwright test tests/e2e/resource-details.spec.js --project=chromium
+  --workers=1 --reporter=line` passed all 10 resource-details tests. The new
+  polling interaction used clearly labeled synthetic per-resource progress and
+  checked desktop and compact layouts, light/dark themes, final-state polling
+  stop, focus/disclosure preservation and overflow. This does not exercise
+  production storage or Docker.
+- SQLite-backed output-store/scheduler tests and the full `make check` were
+  skipped per owner direction because those SQLite tests have stalled locally.
+  Production startup/recovery was compile-checked, not run end-to-end. Live
+  Docker actions, Firefox/WebKit/mobile-browser runs and hosted CI were not
+  verified.
+
+## Manual Update Confirmation Storage Foundation (2026-12-08)
+
+The `feat/image-update-checks` worktree adds schema-v17 storage for opaque,
+user/auth-version-bound Update confirmations. Configuration refresh preserves
+the initial expiry; cancellation, admission and periodic expiry remove the
+unaccepted snapshot. Pending confirmation payloads share the existing snapshot
+budget with accepted action snapshots. Public routes and confirmation UI are
+not part of this foundation yet.
+
+- `go test -run '^$' ./internal/actions ./internal/auth ./internal/web ./cmd/server`
+  passed, compiling the new focused store and migration regressions without
+  executing the SQLite-backed tests.
+- `git diff --check` passed.
+- SQLite-backed store/migration tests and the full `make check` were not run,
+  per owner direction. Runtime persistence, migration execution, browser
+  behavior and Docker execution remain unverified.
+
+## Manual Update UI In Progress (2026-12-08)
+
+Worktree based on `695a3be`, branch `feat/image-update-checks`. The authenticated
+Update preparation, confirmation, replacement and job-specific progress UI
+are in progress. A review corrected lost polling URLs, stale-form confirmation
+binding and Ace initialization/CSP worker errors. The owner subsequently
+approved showing full values to the signed-in administrator for this diff,
+without configuration logging or response caching. The earlier redaction tests
+do not verify the revised policy. This work does not establish LIVE-010.
+
+- Focused web tests for diff redaction, progress, confirmation template and
+  synthetic resource details passed, as did compile-only tests for actions,
+  web and server. An earlier command inadvertently included and passed the
+  SQLite-backed authentication/CSRF route test despite the owner's skip request.
+  Other SQLite-backed admission, persistence and migration tests were not run.
+- A synthetic Chromium test passed for read-only Ace diff initialization under
+  the production CSP, with desktop and compact screenshots. This is not a real
+  authenticated route or Docker execution test. Other browsers, keyboard and
+  touch interaction, and production end-to-end operation remain unverified.
+- `go vet ./...`, `go build ./...`, `npm run assets:check`, `npm run test:unit`,
+  `make check-contracts`, `make docs`, `make check-docs`, `make check-security`
+  and `git diff --check` passed during this work. The full `make check` and live
+  Docker checks were not run.
+
+The revised full-value comparison and result presentation were then checked on
+the same branch. Focused non-SQLite web tests passed for sensitive values,
+escaped reconfirmation markup, progress parsing, output status and rendering
+applied/skipped services and preparation results. Compile-only actions/web/server
+tests, `go vet ./...`, `go build ./...`, `npm run assets:check`,
+`npm run test:unit`, `make check-contracts`, `make check-docs` and
+`make check-security` passed. A first Chromium run failed because the matching
+Playwright browser was missing; after installing it, the synthetic diff and
+output tests passed. Desktop and compact diff screenshots and compact output
+screenshots in both themes were inspected. These are synthetic browser tests,
+not authenticated route, SQLite persistence, live Docker, full accessibility
+or cross-browser verification. The updated no-store route assertions were
+compiled but not executed because they require SQLite. A stored-confirmation
+regression for stale refresh and admission after a configuration reversion was
+also compiled, not executed. The newly bundled Ace
+assets retain upstream whitespace; staged whitespace checks excluded those
+byte-preserved vendor files, whose contents were verified by `npm run assets:check`.
+
+## Image-Check Storage Reservation And Per-Copy Results (2026-12-10)
+
+The storage reservation follow-up moves payload reservation and eviction from
+queue admission to check start. The `c514c54` hosted run (`48620981625`) failed
+all four Go platform jobs. Ubuntu, Windows and Apple Silicon logs identified
+three storage tests still expecting admission-time eviction/refusal; the Intel
+macOS job also failed, but its log archive could not be decoded by the CLI.
+The browser, container, contracts, docs, JavaScript, security and workflow checks
+passed. Commits `d2bcb31` and `b20051b` update those regressions to verify that
+pending admission preserves evidence, capacity-blocked checks remain pending,
+and eviction occurs only when a check starts. The corrections were verified on
+`ecc9c0c` by hosted CI run `48626314369`. Every required check passed, including
+Go/SQLite tests on Linux, Windows, Apple Silicon macOS and Intel macOS, plus
+browser, container, contracts, docs, JavaScript, security and workflow checks.
+
+The working per-copy reconciliation changes replay bounded history, preserve
+original checked times for stale positives, infer removal only from successful
+check-time inventory, and expire removed-copy evidence at its approved 24-hour
+deadline. On 2026-12-10 the owner approved UPD-033: Compose project-name changes
+form a separate evidence identity, and prior-name observations are hidden from
+current results. A SQLite regression now verifies that a new-name inventory
+does not carry forward old-name positives or start their removal timer. Focused
+pure reconciliation tests and focused presentation tests
+passed locally, as did compile-only `internal/actions` and `internal/web`
+checks, `make check-contracts`, `make docs` and `git diff --check`. The
+SQLite-backed reconciliation and storage tests were intentionally not run
+locally; hosted CI run `48626314369` on `ecc9c0c` executed them successfully.
+
+The follow-up review fix on `94ffa55` resolves the current Compose project name
+for every status render/poll, scopes completed-job lookup and observation
+replay to that name, and includes it in the polling revision. Its SQLite-backed
+regressions verify prior-name hiding, current-name selection, preservation of
+shared pending status, and a poll after a Compose rename. They passed in hosted
+CI run `48634781079`, including all four Go platform jobs. Locally, compile-only
+checks for `internal/actions`, `internal/discovery` and `internal/web`, the pure
+reconciliation and polling-revision tests, the review-cited observation and
+configuration tests, `go vet` for the affected packages, and contract/docs
+checks passed. The SQLite-backed lookup and web-polling regressions were
+intentionally not run locally.
+
+Eight focused browser cases for storage refusal and queued-result presentation
+passed across Chromium, Firefox, WebKit and mobile Chromium. A separate local
+12-case run had one reproducible Firefox timeout in the pre-existing synthetic
+multi-drawer synchronization case; the edited browser script and that test were
+unchanged. The hosted browser check passed, but this local Firefox result remains
+unresolved. Authenticated live-Docker verification was not performed.

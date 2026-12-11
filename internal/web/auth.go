@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/justinas/nosurf"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/actions"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/auth"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/metrics"
@@ -34,6 +35,10 @@ type authServer struct {
 	trustedProxies  []netip.Prefix
 	logger          *slog.Logger
 	docker          *runtime.Client
+	mutationGate    *runtime.MutationGate
+	actions         *actions.Store
+	scheduler       *actions.Scheduler
+	output          *actions.OutputStore
 }
 
 func (server *authServer) registerRoutes(mux *http.ServeMux) {
@@ -50,10 +55,17 @@ func (server *authServer) registerRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /containers/observability/history", server.requireUser(false, http.HandlerFunc(server.observabilityHistory)))
 	mux.Handle("GET /dashboard/history", server.requireUser(false, http.HandlerFunc(server.dashboardHistory)))
 	mux.Handle("GET /settings", server.requireUser(false, server.loadingPage("settings", "Settings", http.HandlerFunc(server.metricsSettingsPage))))
+	mux.Handle("GET /settings/projects", server.requireUser(false, server.loadingPage("settings", "Project settings", http.HandlerFunc(server.projectSettingsPage))))
 	mux.Handle("POST /settings/metrics", server.requireUser(false, http.HandlerFunc(server.saveMetricsSettings)))
 	mux.Handle("POST /discovery/root", server.requireUser(false, http.HandlerFunc(server.saveRoot)))
 	mux.Handle("POST /discovery/scan", server.requireUser(false, http.HandlerFunc(server.scanProjects)))
 	mux.Handle("POST /discovery/activate", server.requireUser(false, http.HandlerFunc(server.activateProject)))
+	mux.Handle("POST /projects/check-updates", server.requireUser(false, http.HandlerFunc(server.checkProjectUpdates)))
+	mux.Handle("GET /projects/check-updates", server.requireUser(false, http.HandlerFunc(server.imageCheckStatus)))
+	mux.Handle("POST /projects/update/prepare", server.requireUser(false, http.HandlerFunc(server.prepareProjectUpdate)))
+	mux.Handle("POST /projects/update/confirm", server.requireUser(false, http.HandlerFunc(server.confirmProjectUpdate)))
+	mux.Handle("POST /projects/update/cancel", server.requireUser(false, http.HandlerFunc(server.cancelProjectUpdate)))
+	mux.Handle("GET /projects/action-output", server.requireUser(false, http.HandlerFunc(server.latestActionOutput)))
 }
 
 func (server *authServer) loadingPage(view, title string, next http.Handler) http.Handler {
@@ -328,6 +340,10 @@ func (server *authServer) observabilityInventory(w http.ResponseWriter, r *http.
 }
 
 func (server *authServer) workspace(w http.ResponseWriter, r *http.Request, view string) {
+	server.workspaceContent(w, r, view, nil)
+}
+
+func (server *authServer) workspaceContent(w http.ResponseWriter, r *http.Request, view string, check *imageCheckView) {
 	started := time.Now()
 	server.logger.DebugContext(r.Context(), "workspace load started", "view", view)
 	defer func() {
@@ -418,6 +434,14 @@ func (server *authServer) workspace(w http.ResponseWriter, r *http.Request, view
 			views[i].DetailsHref = resourceDetailsURL(view, r.URL.Query(), views[i].Path)
 			if views[i].Path == detailsKey {
 				details = stackDetails(views[i], r.URL.Query(), runtimeMessage)
+				details.Updates = server.imageCheckView(r.Context(), views[i], settings, nosurf.Token(r))
+				mutationsAllowed, _ := server.mutationGate.Status()
+				details.ManualUpdate = newManualUpdateView(views[i], settings, nosurf.Token(r),
+					server.docker != nil && server.actions != nil && server.scheduler != nil,
+					mutationsAllowed)
+				if check != nil && check.Path == views[i].Path {
+					details.Updates = check
+				}
 				if !views[i].Active {
 					details.Activation = &resourceDetailActivation{
 						Path: views[i].Path, CSRFToken: nosurf.Token(r),
@@ -436,7 +460,15 @@ func (server *authServer) workspace(w http.ResponseWriter, r *http.Request, view
 		}
 		for _, container := range containers {
 			if container.ID == detailsKey {
-				details = containerDetails(container, r.URL.Query(), runtimeMessage)
+				stackPath, found, associationErr := associatedStackPath(r.Context(), projects, container.Project)
+				if associationErr != nil {
+					server.logger.WarnContext(r.Context(), "resolve container stack association", "reason", scanFailureReason(associationErr))
+				}
+				stackHref := ""
+				if found && associationErr == nil {
+					stackHref = resourceDetailsURL("projects", nil, stackPath)
+				}
+				details = containerDetails(container, r.URL.Query(), runtimeMessage, stackHref)
 				break
 			}
 		}
@@ -637,6 +669,7 @@ func (server *authServer) requireUser(allowPasswordChange bool, next http.Handle
 }
 
 func (server *authServer) render(w http.ResponseWriter, data pageData) {
+	data.MutationWarning = server.mutationGate.Warning()
 	var result bytes.Buffer
 	if err := server.pages.ExecuteTemplate(&result, "page", data); err != nil {
 		http.Error(w, "Unable to render page", http.StatusInternalServerError)
@@ -646,7 +679,7 @@ func (server *authServer) render(w http.ResponseWriter, data pageData) {
 	_, _ = result.WriteTo(w)
 }
 
-func (server *authServer) renderFragment(w http.ResponseWriter, name string, data pageData) {
+func (server *authServer) renderFragment(w http.ResponseWriter, name string, data any) {
 	var result bytes.Buffer
 	if err := server.pages.ExecuteTemplate(&result, name, data); err != nil {
 		http.Error(w, "Unable to render response", http.StatusInternalServerError)

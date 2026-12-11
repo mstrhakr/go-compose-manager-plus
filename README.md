@@ -33,7 +33,7 @@ publishing remain disabled. Package access is controlled separately.
 
 ## Start here
 
-Install Go **1.27.4** (see `go.mod`). A fresh native run needs a bootstrap admin;
+Install Go **1.27.5** (see `go.mod`). A fresh native run needs a bootstrap admin;
 keep the temporary password out of shell history and logs:
 
 ```sh
@@ -88,6 +88,15 @@ CMP_LIVE_DOCKER=1 CMP_LIVE_ACK=/var/run/docker.sock make test-live-docker
 The socket path is an explicit acknowledgement of the target daemon. This
 changes that daemon by creating and removing the fixture, and a crash can leave
 it behind. A disposable daemon is safer than a shared host.
+
+The separate guarded Update integration test requires an already-local
+`postgres:16-alpine` image. It creates a uniquely labeled test image and
+disposable containers, without pulling or pruning; the Docker build cache may
+retain a layer. Run it only on an approved daemon:
+
+```sh
+CMP_LIVE_DOCKER=1 CMP_LIVE_ACK=/var/run/docker.sock make test-live-update
+```
 
 ```text
 cmd/server/       process wiring, auth-state lifecycle, health probe
@@ -250,7 +259,7 @@ metrics, streaming and lifecycle actions are not implemented.
 
 ## Documentation
 
-Install Go 1.27.4 and [extended Hugo **0.169.0**](https://github.com/gohugoio/hugo/releases),
+Install Go 1.27.5 and [extended Hugo **0.169.0**](https://github.com/gohugoio/hugo/releases),
 verifying Hugo's release checksum, then:
 
 ```sh

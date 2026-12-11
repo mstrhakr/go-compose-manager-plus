@@ -16,8 +16,11 @@ test.beforeAll(() => {
       env: { ...process.env, CMP_UI_PREVIEW_DIR: directory }, stdio: 'pipe',
     });
     fixtures = Object.fromEntries([
-      'projects', 'projects-selected', 'containers', 'containers-selected',
+      'projects', 'projects-selected', 'projects-queued', 'projects-checked', 'containers', 'containers-selected',
       'stack', 'container-a', 'container-b', 'container-long',
+      'image-check-initial', 'image-check-queued', 'image-check-failed', 'image-check-results',
+      'action-output-active', 'action-output-done',
+      'manual-update-reconfirm',
     ].map(name => [name, readFileSync(join(directory, `${name}.html`), 'utf8')]));
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -27,6 +30,13 @@ test.beforeAll(() => {
 function serve(route, override) {
   const request = route.request();
   const url = new URL(request.url());
+  if (url.pathname === '/projects/action-output') {
+    return route.fulfill({
+      contentType: 'text/html',
+      headers: { 'Content-Security-Policy': csp },
+      body: fixtures['action-output-done'],
+    });
+  }
   const selected = url.searchParams.get('details');
   const fragment = request.headers()['hx-request'] === 'true';
   const projects = url.pathname === '/projects';
@@ -38,8 +48,457 @@ function serve(route, override) {
 
 async function routeInventory(page) {
   await page.route('**/projects*', route => serve(route));
+  await page.route('**/projects/action-output*', route => serve(route));
+  await page.route('**/projects/check-updates*', route =>
+    route.request().method() === 'GET' ? route.fulfill({ status: 204 }) : route.abort());
   await page.route('**/containers*', route => serve(route));
 }
+
+test('manual Update reconfirmation loads a read-only diff under the production CSP', async ({ page }, testInfo) => {
+  const errors = [];
+  let failConfirmation = false;
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => {
+    if (/content.security.policy|refused to execute/i.test(message.text())) errors.push(message.text());
+  });
+  await routeInventory(page);
+  await page.route('**/projects/update/prepare', route => route.fulfill({
+    contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+    body: fixtures['manual-update-reconfirm'],
+  }));
+  await page.route('**/projects/update/confirm', route => failConfirmation
+    ? route.fulfill({ status: 500, body: 'synthetic failure' })
+    : route.fulfill({
+      contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+      body: fixtures['manual-update-reconfirm'],
+    }));
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  const dialog = page.locator('[data-resource-details]');
+  await dialog.getByRole('tab', { name: 'Updates' }).click();
+  await dialog.getByRole('button', { name: 'Prepare Update' }).click();
+  const modal = page.getByRole('dialog', { name: 'Review configuration changes' });
+  await expect(modal).toBeVisible();
+  await expect(modal.getByRole('heading', { name: 'Review configuration changes' })).toBeFocused();
+  const diff = modal.locator('[data-configuration-diff]');
+  await expect(diff).toHaveAttribute('data-initialized', 'true');
+  await expect(modal.getByRole('button', { name: 'Confirm updated configuration' })).toBeEnabled();
+  await expect(diff.locator('.ace_editor')).toHaveCount(2);
+  expect(await diff.evaluate(element =>
+    [...element.querySelectorAll('.ace_editor')].every(editor => window.ace.edit(editor).getReadOnly()))).toBe(true);
+  const contents = await diff.evaluate(element =>
+    [...element.querySelectorAll('.ace_editor')].map(editor => window.ace.edit(editor).getValue()));
+  expect(contents[0]).toContain('synthetic-old');
+  expect(contents[1]).toContain('synthetic-new');
+  const input = diff.locator('.ace_text-input').first();
+  await expect(input).not.toHaveCSS('display', 'none');
+  await input.focus();
+  await expect(input).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await diff.evaluate(element => {
+    window.destroyedDiffEditors = 0;
+    for (const editorElement of element.querySelectorAll('.ace_editor')) {
+      const editor = window.ace.edit(editorElement);
+      const destroy = editor.destroy.bind(editor);
+      editor.destroy = () => { window.destroyedDiffEditors++; destroy(); };
+    }
+  });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await modal.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    const bounds = await modal.boundingBox();
+    expect(bounds.width).toBeGreaterThan(width * 0.8);
+    if (width === 1440) expect(bounds.width).toBeGreaterThan((await dialog.boundingBox()).width * 2);
+    if (width === 390) {
+      const labels = await diff.evaluate(element =>
+        [...element.querySelectorAll('.configuration-diff-labels span')].map(label => getComputedStyle(label, '::after').content));
+      expect(labels).toEqual(['" (top)"', '" (bottom)"']);
+    }
+    if (testInfo.project.name === 'chromium') {
+      await page.screenshot({ path: `test-results/manual-update-diff-${width}.png` });
+    }
+  }
+  await page.keyboard.press('Escape');
+  await expect(modal).toBeHidden();
+  await expect(dialog).toBeVisible();
+  const reopen = dialog.getByRole('button', { name: 'Review configuration changes' });
+  await expect(reopen).toBeFocused();
+  if (testInfo.project.name === 'mobile-chromium') await reopen.tap();
+  else await reopen.click();
+  await expect(modal).toBeVisible();
+  await expect(diff).toHaveAttribute('data-initialized', 'true');
+  failConfirmation = true;
+  await modal.getByRole('button', { name: 'Confirm updated configuration' }).click();
+  await expect(modal.getByRole('alert')).toContainText('Update request failed');
+  failConfirmation = false;
+  await modal.getByRole('button', { name: 'Confirm updated configuration' }).click();
+  await expect.poll(() => page.evaluate(() => window.destroyedDiffEditors)).toBe(2);
+  await expect(diff).toHaveAttribute('data-initialized', 'true');
+  await diff.evaluate(element => {
+    for (const editorElement of element.querySelectorAll('.ace_editor')) {
+      const editor = window.ace.edit(editorElement);
+      const destroy = editor.destroy.bind(editor);
+      editor.destroy = () => { window.destroyedDiffEditors++; destroy(); };
+    }
+  });
+  await modal.getByRole('button', { name: 'Close comparison' }).click();
+  await dialog.getByRole('link', { name: 'Close details' }).click();
+  await expect.poll(() => page.evaluate(() => window.destroyedDiffEditors)).toBe(4);
+  expect(errors).toEqual([]);
+});
+
+test('canceling from the comparison modal does not confirm the Update', async ({ page }) => {
+  await routeInventory(page);
+  await page.route('**/projects/update/prepare', route => route.fulfill({
+    contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+    body: fixtures['manual-update-reconfirm'],
+  }));
+  let confirmations = 0;
+  await page.route('**/projects/update/confirm', route => {
+    confirmations++;
+    return route.abort();
+  });
+  await page.route('**/projects/update/cancel', route => {
+    expect(new URLSearchParams(route.request().postData()).get('confirmation_id')).toBe('a'.repeat(32));
+    return route.fulfill({ contentType: 'text/html', body: '<div id="manual-update">Preparation canceled.</div>' });
+  });
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  const drawer = page.locator('[data-resource-details]');
+  await drawer.getByRole('tab', { name: 'Updates' }).click();
+  await drawer.getByRole('button', { name: 'Prepare Update' }).click();
+  const modal = page.getByRole('dialog', { name: 'Review configuration changes' });
+  await expect(modal).toBeVisible();
+  await modal.getByRole('button', { name: 'Cancel preparation' }).click();
+  await expect(modal).toHaveCount(0);
+  await expect(drawer.locator('#manual-update')).toHaveText('Preparation canceled.');
+  expect(confirmations).toBe(0);
+});
+
+test.describe('comparison without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('explains why confirmation is unavailable', async ({ page }) => {
+    await page.route('**/projects', route => route.fulfill({
+      contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+      body: fixtures['manual-update-reconfirm'],
+    }));
+    await page.goto('/projects');
+    await expect(page.getByText('JavaScript is required to review and confirm the comparison.')).toBeVisible();
+    await expect(page.locator('[data-configuration-diff-dialog]')).toBeHidden();
+    await expect(page.locator('[data-confirm-updated-configuration]')).toBeDisabled();
+  });
+});
+
+test('dark configuration diffs keep highlighted text readable', async ({ page }, testInfo) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await routeInventory(page);
+  await page.route('**/projects/update/prepare', route => route.fulfill({
+    contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+    body: fixtures['manual-update-reconfirm'],
+  }));
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  const dialog = page.locator('[data-resource-details]');
+  await dialog.getByRole('tab', { name: 'Updates' }).click();
+  await dialog.getByRole('button', { name: 'Prepare Update' }).click();
+  const modal = page.getByRole('dialog', { name: 'Review configuration changes' });
+  const diff = modal.locator('[data-configuration-diff]');
+  await expect(diff).toHaveAttribute('data-initialized', 'true');
+  await expect(diff.locator('.ace-tomorrow-night')).toHaveCount(2);
+  const contrast = await diff.evaluate(element => {
+    const luminance = color => {
+      const channels = color.match(/\d+/g).slice(0, 3).map(Number).map(value => {
+        value /= 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+    };
+    const text = [...element.querySelectorAll('.ace_text-layer span')]
+      .filter(span => span.textContent.trim()).map(span => luminance(getComputedStyle(span).color));
+    text.push(luminance(getComputedStyle(element.querySelector('.ace_editor')).color));
+    return ['.acediff__diffLine.lines', '.acediff__diffChar'].flatMap(selector => {
+      const background = luminance(getComputedStyle(element.querySelector(selector)).backgroundColor);
+      return text.map(foreground => (foreground + 0.05) / (background + 0.05));
+    });
+  });
+  for (const ratio of contrast) expect(ratio).toBeGreaterThanOrEqual(4.5);
+  if (testInfo.project.name === 'chromium') {
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await modal.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+      await page.screenshot({ path: `test-results/manual-update-diff-dark-${width}.png` });
+    }
+  }
+});
+
+test('image check explains protected storage refusal', async ({ page }) => {
+  await routeInventory(page);
+  await page.route('**/projects/check-updates*', route => route.request().method() === 'GET'
+    ? route.fulfill({ status: 204 })
+    : route.fulfill({ status: 409, body: 'Protected history or queued checks fill image-check storage. No check was queued.\n' }));
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  const drawer = page.locator('[data-resource-details]');
+  await drawer.getByRole('tab', { name: 'Updates' }).click();
+  const check = drawer.locator('#image-check');
+  await check.getByRole('button', { name: 'Check for updates' }).click();
+  await expect(check.getByRole('alert')).toHaveText('Protected history or queued checks fill image-check storage. No check was queued.');
+});
+
+test('queued image checks show shared status, results and explicit failures', async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await routeInventory(page);
+  let release;
+  let state = 'initial';
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => {
+    if (/content.security.policy|refused to execute/i.test(message.text())) errors.push(message.text());
+  });
+  await page.route('**/projects/check-updates*', async route => {
+    const url = new URL(route.request().url());
+    if (route.request().method() === 'POST') {
+      expect(new URLSearchParams(route.request().postData()).get('path')).toBe('/projects/media-services');
+      if (state === 'initial') await new Promise(resolve => { release = resolve; });
+      state = 'queued';
+    } else if (url.searchParams.get('revision') === `synthetic-${state}`) {
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+      body: fixtures[`image-check-${state}`] });
+  });
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('tab', { name: 'Updates', exact: true }).click();
+  const check = page.locator('#image-check');
+  const button = check.getByRole('button', { name: 'Check for updates' });
+  const drawerBounds = await dialog.boundingBox();
+  if (testInfo.project.name === 'chromium') {
+    await page.screenshot({ path: 'test-results/image-check-before.png' });
+  }
+  await button.click();
+  await expect(check).toHaveAttribute('aria-busy', 'true');
+  await expect(button).toBeDisabled();
+  await expect(check.getByRole('status')).toHaveText('Checking published images...');
+  expect(await dialog.boundingBox()).toEqual(drawerBounds);
+  await expect.poll(() => typeof release).toBe('function');
+  release();
+  await expect(check).toContainText('Accepted and queued');
+  await expect(button).toBeDisabled();
+  state = 'results';
+  await expect(check).toContainText('Published image differs', { timeout: 10_000 });
+  await expect(check).toContainText('Current');
+  await expect(check).toContainText('Credential management is planned but deferred');
+  await expect(check).toContainText('Unsupported');
+  await expect(check).toHaveAttribute('aria-busy', 'false');
+  await expect(button).toBeEnabled();
+  await expect(dialog.getByRole('tab', { name: 'Updates' })).toHaveAttribute('aria-selected', 'true');
+  expect(await dialog.boundingBox()).toEqual(drawerBounds);
+  await button.click();
+  await expect(check).toContainText('Accepted and queued');
+  state = 'failed';
+  await expect(check.getByRole('alert')).toContainText('The check did not complete', { timeout: 10_000 });
+  await expect(button).toBeEnabled();
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await expect(check).toContainText('Accepted and queued');
+  state = 'results';
+  await expect(check).toContainText('Published image differs', { timeout: 10_000 });
+  await expect(button).toBeEnabled();
+  await expect(check.getByRole('alert')).toHaveCount(0);
+  await check.locator('summary').first().click();
+  await expect(check.getByText('Observed image ID', { exact: true }).first()).toBeVisible();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    for (const theme of ['dark', 'light']) {
+      await page.emulateMedia({ colorScheme: theme });
+      if (testInfo.project.name === 'chromium') {
+        await page.screenshot({ path: `test-results/image-check-${width}-${theme}.png` });
+      }
+    }
+  }
+  if (testInfo.project.use.hasTouch) {
+    await button.tap();
+    await expect(check).toContainText('Accepted and queued');
+    state = 'results';
+    await expect(check).toContainText('Published image differs', { timeout: 10_000 });
+  }
+  await button.click();
+  await expect(check).toContainText('Accepted and queued');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  state = 'results';
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  await dialog.getByRole('tab', { name: 'Updates' }).click();
+  // The synthetic drawer fixture is static; the next shared-status poll restores the result.
+  await expect(check).toContainText('Published image differs', { timeout: 10_000 });
+  expect(errors).toEqual([]);
+});
+
+test('open drawers synchronize shared image-check status without resetting unchanged results', async ({ page, context }) => {
+  test.setTimeout(50_000);
+  const second = await context.newPage();
+  let state = 'initial';
+  let failRefresh = false;
+  for (const browserPage of [page, second]) {
+    await routeInventory(browserPage);
+    await browserPage.route('**/projects/check-updates*', route => {
+      const request = route.request();
+      if (request.method() === 'POST') state = 'queued';
+      else if (browserPage === second && failRefresh) return route.fulfill({ status: 503 });
+      else if (new URL(request.url()).searchParams.get('revision') === `synthetic-${state}`) {
+        return route.fulfill({ status: 204 });
+      }
+      return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+        body: fixtures[`image-check-${state}`] });
+    });
+    await browserPage.goto('/projects');
+    await browserPage.getByRole('link', { name: 'media-services', exact: true }).click();
+    await browserPage.getByRole('dialog').getByRole('tab', { name: 'Updates' }).click();
+  }
+  await page.locator('#image-check').getByRole('button', { name: 'Check for updates' }).click();
+  const otherCheck = second.locator('#image-check');
+  await expect(otherCheck).toContainText('Accepted and queued', { timeout: 10_000 });
+  await expect(otherCheck).toHaveAttribute('aria-busy', 'true');
+  await expect(otherCheck.getByRole('button', { name: 'Check for updates' })).toBeDisabled();
+  state = 'results';
+  await expect(otherCheck).toContainText('Published image differs', { timeout: 10_000 });
+  const details = otherCheck.locator('details').first();
+  await details.locator('summary').click();
+  const unchanged = second.waitForResponse(response =>
+    response.request().method() === 'GET' && response.url().includes('/projects/check-updates?') && response.status() === 204);
+  await unchanged;
+  await expect(details).toHaveAttribute('open', '');
+  await expect(otherCheck).toHaveAttribute('aria-busy', 'false');
+  await expect(otherCheck.locator('[data-image-check-feedback]')).toBeHidden();
+  failRefresh = true;
+  await expect(otherCheck.getByRole('alert')).toContainText('status could not be refreshed', { timeout: 10_000 });
+  failRefresh = false;
+  await expect(otherCheck.locator('[data-image-check-feedback]')).toBeHidden({ timeout: 10_000 });
+  await expect(details).toHaveAttribute('open', '');
+  await second.close();
+});
+
+test('a stale status poll cannot overwrite a newly queued check', async ({ page }) => {
+  await routeInventory(page);
+  let releasePoll;
+  await page.route('**/projects/check-updates*', async route => {
+    if (route.request().method() === 'GET') {
+      await new Promise(resolve => { releasePoll = resolve; });
+      return route.fulfill({ contentType: 'text/html', body: fixtures['image-check-initial'] });
+    }
+    return route.fulfill({ contentType: 'text/html', body: fixtures['image-check-queued'] });
+  });
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  await page.getByRole('dialog').getByRole('tab', { name: 'Updates' }).click();
+  await expect.poll(() => typeof releasePoll, { timeout: 10_000 }).toBe('function');
+  const check = page.locator('#image-check');
+  await check.getByRole('button', { name: 'Check for updates' }).click();
+  await expect(check).toContainText('Accepted and queued');
+  releasePoll();
+  await expect(check).toHaveAttribute('aria-busy', 'true');
+  await expect(check.getByRole('button', { name: 'Check for updates' })).toBeDisabled();
+});
+
+test('stack output displays independent progress and stops polling after completion', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await routeInventory(page);
+  let outputRequests = 0;
+  let failOutput = false;
+  await page.route('**/projects/action-output*', route => {
+    outputRequests++;
+    if (failOutput) {
+      return route.fulfill({
+        status: 503,
+        headers: { 'Content-Security-Policy': csp },
+        body: 'Command output unavailable',
+      });
+    }
+    return route.fulfill({
+      contentType: 'text/html',
+      headers: { 'Content-Security-Policy': csp },
+      body: fixtures[outputRequests === 1 ? 'action-output-active' : 'action-output-done'],
+    });
+  });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('tab', { name: 'Updates', exact: true }).click();
+  const output = page.locator('#action-output');
+  await expect(output).toContainText('Synthetic progress preview only.');
+  await expect(output.locator('progress')).toHaveAttribute('value', '42');
+  await expect(output.locator('.action-output-progress span')).toHaveCSS('white-space', 'nowrap');
+  await expect(output).toHaveAttribute('hx-trigger', 'every 2s');
+  expect(outputRequests).toBe(1);
+  if (testInfo.project.name === 'chromium') {
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.screenshot({ path: `test-results/action-output-active-${theme}.png` });
+    }
+  }
+  const activeResource = output.locator('[data-output-resource]');
+  await activeResource.locator('summary').click();
+  await expect(activeResource).not.toHaveAttribute('open');
+  await activeResource.locator('summary').focus();
+  await expect(output).toContainText('Synthetic completed preview only.', { timeout: 5000 });
+  await expect(output).toContainText('Succeeded');
+  await expect(output).toContainText('Applied services: web');
+  await expect(output).toContainText('worker: mixed replicas');
+  await expect(output.locator('progress')).toHaveAttribute('value', '100');
+  const completedResource = output.locator('[data-output-resource]');
+  await expect(completedResource).not.toHaveAttribute('open');
+  await expect(completedResource.locator('summary')).toBeFocused();
+  await expect(output).not.toHaveAttribute('hx-trigger', 'every 2s');
+  await expect(output).not.toHaveAttribute('hx-get');
+  expect(outputRequests).toBe(2);
+  await page.waitForTimeout(2200);
+  expect(outputRequests).toBe(2);
+  await completedResource.locator('summary').click();
+  await expect(completedResource).toHaveAttribute('open', '');
+  expect(outputRequests).toBe(2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await expect(output.locator('progress')).toBeVisible();
+  if (testInfo.project.name === 'chromium') {
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.screenshot({ path: `test-results/action-output-compact-${theme}.png` });
+    }
+  }
+  failOutput = true;
+  await dialog.getByRole('link', { name: 'Refresh details' }).click();
+  const feedback = page.locator('#action-output [data-action-output-feedback]');
+  await expect(feedback).toContainText('Refresh details to try again');
+  await expect(page.locator('#action-output')).toHaveAttribute('aria-busy', 'false');
+  expect(outputRequests).toBe(3);
+  expect(errors).toEqual([]);
+});
+
+test.describe('already-loaded native image-check form', () => {
+  test.use({ javaScriptEnabled: false });
+  test('posts without htmx and refreshes the queued result', async ({ page }) => {
+    let submitted = false;
+    await page.route('**/projects*', route => serve(route, submitted ? 'projects-checked' : 'projects-selected'));
+    await page.route('**/projects/check-updates', route => {
+      expect(route.request().headers()['hx-request']).toBeUndefined();
+      submitted = true;
+      return serve(route, 'projects-queued');
+    });
+    await page.goto(`/projects?_content=1&details=${encodeURIComponent('/projects/media-services')}`);
+    await page.getByRole('button', { name: 'Check for updates' }).click();
+    await expect(page.locator('#image-check')).toContainText('Accepted and queued');
+    await page.getByRole('link', { name: 'Refresh details' }).click();
+    await expect(page.locator('#image-check')).toContainText('Published image differs');
+    await expect(page.getByRole('heading', { name: 'Updates', exact: true })).toBeVisible();
+  });
+});
 
 test('stack details overlay the shared inventory table without displacement and support keyboard access', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -241,5 +700,85 @@ test.describe('without JavaScript', () => {
     await dialog.getByRole('link', { name: 'Close details' }).click();
     await expect(page).toHaveURL(/\/containers$/);
     await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+});
+
+test('stack action placeholders remain disabled and do not open details', async ({ page }, testInfo) => {
+  await routeInventory(page);
+  await page.goto('/projects');
+  const actions = page.getByRole('group', { name: 'Actions for media-services' });
+  const row = actions.locator('xpath=../..');
+  for (const name of ['Update', 'Up', 'Down']) {
+    const button = actions.getByRole('button', { name: `${name} media-services` });
+    await expect(button).toBeDisabled();
+    await expect(button).toHaveAttribute('title', `${name} is not available yet.`);
+  }
+  await actions.dispatchEvent('click');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('.inventory-footnote')).toContainText('Stack actions are not available yet');
+  const columns = page.locator('[data-column-manager="projects-title"] [data-column-controls]');
+  await columns.locator('summary').click();
+  await columns.getByLabel('Actions', { exact: true }).uncheck();
+  await expect(actions).toBeHidden();
+  await columns.getByLabel('Actions', { exact: true }).check();
+  await expect(actions).toBeVisible();
+  await columns.locator('summary').click();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await actions.scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    if (width === 390) {
+      const linkBounds = await row.getByRole('link', { name: 'media-services', exact: true }).boundingBox();
+      const actionBounds = await actions.boundingBox();
+      const tableBounds = await page.getByRole('region', { name: 'Projects table' }).boundingBox();
+      expect(linkBounds.x).toBeGreaterThanOrEqual(tableBounds.x);
+      expect(linkBounds.x + linkBounds.width).toBeLessThanOrEqual(actionBounds.x);
+      expect(actionBounds.x + actionBounds.width).toBeLessThanOrEqual(tableBounds.x + tableBounds.width);
+      const link = row.locator('[data-resource-details-open]');
+      await link.evaluate(element => { element.textContent = 'long-stack-name-'.repeat(8); });
+      await actions.scrollIntoViewIfNeeded();
+      const longLinkBounds = await link.boundingBox();
+      const longActionBounds = await actions.boundingBox();
+      expect(longLinkBounds.x).toBeGreaterThanOrEqual(tableBounds.x);
+      expect(longLinkBounds.x + longLinkBounds.width).toBeLessThanOrEqual(longActionBounds.x);
+      expect(longActionBounds.x + longActionBounds.width).toBeLessThanOrEqual(tableBounds.x + tableBounds.width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      if (testInfo.project.name === 'chromium') {
+        await page.screenshot({ path: 'test-results/project-actions-390-long-name.png' });
+      }
+      await link.evaluate(element => { element.textContent = 'media-services'; });
+      await actions.scrollIntoViewIfNeeded();
+    }
+    const updateBounds = await actions.getByRole('button', { name: 'Update media-services' }).boundingBox();
+    if (testInfo.project.use.hasTouch) {
+      await page.touchscreen.tap(updateBounds.x + updateBounds.width / 2, updateBounds.y + updateBounds.height / 2);
+    } else {
+      await page.mouse.click(updateBounds.x + updateBounds.width / 2, updateBounds.y + updateBounds.height / 2);
+    }
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: theme });
+      if (testInfo.project.name === 'chromium') {
+        await page.screenshot({ path: `test-results/project-actions-${width}-${theme}.png` });
+      }
+    }
+  }
+  const link = row.getByRole('link', { name: 'media-services', exact: true });
+  await link.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(link).toBeFocused();
+});
+
+test.describe('stack action placeholders without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+  test('remain disabled without client-side behavior', async ({ page }) => {
+    await routeInventory(page);
+    await page.goto('/projects');
+    const actions = page.getByRole('group', { name: 'Actions for media-services' });
+    await expect(actions.getByRole('button')).toHaveCount(3);
+    for (const button of await actions.getByRole('button').all()) await expect(button).toBeDisabled();
+    await expect(page.getByRole('link', { name: 'media-services', exact: true })).toHaveAttribute('href', /details=/);
   });
 });

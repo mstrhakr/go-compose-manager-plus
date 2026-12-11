@@ -13,6 +13,11 @@
     {{range .Tabs}}
     <section id="resource-panel-{{.ID}}" data-resource-panel="{{.ID}}" aria-labelledby="resource-tab-{{.ID}}">
       <h3 class="resource-details-fallback-heading">{{.Label}}</h3>
+      {{if eq .ID "updates"}}
+        {{with $.Updates}}{{template "image-check" .}}{{end}}
+        {{with $.ManualUpdate}}{{template "manual-update" .}}{{end}}
+        {{if $.OutputHref}}<div id="action-output" hx-get="{{$.OutputHref}}" hx-trigger="load" hx-target="this" hx-swap="outerHTML" hx-sync="this:drop" aria-busy="true"><p class="resource-details-notice">Latest command output will appear here when the panel loads.</p><p data-action-output-feedback role="alert" hidden></p></div>{{end}}
+      {{end}}
       {{range .Sections}}<details class="resource-details-card" open>
         <summary>{{.Title}}</summary>
         {{if .Fields}}<dl>{{range .Fields}}<div><dt>{{.Label}}</dt><dd>{{if .Href}}<a href="{{.Href}}">{{.Value}}</a>{{else}}{{.Value}}{{end}}</dd></div>{{end}}</dl>{{end}}
@@ -20,6 +25,7 @@
       </details>{{end}}
     </section>
     {{end}}
+
     {{with .Activation}}<form class="resource-details-activation" action="/discovery/activate" method="post">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="path" value="{{.Path}}"><input type="hidden" name="return_to" value="/projects">
       <button class="quiet-button" type="submit" {{if .Disabled}}disabled{{end}}>Activate</button>
@@ -30,4 +36,141 @@
     <a class="quiet-button resource-details-refresh" href="{{.Href}}" data-resource-details-open hx-get="{{.Href}}" hx-target="#resource-details-host" hx-swap="innerHTML" hx-sync="#resource-details-host:replace">Refresh details</a>
   </div>
 </dialog>
+{{end}}
+
+{{define "manual-update"}}
+<div id="manual-update" aria-label="Manual Update" aria-busy="false">
+  <h4>Manual Update</h4>
+  <p data-manual-update-feedback role="alert" hidden></p>
+  {{if eq .Stage "ready"}}
+    <form action="/projects/update/prepare" method="post" hx-post="/projects/update/prepare" hx-target="#manual-update" hx-swap="outerHTML" hx-sync="#resource-details-host:replace" hx-disabled-elt="find button">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="path" value="{{.Path}}">
+      <button class="quiet-button" type="submit" {{if .Reason}}disabled{{end}}>Prepare Update</button>
+    </form>
+    {{if .Reason}}<p class="resource-details-notice">{{.Reason}}</p>{{end}}
+    <p class="resource-details-notice">Review the prepared action before it is queued. Queueing does not mean the Update has run or succeeded.</p>
+  {{else if eq .Stage "confirm"}}
+    <p>Review the Update options, then choose whether to queue this action. The confirmation expires after one hour.</p>
+    <p class="resource-details-notice">Rebuild images: {{if .Rebuild}}On{{else}}Off{{end}}</p>
+    <form action="/projects/update/confirm" method="post" hx-post="/projects/update/confirm" hx-target="#manual-update" hx-swap="outerHTML" hx-sync="#resource-details-host:replace" hx-disabled-elt="find button">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="confirmation_id" value="{{.ConfirmationID}}"><input type="hidden" name="fingerprint" value="{{.Fingerprint}}"><input type="hidden" name="path" value="{{.Path}}">
+      <button class="quiet-button" type="submit">Queue Update</button>
+    </form>
+    {{template "manual-update-cancel" .}}
+  {{else if eq .Stage "reconfirm"}}
+    <p>The resolved configuration changed after preparation. Review the comparison before confirming.</p>
+    <button class="quiet-button" type="button" data-open-configuration-diff>Review configuration changes</button>
+    {{template "manual-update-cancel" .}}
+    <p data-configuration-diff-js-warning role="alert">JavaScript is required to review and confirm the comparison.</p>
+    <dialog class="configuration-diff-modal" data-configuration-diff-dialog aria-labelledby="configuration-diff-title" aria-describedby="configuration-diff-description">
+      <header class="configuration-diff-header">
+        <h2 id="configuration-diff-title" tabindex="-1">Review configuration changes</h2>
+        <button class="configuration-diff-close" type="button" data-close-configuration-diff aria-label="Close comparison">&#215;</button>
+      </header>
+      <p id="configuration-diff-description">Compare the prepared snapshot with the current resolved configuration. It may contain sensitive values.</p>
+      <p data-manual-update-feedback role="alert" hidden></p>
+      <div class="configuration-diff" data-configuration-diff>
+        <div class="configuration-diff-labels" aria-hidden="true"><span>Prepared snapshot</span><span>Current resolved configuration</span></div>
+        <div class="configuration-diff-editor" data-configuration-diff-editor aria-label="Read-only resolved configuration comparison"></div>
+        <textarea data-configuration-diff-previous hidden readonly>{{.Previous}}</textarea>
+        <textarea data-configuration-diff-current hidden readonly>{{.Current}}</textarea>
+        <p data-configuration-diff-error role="alert" hidden></p>
+      </div>
+      <div class="configuration-diff-actions">
+        <form action="/projects/update/confirm" method="post" hx-post="/projects/update/confirm" hx-target="#manual-update" hx-swap="outerHTML" hx-sync="#resource-details-host:replace" hx-disabled-elt="find button">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="confirmation_id" value="{{.ConfirmationID}}"><input type="hidden" name="fingerprint" value="{{.Fingerprint}}"><input type="hidden" name="path" value="{{.Path}}">
+          <button class="quiet-button" type="submit" data-confirm-updated-configuration disabled>Confirm updated configuration</button>
+        </form>
+        {{template "manual-update-cancel" .}}
+      </div>
+    </dialog>
+  {{else if eq .Stage "replace"}}
+    <p>This stack's pending manual-action limit is full. Select the queued action to replace; it will remain unchanged unless this Update is accepted.</p>
+    <form action="/projects/update/confirm" method="post" hx-post="/projects/update/confirm" hx-target="#manual-update" hx-swap="outerHTML" hx-sync="#resource-details-host:replace" hx-disabled-elt="find button">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="confirmation_id" value="{{.ConfirmationID}}"><input type="hidden" name="fingerprint" value="{{.Fingerprint}}"><input type="hidden" name="path" value="{{.Path}}">
+      <fieldset class="manual-update-replacements">
+        <legend>Pending actions</legend>
+        {{range .Replacements}}<label><input type="radio" name="replace_id" value="{{.ID}}" required> {{.Action}} · queued {{.CreatedAt}}</label>{{end}}
+      </fieldset>
+      <button class="quiet-button" type="submit">Replace selected action and queue Update</button>
+    </form>
+    {{template "manual-update-cancel" .}}
+  {{else if eq .Stage "queued"}}
+    <p class="action-output-summary">Update · {{.QueueState}}</p>
+    {{if .WarnPending}}<p class="resource-details-notice">The global pending queue is approaching its limit.</p>{{end}}
+  {{else if eq .Stage "canceled"}}
+    <p class="resource-details-notice">Preparation canceled. No action was queued.</p>
+  {{else}}
+    {{if .ConfirmationID}}{{template "manual-update-cancel" .}}{{else if .Path}}
+      <form action="/projects/update/prepare" method="post" hx-post="/projects/update/prepare" hx-target="#manual-update" hx-swap="outerHTML" hx-sync="#resource-details-host:replace">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="path" value="{{.Path}}">
+        <button class="quiet-button" type="submit">Prepare a new confirmation</button>
+      </form>
+    {{end}}
+  {{end}}
+  {{if and (eq .Stage "canceled") .Path}}
+    <form action="/projects/update/prepare" method="post" hx-post="/projects/update/prepare" hx-target="#manual-update" hx-swap="outerHTML" hx-sync="#resource-details-host:replace">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="path" value="{{.Path}}">
+      <button class="quiet-button" type="submit">Prepare another Update</button>
+    </form>
+  {{end}}
+  {{if .Notice}}<p {{if .Error}}role="alert"{{else}}role="status"{{end}}>{{.Notice}}</p>{{end}}
+</div>
+{{if .OutputHref}}<section id="action-output" hx-swap-oob="outerHTML" hx-get="{{.OutputHref}}" hx-trigger="load" hx-target="this" hx-swap="outerHTML" hx-sync="this:drop" aria-busy="true"><p class="resource-details-notice">Update accepted. Loading its progress and result.</p><p data-action-output-feedback role="alert" hidden></p></section>{{end}}
+{{end}}
+
+{{define "manual-update-cancel"}}
+<form action="/projects/update/cancel" method="post" hx-post="/projects/update/cancel" hx-target="#manual-update" hx-swap="outerHTML" hx-sync="#resource-details-host:replace">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="confirmation_id" value="{{.ConfirmationID}}"><input type="hidden" name="path" value="{{.Path}}">
+  <button class="quiet-button" type="submit">Cancel preparation</button>
+</form>
+{{end}}
+
+{{define "action-output"}}
+<section id="action-output" class="resource-details-card action-output" {{if .Refreshing}}hx-get="{{.Href}}" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML" hx-sync="this:drop"{{end}} aria-busy="false">
+  <h3>Action progress and result</h3>
+  <p data-action-output-feedback role="alert" hidden></p>
+  {{if .JobID}}
+    <p class="action-output-summary">{{.Action}} · {{.State}}</p>
+    {{if .Notice}}<p class="action-output-notice">{{.Notice}}</p>{{end}}
+    {{if .HasOutput}}
+      {{range .Resources}}<details class="action-output-resource" data-output-resource="{{.ID}}" open>
+        <summary data-output-summary="{{.ID}}"><span>{{.ID}}</span><span>{{.Status}}</span></summary>
+        {{if .HasProgress}}<p class="action-output-progress"><progress max="100" value="{{.Progress}}" aria-label="{{.ID}} progress">{{.Progress}}%</progress><span>{{.Progress}}%</span></p>{{end}}
+        {{if .Text}}<p>{{.Text}}</p>{{end}}
+        {{if .Details}}<p>{{.Details}}</p>{{end}}
+      </details>{{else}}<p>No per-resource progress snapshots are available.</p>{{end}}
+    {{end}}
+    {{if .UpdateResultNotice}}<p>{{.UpdateResultNotice}}</p>{{end}}
+    {{with .UpdateResult}}
+      <h4>Update result</h4>
+      {{if .Reason}}<p>Result reason: {{.Reason}}.</p>{{end}}
+      <p>Applied services: {{range $index, $name := .Applied}}{{if $index}}, {{end}}{{$name}}{{else}}none reported{{end}}.</p>
+      {{if .Skipped}}<p>Skipped services:</p><ul>{{range .Skipped}}<li>{{.Name}}: {{.Detail}}</li>{{end}}</ul>{{end}}
+      {{if .Prepared}}<p>Image preparation:</p><ul>{{range .Prepared}}<li>{{.Name}}: {{.Status}}{{if .Detail}} ({{.Detail}}){{end}}</li>{{end}}</ul>{{end}}
+    {{end}}
+  {{else}}<p>{{.Notice}}</p>{{end}}
+</section>
+{{end}}
+
+{{define "image-check"}}
+<div id="image-check" aria-label="Published image check" aria-busy="{{.Polling}}" data-image-check-revision="{{.Revision}}" {{if .Synchronize}}hx-get="/projects/check-updates?path={{urlquery .Path}}&amp;revision={{urlquery .Revision}}" hx-trigger="every 5s" hx-swap="outerHTML" hx-sync="#image-check:drop"{{end}}>
+  <form action="/projects/check-updates" method="post" hx-post="/projects/check-updates" hx-target="#image-check" hx-swap="outerHTML" hx-sync="#image-check:replace" hx-disabled-elt="find button">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="path" value="{{.Path}}">
+    <button id="image-check-submit" class="quiet-button" type="submit" {{if or .Disabled .Polling}}disabled{{end}}>Check for updates</button>
+  </form>
+  <p class="image-check-feedback" data-image-check-feedback role="status" hidden></p>
+  {{if .Reason}}<p class="resource-details-notice">{{.Reason}}</p>{{end}}
+  <p class="resource-details-notice">Reads public registry metadata only. No images are downloaded, containers changed or project files edited. Stopped copies are checked, not started.</p>
+  {{if .Synchronize}}<p class="resource-details-notice">Status refreshes automatically while this drawer is open. Without JavaScript, use Refresh details to load the latest status.</p>{{end}}
+  {{if .State}}<p class="resource-details-notice">Check status: {{.State}}. Shared queue status is synchronized across open browsers.</p>{{end}}
+  {{if .WarnQueue}}<p class="resource-details-feedback" role="status">The global pending queue is approaching its limit.</p>{{end}}
+  {{if .CheckedAt}}<p class="resource-details-notice">Checked {{.CheckedAt}}. Snapshot evidence only, not download readiness. The latest result is retained with this check status.</p>{{end}}
+  {{if .Notice}}<p class="resource-details-feedback" role="alert">{{.Notice}}</p>{{end}}
+  {{range .Sections}}<details class="resource-details-card">
+    <summary>{{.Title}}</summary>
+    <dl>{{range .Fields}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>
+    {{if .Note}}<p>{{.Note}}</p>{{end}}
+  </details>{{else}}{{if .CheckedAt}}<p class="resource-details-notice">No image-check observations are available.</p>{{end}}{{end}}
+</div>
 {{end}}

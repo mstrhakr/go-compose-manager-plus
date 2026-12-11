@@ -13,6 +13,33 @@ an exhaustive inventory, fresh forum audit or source implementation review.
 | Compose Specification | Local `/code/compose-spec`, `3a4a6995e4a971f6173dff9130cb3e38e6738651` | Clean worktree at the bounded 2026-11-19 reading of Compose files, include, build Git contexts and deploy purpose. Not a complete spec audit; network/volume chapters remain to inspect for those workstreams. No sibling files changed. |
 | VM script | Pending upload to `scratch/` | Not supplied or inspected. No inferred storage format, credential handling, operations or deployment model. |
 
+## Daemon Host Paths
+
+Consulted 2026-12-11 for RES-010. The local Compose Specification checkout was
+at `3a4a6995e4a971f6173dff9130cb3e38e6738651`; `container_spec.md`'s bind-mount
+section states that relative host paths are resolved from the Compose file's
+parent for local deployments. Docker's [bind-mount
+documentation](https://docs.docker.com/engine/storage/bind-mounts/) states
+that bind mounts target the daemon host, not the client. The
+[Engine API v1.40 reference](https://docs.docker.com/reference/api/engine/version/v1.40/)
+documents container inspection. Its [v1.40 OpenAPI
+schema](https://docs.docker.com/reference/api/engine/version/v1.40.yaml)
+defines the inspect response's `Mounts` as `MountPoint` entries with `Type`,
+`Source` and `Destination`; bind-mount `Source` is the host path and
+`Destination` is the path inside the container. `tmpfs` has no source path.
+This daemon-reported active mount map is stronger evidence than parsing
+deployment YAML.
+
+Comparative product references, not standalone requirements:
+
+- [Dockge's Compose file](https://raw.githubusercontent.com/louislam/dockge/master/compose.yaml)
+  requires a full stack path and identical host/container paths.
+- [Komodo's Compose deployment docs](https://komo.do/docs/deploy/compose)
+  specify a target server and its Compose run directory.
+- [Portainer's relative-path docs](https://docs.portainer.io/portainer-documentation/3.0-sts/advanced/relative-paths)
+  describe staging a Git repository under an explicit filesystem base and
+  setting Compose's working directory there.
+
 Template source at a published fixed revision:
 <https://github.com/mstrhakr/go-template/tree/f281859b8c912ab7e251c7b2a6ddcaf6e663393b>.
 The source repositories retain their own ownership; nothing in this product
@@ -79,6 +106,173 @@ It does not specify Docker Compose's replica/one-off implementation labels.
 The owner's three latest references were copied byte-for-byte into ignored
 `scratch/ui-references/observability-{replacement-history,panel-loading,selection-loading}.png`;
 SHA-256 hashes matched the original attachments. They remain private.
+
+## Published Image Check Foundation (2026-12-04)
+
+On branch `feat/image-update-checks`, following scope commits `6b9ace9` and
+`25b7e75`, the owner explicitly requested implementation of public-registry
+checks followed by safe manual Update. Credential management remains planned
+but deferred. The first internal checker uses `go-containerregistry` v0.22.1
+with explicit anonymous authentication, not its default credential keychain.
+Its Docker access is limited to container listing, engine platform and immutable
+image inspection; registry access reads manifests and image configuration, not
+image layers. This does not implement public controls or manual Update.
+
+Compose Specification revision `6b3a2a93e77c30ded1aa8264307e74d1208a6eae`,
+`container_spec.md` lines 1179–1217, was consulted for `platform` and
+`pull_policy`. The first checker conservatively supports Linux/amd64 without
+variant fallback, returning inconclusive for other or ambiguous selections.
+It excludes build-based and non-pullable services rather than overriding
+Compose policies. These are bounded support limits, not specification changes
+or proof of Docker-selected fallback behavior on every Engine/image store.
+SDK v5.8.1 `pkg/compose/pull.go` selects the service platform before the
+project's `DOCKER_DEFAULT_PLATFORM`; image checking and preparation use the
+same configured precedence, with unsupported platforms remaining inconclusive.
+
+On 2026-12-07 the same revision's `container_spec.md` image, platform and
+pull-policy sections were consulted for the internal Docker pull boundary.
+The specification distinguishes configured references and platform selection
+from policies such as `never`, `build` and timed pulls. The primitive does
+not implement those policies or establish Docker/Compose execution parity.
+
+For the internal Compose execution boundary, Docker Compose SDK v5.8.1
+`pkg/api/api.go`, `pkg/compose/create.go`, `pkg/compose/pull.go` and
+`internal/registry/desktop.go` were inspected. Native Up reconciles its
+whole supplied model, and the SDK may consult Docker Desktop authentication
+when pulling. The boundary therefore supports only explicit `pull_policy:
+never` without image volumes, builds, providers, models, jobs or API-socket
+injection. It does not expose a credential source or establish safe Update
+targeting. The Compose Specification's `15-profiles.md` was also consulted at
+the same revision: profiles and dependencies describe deployment selection,
+not the manager's running-copy-only Update rule.
+
+For Compose container identity, SDK v5.8.1 `internal/projectloader/loader.go`
+and `pkg/compose/create.go` were inspected: its project loader supplies identity
+labels that the direct SDK Up boundary otherwise does not receive. The
+standalone boundary derives the applicable labels from its saved project,
+without invoking that loader or rereading source files. Explicit CLI
+`--env-file` metadata is not captured by the current resolver.
+
+For the source-plugin Update execution comparison, the local
+`/code/compose_plugin` checkout was clean at `495e46b5839c962a28cdea4675c400de4616c56f`
+on 2026-12-07. `docs/contracts/update-execution.md`,
+`StackUpdateService.php`, `ComposeCommandBuilder.php`, `compose.sh`,
+`compose_update.sh`, and the Bats/command-builder fixtures were inspected.
+Observed execution holds the canonical project lock, enumerates and inspects
+project containers, selects eligible existing services, prepares only those
+services, then invokes Compose CLI Up for explicit services with `--no-deps`,
+preserved service scale and `--pull never`; it adds `--no-build` after an
+explicit build or in automatic mode. It refuses orphan removal and cleans up
+superseded selected image IDs non-forcibly only after successful Up. The Bats
+tests exercise this path through a controlled fake Docker executable; they do
+not establish live Engine behavior or actual Compose CLI convergence. This
+implementation evidence is not approval of the source contract's unapproved
+requirements.
+
+The source implementation skips an entire service when its replicas are a
+running/stopped mix by default; its manual include-stopped option can instead
+recreate and start all existing replicas. On 2026-12-07 the owner amended
+standalone UPD-018 to adopt only the default mixed-service skip rule. The
+include-stopped option and other plugin policies remain unadopted. The plugin's
+service-scoped Compose Up plan is not evidence that the standalone executor
+preserves physical-copy or dependency boundaries.
+Docker Compose SDK v5.8.1 `pkg/api/api.go` explicitly states that
+`CreateOptions.Services` does not restrict convergence; callers must narrow the
+project model. Narrowing a model still selects services, not individual
+physical copies.
+
+For the bounded SDK application work, the clean local Compose Specification at
+`6b3a2a93e77c30ded1aa8264307e74d1208a6eae` was consulted on 2026-12-07:
+`05-services.md` describes services as independently scalable/replaced and
+defines the default service `scale`; `06-networks.md` and `07-volumes.md`
+describe project resources explicitly referenced by services. These chapters
+do not define manager Update eligibility or guarantee selective-copy behavior.
+The SDK API contract and v5.8.1 `WithSelectedServices`/`WithoutUnnecessaryResources`
+implement the bounded service and resource scope; this remains an implementation
+choice, not a Compose Specification guarantee.
+
+The internal Update preparation boundary consults Compose SDK v5.8.1
+`pkg/compose/pull.go` and clean Compose Specification revision
+`6b3a2a93e77c30ded1aa8264307e74d1208a6eae`, `container_spec.md`
+`pull_policy`, image and platform sections. Explicit `never` uses local
+evidence; `missing`/`if_not_present` use local evidence or pull when absent,
+with the specification's `latest` exception. Platform ambiguity fails rather
+than guessing. Omitted policy follows the SDK's explicit-pull path; timed
+policies, builds and dependent-image mechanisms remain unsupported. This does
+not claim full Compose pull parity.
+
+The follow-up UI slice adds an authenticated, CSRF-protected on-demand check in
+the stack drawer. Inactive registered projects can be inspected under PROJ-002;
+checks do not activate them. Current-root membership and guarded Compose
+resolution are checked server-side, and changed discovery context prevents
+publication of successful evidence. The shared queue is not used for these
+request-local reads; no background check scheduling or mutation is introduced.
+Focused backend/browser and public-metadata evidence is recorded separately in
+the [verification register](../verification.md#on-demand-published-image-check-ui-upd-001-2026-12-04).
+
+## Regular Check And Inline Update Direction (2026-12-04)
+
+On 2026-12-07, the owner chose to retain earlier evidence for a removed or
+replaced container only as stale history, not as the sole basis for Update
+for its replacement. The owner selected up to 24 hours for that copy history.
+This standalone decision is recorded as UPD-030; detecting replacement and
+storage limits are separate.
+
+On 2026-12-07, the owner chose to fail and visibly report a regular check
+whose Compose inputs cannot be resolved even without a waiting Update, with
+the next regular attempt at the configured interval or a manual retry. This
+standalone scheduling decision is recorded as OPS-029.
+
+On 2026-12-07, the owner chose to retain successful service results in a mixed
+regular check and show failed services as stale or inconclusive, recorded as
+UPD-029. The owner also chose the same approach for mixed physical-copy results.
+This is manager evidence policy, not a Compose specification or source-plugin
+requirement.
+
+On 2026-12-07, the owner chose retaining stale prior-positive evidence and
+allowing a normally confirmed Update after a configured image target changes,
+recorded as UPD-028. The clean local Compose Specification revision
+`6b3a2a93e77c30ded1aa8264307e74d1208a6eae` was consulted for the `image`
+and `platform` sections of `container_spec.md`; it does not prescribe manager
+evidence freshness or prove cross-architecture execution support.
+
+For the 2026-12-05 invalid-check-input decision, local Compose Specification
+revision `6b3a2a93e77c30ded1aa8264307e74d1208a6eae` was clean. The bounded
+reading covered `03-compose-file.md` and `12-interpolation.md`: Compose defines
+file selection, merging and interpolation, not this manager's queue failure
+recovery. No additional Compose SDK support claim follows from that reading.
+
+At product revision `7ff2854`, with a clean worktree on
+`feat/image-update-checks`, the owner requested regular automatic checks and a
+simple inline Update affordance on the main stacks list, using the Unraid plugin
+as workflow inspiration. In the focused scope decision, the owner selected
+all available registered stacks in the current discovery root, including
+inactive stacks, for regular read-only checks. This is recorded as UPD-019,
+not a transfer of source-plugin scheduling approvals.
+
+The owner subsequently accepted six hours as a starting configurable interval
+and required its configuration in Settings under UPD-020. They also requested
+moving dashboard settings into categorized Settings pages so new configuration
+does not accumulate in unrelated locations. Exact category/action placement
+remains to refine; the existing dashboard currently holds the discovery-root
+form plus scan and runtime-refresh actions, while Settings contains only
+Containers/Observability. In the subsequent placement decision, the owner
+selected moving both root editing and Scan for projects to Settings > Projects,
+not retaining Scan on the main Projects page. LIVE-012 records this centralized
+Settings direction without changing discovery behavior. Automatic discovery and
+Docker-environment root configuration were explicitly deferred; variable naming,
+saved-setting precedence and automatic triggers remain undecided.
+
+The owner then selected regular checks On by default for new installations,
+once a root and available registered stacks exist, with an Off control in
+Settings. UPD-021 records this bounded default; existing-install upgrades and
+initial/restart dispatch timing were explicitly left separate.
+
+Upgrade and scheduling lifecycle, evidence retention/freshness, scheduler
+coordination and exact list presentation remain undecided. No runtime implementation was
+authorized or changed during this refinement. The existing check-only and
+manual Update protections remain; automatic checking does not approve automatic
+application. No Compose platform, profile or pull-policy semantics changed.
 
 ## Initial Action Resolution Implementation
 
@@ -214,6 +408,11 @@ app-enforced duplicate-process guard and recovery startup wiring until executor
 integration. The lock proposal is superseded; no multi-replica guarantee is
 approved. The internal recovery primitive remains unwired.
 
+On 2026-12-07 the internal scheduler gained an SQLite ownership transaction
+and invokes recovery before dispatch. This is not application startup wiring
+or a guarantee against external Docker clients and direct store callers; the
+earlier deferral remains applicable to the incomplete production integration.
+
 2026-12-01, `feat/actions`, after `445ac97`: OPS-006/019 internal pause state is
 persisted separately from job history. Migration backfills recorded failures
 and unknown outcomes; a confirmed internal resume releases a single cause,
@@ -318,6 +517,18 @@ direction subject to dependency review; no package, editor or runtime change
 is implemented or verified by this documentation-only approval.
 `make check-contracts`, `make check-docs` and `git diff --check` passed for this
 record. No app tests or Docker lifecycle checks were run.
+
+2026-12-08: the owner superseded the LIVE-010 redaction decision for manual
+Update reconfirmation. The signed-in administrator may see full configuration
+values in the comparison; configuration values must not be logged and the
+response must not be cached. This is a narrow exception to OPS-020's browser
+disclosure restriction, not a change to snapshot storage or action output.
+Implementation and verification are tracked separately.
+
+2026-12-09: the owner requested moving the LIVE-010 comparison into a larger
+modal in the current PR and deferred notifications. Dismissing the modal does not
+confirm or cancel the preparation; the drawer can reopen it. The existing
+full-value, no-log, no-store and explicit reconfirmation boundaries remain.
 
 2026-11-22: the owner selected opt-in per-container metrics collection and
 history, tstorage for metrics with SQLite retained for other application state,
@@ -1417,7 +1628,15 @@ The owner next selected access to retained completed output after application
 restart without automatically reopening its viewer, and requested access to
 the latest command output from stack and container details. OPS-005 records
 the bounded restart behavior; [LIVE-009](../contracts/live-state.md#live-009-last-command-output-in-resource-details)
-records drawer access without deciding resource-to-job association.
+records drawer access; the initial approval left resource-to-job association
+open.
+On 2026-12-08 the owner approved output access following current signed-in
+access to registered projects, enforced through one replaceable project-access
+check; a general RBAC system is deferred until its permission model is designed.
+The owner also selected the exact manager-visible registered folder path for
+stack-to-job association, independent of host bind-source paths, and confirmed
+that a container links only when its Compose project association resolves to
+one registered stack; ambiguous matches do not expose or combine output.
 The owner next selected an interrupted/unknown outcome, fresh stack
 observation and no automatic rerun if app restart interrupts observation of
 a running Up and its outcome cannot be confirmed.

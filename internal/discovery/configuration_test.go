@@ -2,11 +2,33 @@ package discovery
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/compose-spec/compose-go/v2/types"
 )
+
+func TestConfigurationFingerprintRetainsLegacyFormatWithoutDefaultPlatform(t *testing.T) {
+	project := &types.Project{Name: "example", Services: types.Services{"web": {Image: "example:one"}}}
+	model, err := configurationModel(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldJSON, err := json.Marshal(model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldDigest := sha256.Sum256(oldJSON)
+	current, err := ConfigurationFingerprint(project)
+	if err != nil || current != hex.EncodeToString(oldDigest[:]) {
+		t.Fatalf("default-free fingerprint changed from legacy format: %v", err)
+	}
+}
 
 func TestResolvedConfigurationChanges(t *testing.T) {
 	const initial = "name: example\nservices:\n  web:\n    image: example:${TAG:-one}\n  worker:\n    image: worker:one\n    profiles: [extra]\n"
@@ -19,6 +41,7 @@ func TestResolvedConfigurationChanges(t *testing.T) {
 		{name: "comment only", compose: "# changed source, same model\n" + initial},
 		{name: "application data", files: map[string]string{"application.log": "new output\n"}},
 		{name: "unused interpolation variable", files: map[string]string{".env": "UNUSED=changed\n"}},
+		{name: "Compose default platform", files: map[string]string{".env": "DOCKER_DEFAULT_PLATFORM=linux/arm64\n"}, changed: true},
 		{name: "image", compose: strings.Replace(initial, "${TAG:-one}", "two", 1), changed: true},
 		{name: "interpolation", files: map[string]string{".env": "TAG=two\n"}, changed: true},
 		{name: "override", files: map[string]string{"compose.override.yaml": "services:\n  web:\n    image: example:two\n"}, changed: true},

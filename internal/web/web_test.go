@@ -191,6 +191,54 @@ func TestDiscoveryAuthenticatedFlow(t *testing.T) {
 	}
 	response = performLoaded(handler, http.MethodGet, "/", nil, cookies, "")
 	token = tokenFromBody(t, response.Body.String())
+	if strings.Contains(response.Body.String(), `action="/discovery/root"`) || strings.Contains(response.Body.String(), `action="/discovery/scan"`) ||
+		!strings.Contains(response.Body.String(), `href="/settings/projects"`) {
+		t.Fatal("dashboard must link to project settings without discovery forms")
+	}
+	response = performLoaded(handler, http.MethodGet, "/settings/projects", nil, cookies, "")
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `aria-current="page">Projects`) ||
+		!strings.Contains(response.Body.String(), `action="/discovery/root"`) ||
+		!strings.Contains(response.Body.String(), `disabled>Scan for projects`) {
+		t.Fatalf("project settings missing controls or initial scan gate: %d %s", response.Code, response.Body.String())
+	}
+	token = tokenFromBody(t, response.Body.String())
+	response = perform(handler, http.MethodPost, "/discovery/root", url.Values{"root": {"relative"}, "return_to": {"/settings/projects"}}, cookies, token)
+	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/settings/projects" {
+		t.Fatalf("project settings validation redirect = %d, %q", response.Code, response.Header().Get("Location"))
+	}
+	response = performLoaded(handler, http.MethodGet, "/settings/projects", nil, cookies, "")
+	if !strings.Contains(response.Body.String(), `role="alert">Enter an absolute`) {
+		t.Fatalf("project settings error missing: %s", response.Body.String())
+	}
+	token = tokenFromBody(t, response.Body.String())
+	response = perform(handler, http.MethodPost, "/discovery/root", url.Values{"root": {root}, "return_to": {"/settings/projects"}}, cookies, token)
+	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/settings/projects" {
+		t.Fatalf("save root redirect = %d, %q", response.Code, response.Header().Get("Location"))
+	}
+	response = performLoaded(handler, http.MethodGet, "/settings/projects", nil, cookies, "")
+	if !strings.Contains(response.Body.String(), `value="`+html.EscapeString(root)+`"`) ||
+		!strings.Contains(response.Body.String(), `role="status">Discovery root saved.`) {
+		t.Fatalf("project settings save not reflected: %s", response.Body.String())
+	}
+	response = performLoaded(handler, http.MethodGet, "/projects", nil, cookies, "")
+	if strings.Contains(response.Body.String(), "details="+url.QueryEscape(project)) ||
+		!strings.Contains(response.Body.String(), `href="/settings/projects">Project discovery settings`) {
+		t.Fatal("saving root unexpectedly scanned, or inventory settings link is missing")
+	}
+	token = tokenFromBody(t, response.Body.String())
+	response = perform(handler, http.MethodPost, "/discovery/scan", url.Values{"return_to": {"/settings/projects"}}, cookies, token)
+	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/settings/projects" {
+		t.Fatalf("project settings scan redirect = %d, %q", response.Code, response.Header().Get("Location"))
+	}
+	response = performLoaded(handler, http.MethodGet, "/settings/projects", nil, cookies, "")
+	if !strings.Contains(response.Body.String(), `role="status">Scan complete: 1 project(s) found.`) {
+		t.Fatalf("scan notice missing from project settings: %s", response.Body.String())
+	}
+	response = performLoaded(handler, http.MethodGet, "/projects", nil, cookies, "")
+	if !strings.Contains(response.Body.String(), "Inactive") || !strings.Contains(response.Body.String(), "details="+url.QueryEscape(project)) {
+		t.Fatal("scan from settings failed to register inactive project")
+	}
+	token = tokenFromBody(t, response.Body.String())
 	response = perform(handler, http.MethodPost, "/discovery/root", url.Values{"root": {"relative"}, "return_to": {"/projects"}}, cookies, token)
 	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/projects" {
 		t.Fatalf("inventory form return = %d, location %q", response.Code, response.Header().Get("Location"))
@@ -266,9 +314,16 @@ func TestDiscoveryAuthenticatedFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	token = tokenFromBody(t, response.Body.String())
-	perform(handler, http.MethodPost, "/discovery/scan", url.Values{}, cookies, token)
+	response = perform(handler, http.MethodPost, "/discovery/scan", url.Values{"return_to": {"/settings/projects"}}, cookies, token)
+	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/settings/projects" {
+		t.Fatalf("failed scan redirect = %d, location %q", response.Code, response.Header().Get("Location"))
+	}
+	response = performLoaded(handler, http.MethodGet, "/settings/projects", nil, cookies, "")
+	if !strings.Contains(response.Body.String(), `role="alert">`) || !strings.Contains(response.Body.String(), "unable to scan") {
+		t.Fatalf("failed scan error missing from project settings: %s", response.Body.String())
+	}
 	response = performLoaded(handler, http.MethodGet, "/projects", nil, cookies, "")
-	if !strings.Contains(response.Body.String(), "unable to scan") || !strings.Contains(response.Body.String(), "Available") || !strings.Contains(response.Body.String(), "Active") {
+	if !strings.Contains(response.Body.String(), "Available") || !strings.Contains(response.Body.String(), "Active") {
 		t.Fatalf("failed scan did not preserve state: %s", response.Body.String())
 	}
 	if !strings.Contains(logs.String(), `"msg":"discovery scan failed"`) ||
@@ -807,7 +862,7 @@ func TestTrustedProxyLoginRequiresHTTPSOrigin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := Handler(manager, discovery.NewStore(database.SQL), settings, collector, publicURL, proxies, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+	handler := Handler(manager, discovery.NewStore(database.SQL), settings, collector, publicURL, proxies, slog.New(slog.NewTextHandler(io.Discard, nil)), nil, nil, nil, nil, runtime.NewMutationGate())
 	page := httptest.NewRequest(http.MethodGet, "/login", nil)
 	page.Host = "backend:8080"
 	page.RemoteAddr = "192.0.2.10:12345"
@@ -856,6 +911,12 @@ func testHandlerWithLogger(t *testing.T, trustedProxies []netip.Prefix, logger *
 
 func testHandlerWithDocker(t *testing.T, trustedProxies []netip.Prefix, logger *slog.Logger, docker *runtime.Client) http.Handler {
 	t.Helper()
+	mutationGate := runtime.NewMutationGate()
+	root := filepath.VolumeName(t.TempDir()) + string(os.PathSeparator)
+	if err := mutationGate.Verify(root, []runtime.ContainerMount{{Type: "bind", Source: root, Destination: root}}); err != nil {
+		t.Fatal(err)
+	}
+	docker.SetMutationGate(mutationGate)
 	ctx := context.Background()
 	database, err := auth.OpenDatabase(ctx, filepath.Join(t.TempDir(), "state"))
 	if err != nil {
@@ -878,7 +939,7 @@ func testHandlerWithDocker(t *testing.T, trustedProxies []netip.Prefix, logger *
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Handler(manager, discovery.NewStore(database.SQL), settings, collector, publicURL, trustedProxies, logger, docker)
+	return Handler(manager, discovery.NewStore(database.SQL), settings, collector, publicURL, trustedProxies, logger, docker, nil, nil, nil, mutationGate)
 }
 
 func performLoaded(handler http.Handler, method, path string, values url.Values, cookies map[string]*http.Cookie, csrfToken string) *httptest.ResponseRecorder {
@@ -887,7 +948,7 @@ func performLoaded(handler http.Handler, method, path string, values url.Values,
 		panic(err)
 	}
 	switch target.Path {
-	case "/", "/projects", "/containers", "/containers/observability", "/settings":
+	case "/", "/projects", "/containers", "/containers/observability", "/settings", "/settings/projects":
 		query := target.Query()
 		query.Set("_content", "1")
 		target.RawQuery = query.Encode()

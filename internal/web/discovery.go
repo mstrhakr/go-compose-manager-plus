@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 
+	"github.com/justinas/nosurf"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
 )
 
@@ -38,10 +40,34 @@ func scanFailureReason(err error) string {
 func (server *authServer) discoveryMessage(w http.ResponseWriter, r *http.Request, key, message string) {
 	server.manager.SessionManager().Put(r.Context(), key, message)
 	destination := "/"
-	if target := r.FormValue("return_to"); target == "/projects" || target == "/containers" {
+	if target := r.FormValue("return_to"); target == "/projects" || target == "/containers" || target == "/settings/projects" {
 		destination = target
 	}
 	http.Redirect(w, r, destination, http.StatusSeeOther)
+}
+
+func (server *authServer) projectSettingsPage(w http.ResponseWriter, r *http.Request) {
+	settings, err := server.discovery.Settings(r.Context())
+	if err != nil {
+		server.logger.ErrorContext(r.Context(), "read project settings", "reason", scanFailureReason(err))
+		http.Error(w, "Unable to read discovery settings", http.StatusInternalServerError)
+		return
+	}
+	user, _, err := server.manager.CurrentUser(r.Context())
+	if err != nil {
+		http.Error(w, "Unable to verify session", http.StatusInternalServerError)
+		return
+	}
+	initial := "?"
+	if runes := []rune(user.Username); len(runes) != 0 {
+		initial = strings.ToUpper(string(runes[0]))
+	}
+	server.render(w, pageData{
+		Title: "Project settings", View: "settings", SettingsCategory: "projects",
+		Username: user.Username, Initial: initial, CSRFToken: nosurf.Token(r),
+		Root: settings.Root, Error: server.manager.SessionManager().PopString(r.Context(), "discovery_error"),
+		Notice: server.manager.SessionManager().PopString(r.Context(), "discovery_notice"),
+	})
 }
 
 func (server *authServer) saveRoot(w http.ResponseWriter, r *http.Request) {
@@ -49,13 +75,27 @@ func (server *authServer) saveRoot(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid discovery form", http.StatusBadRequest)
 		return
 	}
-	if err := server.discovery.SetRoot(r.Context(), r.FormValue("root")); err != nil {
+	root := r.FormValue("root")
+	err := server.mutationGate.ChangeRoot(func() (bool, error) {
+		current, err := server.discovery.Settings(r.Context())
+		if err != nil {
+			return false, err
+		}
+		if err := server.discovery.SetRoot(r.Context(), root); err != nil {
+			return false, err
+		}
+		return current.Root != filepath.Clean(root), nil
+	})
+	if err != nil {
 		message := "Unable to save discovery root due to a storage error."
 		if errors.Is(err, discovery.ErrInvalidRoot) {
 			message = "Enter an absolute application-visible discovery root."
 		}
 		server.discoveryMessage(w, r, "discovery_error", message)
 		return
+	}
+	if server.scheduler != nil {
+		server.scheduler.Notify()
 	}
 	server.discoveryMessage(w, r, "discovery_notice", "Discovery root saved. Request a scan to find projects.")
 }
@@ -74,6 +114,9 @@ func (server *authServer) runScan(r *http.Request) (discovery.Settings, discover
 	}
 	if err := server.discovery.ApplyScan(r.Context(), settings, result.Projects); err != nil {
 		return discovery.Settings{}, discovery.ScanResult{}, &scanFailure{stage: "save_results", message: err.Error(), cause: err}
+	}
+	if server.scheduler != nil {
+		server.scheduler.Notify()
 	}
 	settings.Revision++
 	return settings, result, nil
@@ -112,6 +155,9 @@ func (server *authServer) activateProject(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		server.discoveryMessage(w, r, "discovery_error", err.Error())
 		return
+	}
+	if server.scheduler != nil {
+		server.scheduler.Notify()
 	}
 	server.discoveryMessage(w, r, "discovery_notice", "Project activated. No Compose operation was performed.")
 }

@@ -5,7 +5,8 @@ weight = 8
 # LIVE: Dashboard And Live State
 
 **Status:** Draft / bounded dashboard, container-history, resource-drawer and
-Settings design decisions recorded; detailed collection, storage and recovery policies remain
+Settings design and centralized configuration placement decisions recorded;
+detailed collection, storage and recovery policies remain
 partially unresolved. Approval is not implementation verification.
 
 **Baseline:** 2026-11-19, product `68ab9d2`, documentation-only planning. Plugin
@@ -939,13 +940,29 @@ command's output there.
 **Approval:** On 2026-11-25 the owner requested on-demand access to the last
 command's output from stack and container details, including after app restart
 within the retention window, then selected stack-drawer navigation rather
-than displaying stack-wide output in the container drawer. Exact layout,
-resource-to-job association, permissions, expired/unavailable output and other
-history navigation remain to refine.
+than displaying stack-wide output in the container drawer. On 2026-12-08 the
+owner approved an authorization boundary that follows current signed-in access
+to registered projects, behind one replaceable project-access check. Defer a
+general RBAC system until its permissions model is separately designed; the
+current application has no per-project access distinctions. The owner also
+selected the exact manager-visible registered folder path as the stack-to-job
+association; Docker host bind-source paths are not used for this lookup. From
+a container drawer, resolve its Compose project association to exactly one
+registered stack and link to that stack's details. If the association is
+ambiguous, do not link or combine output from same-name folders. Expired and
+unavailable output remain explicit states; exact layout and broader history
+navigation remain to refine.
 
-**Enforcement:** Last-command output and associated-stack navigation are not
-implemented or verified. The current container drawer shows a project label
-as read-only text.
+**Enforcement:** The stack's Updates tab loads the latest retained output from
+the authenticated endpoint after confirming that the exact project path is
+still registered. It shows current job state when retained job metadata exists
+and latest per-resource progress while capture is running or finalizing. The
+container drawer does not display stack-wide output and links only when its
+Compose project resolves to one registered stack. Production scheduler/output
+startup is wired when Docker is configured; public action submission controls
+remain absent.
+
+**Verification:** See the [production action output viewer record](../verification.md#production-action-output-viewer-2026-12-08).
 
 ### LIVE-010: Read-Only Resolved Configuration Diff On Reconfirmation
 
@@ -957,28 +974,38 @@ repeat the comparison and confirmation flow; viewing the diff does not admit
 or execute the action.
 
 Compare resolved configuration rather than source-file text so effective
-interpolation and override changes are visible without comment-only noise.
-Redact sensitive values on the server before sending the comparison to the
-browser. Indicate that a sensitive field changed even when its old and new
-values are both hidden; redaction must not suppress OPS-017's change detection.
+interpolation and override changes are visible without comment-only noise. The
+signed-in administrator may see sensitive values in the comparison. Do not log
+configuration values, and send the comparison with a no-store cache policy.
 
 Bring read-only diff viewing into the initial action slice, not a full editor.
 Ace/ace-diff is the selected presentation direction, subject to dependency
 review. This does not authorize editing resolved output, adding a source editor
 or implementing the proposed Apply configuration workflow. Exact layout,
 desktop/mobile interaction, accessibility and safe diff generation remain to
-design and verify.
+verify.
 
 **Approval:** On 2026-11-26 the owner approved read-only resolved-configuration
 diff viewing during repeated confirmation, with server-side sensitive-value
 redaction and the full editor kept separate. Ace/ace-diff was recommended
-subject to dependency review; no package has been added or verified.
+subject to dependency review. On 2026-12-08 the owner superseded the diff's
+server-side redaction requirement: show full values to the signed-in
+administrator, while avoiding configuration logging and response caching. This
+does not change action-output policy, snapshot retention or editor scope.
+On 2026-12-09 the owner requested a larger comparison modal for the current PR,
+with notifications deferred. Closing the comparison does not approve the action;
+the stack drawer offers a way to reopen it while the preparation remains valid.
 
 **Source provenance:** Direct standalone owner approval of the bounded
 presentation recommendation; no source-plugin editor implementation is adopted.
 
-**Enforcement:** Not implemented or verified. OPS-017's confirmation and snapshot
-persistence are also unimplemented; a mock diff cannot prove execution fidelity.
+**Enforcement:** The work-in-progress manual Update reconfirmation flow renders
+a read-only diff in a modal and notifies the production scheduler after admission. The web
+handler applies no-store to responses and request logging records route metadata
+rather than configuration values. Synthetic Chromium coverage exercises diff
+initialization under the production CSP; authenticated end-to-end, other
+browsers, accessibility and live Docker remain unverified.
+This does not implement a full editor or general Up/Down UI.
 
 ### LIVE-011: Numeric History Across Proven Container Replacements
 
@@ -1012,6 +1039,48 @@ live Docker collector-cycle check also exercised replacement; this does not
 establish whole-contract fulfillment or production event-stream behavior. See
 [verification](../verification.md#replacement-numeric-history-live-011-2026-12-04).
 
+### LIVE-012: Categorized Settings Own Discovery Configuration And Scan
+
+Use categorized Settings pages as the home for application configuration rather
+than adding settings forms to unrelated dashboards. Move the existing discovery
+root form and Scan for projects action together into Settings > Projects,
+removing their dashboard copies. Preserve existing Containers/Observability
+settings and shared Settings navigation rather than introducing a competing
+configuration surface.
+
+The dashboard may retain discovery/runtime summaries and navigation links; the
+move does not relocate unrelated runtime actions or change their meaning.
+Discovery links from the inventories should lead to the new Settings location.
+Root saving and scanning retain their existing authentication, validation,
+storage and permission-only behavior under PROJ. Opening Settings or saving a
+root does not implicitly scan, activate projects or change containers.
+
+UPD-020 owns the initial regular-check interval and its Settings home; new
+feature configuration should extend this categorized surface. Exact further
+category layouts and controls remain to design and verify across desktop,
+compact, keyboard and touch interactions.
+
+Automatic project discovery and Docker-environment project-root configuration
+are requested future features but explicitly deferred from this move.
+Environment variable naming, saved-root precedence and automatic-discovery
+triggers remain undecided; current requested discovery under PROJ-006 is unchanged.
+
+**Approval:** On 2026-12-04 the owner requested expanding Settings and moving
+dashboard settings there. In the focused discovery-placement choice, the owner
+selected Settings > Projects for Scan for projects as well as the discovery-root
+form, rather than retaining Scan on the main Projects page, and explicitly
+deferred automatic discovery and Docker-environment root support.
+
+**Source provenance:** Direct standalone owner decision. No plugin Settings,
+environment precedence or automatic-scanning implementation is adopted.
+
+**Enforcement:** Implemented for this move: Settings > Projects hosts both
+controls, dashboard and inventory links point there, and existing
+Containers/Observability settings remain available. Focused authenticated Go
+and browser tests cover saving, scanning, failure preservation, navigation and
+responsive interaction; see [verification](../verification.md) for checks and
+limits. This does not implement automatic discovery or update-check scheduling.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -1028,14 +1097,25 @@ establish whole-contract fulfillment or production event-stream behavior. See
 - Depends on [OPS-017](operation-coordination.md#ops-017-confirmed-resolved-configuration-snapshots)
   for LIVE-010's compared snapshots, repeated confirmation and accepted job
   configuration. LIVE owns diff presentation, not execution admission.
-- Consumes [UPD-001](image-updates.md) for future update-check evidence; a
-  check or prepared image is not an applied container update.
+- Consumes [UPD-001](image-updates.md) for update-check evidence and UPD-020 for
+  interval configuration in Settings; a check or prepared image is not an
+  applied container update.
 - Consumes [ACT](stack-actions.md) for stack-action effects; presentation
   does not alter action scope or execution policy.
 - Consumed by the [prototype plan](../planning/README.md#local-prototype-contract-triage).
   Desktop/mobile presentation does not grant authority to execute actions.
 
 ## Acceptance Cases
+
+### Centralized Settings (LIVE-012)
+
+- Settings > Projects exposes both discovery-root editing and requested scans;
+  the dashboard no longer contains either control, and inventory discovery
+  links reach the Settings page.
+- Existing saved roots, scan/activation rules and Containers/Observability
+  preferences remain intact. Navigation or root saving does not trigger scans.
+- The move does not introduce automatic discovery or Docker-environment root
+  configuration; desktop/compact and keyboard/touch navigation remain usable.
 
 ### Resource Details Drawer (LIVE-004)
 

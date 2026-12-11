@@ -119,6 +119,45 @@ func (f *fixture) confirm(t *testing.T, c *Confirmation, replaceID string) Admis
 	return admission
 }
 
+func TestConfirmationTracksDefaultPlatformAndRestoresLegacySnapshots(t *testing.T) {
+	f := newFixture(t)
+	env := filepath.Join(f.path, ".env")
+	if err := os.WriteFile(env, []byte("DOCKER_DEFAULT_PLATFORM=linux/amd64\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	confirmation := f.prepare(t, f.path, Update)
+	if err := os.WriteFile(env, []byte("DOCKER_DEFAULT_PLATFORM=linux/arm64\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.store.Confirm(f.ctx, confirmation, "")
+	var changed *ConfigurationChangedError
+	if !errors.As(err, &changed) {
+		t.Fatalf("default platform change did not require reconfirmation: %v", err)
+	}
+	admission := f.confirm(t, changed.Confirmation, "")
+	if err := os.WriteFile(env, []byte("DOCKER_DEFAULT_PLATFORM=linux/amd64\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	project, err := f.store.Configuration(f.ctx, admission.Job.ID)
+	if err != nil || project.Environment["DOCKER_DEFAULT_PLATFORM"] != "linux/arm64" {
+		t.Fatalf("accepted snapshot did not retain confirmed platform: %v", err)
+	}
+	legacy := *project
+	legacy.Environment = nil
+	legacyFingerprint, err := discovery.ConfigurationFingerprint(&legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `UPDATE action_snapshots SET fingerprint = ?
+		WHERE id = (SELECT snapshot_id FROM action_jobs WHERE id = ?)`, legacyFingerprint, admission.Job.ID); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := f.store.Configuration(f.ctx, admission.Job.ID)
+	if err != nil || restored.Environment["DOCKER_DEFAULT_PLATFORM"] != "linux/arm64" {
+		t.Fatalf("legacy accepted snapshot could not be restored: %v", err)
+	}
+}
+
 func TestConfirmationCapturesInactiveServiceInputs(t *testing.T) {
 	f := newFixture(t)
 	compose := "name: example\nservices:\n  web:\n    image: example:one\n  worker:\n    image: worker:one\n    profiles: [extra]\n    env_file: worker.env\n    label_file: worker.labels\n"
@@ -255,6 +294,100 @@ func TestConfirmationLoopFreezesOptionsAndPersistsSnapshot(t *testing.T) {
 	}
 }
 
+func TestStoredUpdateConfirmationRefreshesAndIsConsumedByAdmission(t *testing.T) {
+	f := newFixture(t)
+	confirmation := f.prepare(t, f.path, Update)
+	if err := f.store.SaveConfirmation(f.ctx, confirmation); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := f.store.LoadConfirmation(f.ctx, confirmation.ID(), f.user.ID, f.user.AuthVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Fingerprint() != confirmation.Fingerprint() || loaded.Options() != confirmation.Options() {
+		t.Fatal("reloaded confirmation changed its reviewed configuration or options")
+	}
+	if err := os.WriteFile(filepath.Join(f.path, "compose.override.yaml"),
+		[]byte("services:\n  web:\n    image: example:two\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.store.Confirm(f.ctx, loaded, "")
+	var changed *ConfigurationChangedError
+	if !errors.As(err, &changed) || changed.Confirmation.ID() != loaded.ID() {
+		t.Fatalf("configuration change did not refresh the stored confirmation: %v", err)
+	}
+	refreshed, err := f.store.LoadConfirmation(f.ctx, loaded.ID(), f.user.ID, f.user.AuthVersion)
+	if err != nil || refreshed.Fingerprint() != changed.Confirmation.Fingerprint() {
+		t.Fatalf("refreshed confirmation was not persisted: %v", err)
+	}
+	if _, err := f.store.Confirm(f.ctx, loaded, ""); !errors.Is(err, ErrConfirmationNotFound) {
+		t.Fatalf("stale confirmation refreshed over the reviewed snapshot: %v", err)
+	}
+	override := filepath.Join(f.path, "compose.override.yaml")
+	if err := os.Remove(override); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.Confirm(f.ctx, loaded, ""); !errors.Is(err, ErrConfirmationNotFound) {
+		t.Fatalf("stale confirmation admitted after configuration reverted: %v", err)
+	}
+	if _, err := f.store.Job(f.ctx, loaded.ID()); !errors.Is(err, ErrJobNotFound) {
+		t.Fatalf("stale confirmation unexpectedly created a job: %v", err)
+	}
+	if err := os.WriteFile(override, []byte("services:\n  web:\n    image: example:two\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	admission, err := f.store.Confirm(f.ctx, refreshed, "")
+	if err != nil || admission.Job.ID != refreshed.ID() {
+		t.Fatalf("refreshed confirmation was not admitted: job=%q err=%v", admission.Job.ID, err)
+	}
+	if _, err := f.store.LoadConfirmation(f.ctx, refreshed.ID(), f.user.ID, f.user.AuthVersion); !errors.Is(err, ErrConfirmationNotFound) {
+		t.Fatalf("accepted confirmation remained reusable: %v", err)
+	}
+	repeated, err := f.store.Confirm(f.ctx, refreshed, "")
+	if err != nil || repeated.Job.ID != admission.Job.ID {
+		t.Fatalf("accepted confirmation retry was not idempotent: job=%q err=%v", repeated.Job.ID, err)
+	}
+}
+
+func TestStoredUpdateConfirmationBudgetCancellationAndExpiry(t *testing.T) {
+	f := newFixture(t)
+	first := f.prepare(t, f.path, Update)
+	settings, err := f.store.Settings(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.SnapshotBudgetBytes = int64(len(first.payload))
+	if err := f.store.SetSettings(f.ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.SaveConfirmation(f.ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	second := f.prepare(t, f.path, Update)
+	if err := f.store.SaveConfirmation(f.ctx, second); !errors.Is(err, ErrSnapshotBudget) {
+		t.Fatalf("confirmation snapshots did not share the storage budget: %v", err)
+	}
+	if err := f.store.CancelConfirmation(f.ctx, first.ID(), f.user.ID, f.user.AuthVersion); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.LoadConfirmation(f.ctx, first.ID(), f.user.ID, f.user.AuthVersion); !errors.Is(err, ErrConfirmationNotFound) {
+		t.Fatalf("canceled confirmation remained available: %v", err)
+	}
+	if err := f.store.SaveConfirmation(f.ctx, second); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `UPDATE action_confirmations SET expires_at_ns = 1 WHERE id = ?`, second.ID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.LoadConfirmation(f.ctx, second.ID(), f.user.ID, f.user.AuthVersion); !errors.Is(err, ErrConfirmationExpired) {
+		t.Fatalf("expired confirmation was not rejected: %v", err)
+	}
+	expired, err := f.store.ExpireConfirmations(f.ctx, time.Now().UTC())
+	if err != nil || expired != 1 {
+		t.Fatalf("expired confirmation cleanup = %d, %v", expired, err)
+	}
+}
+
 func TestAdmissionRechecksMembershipAndIdentityUnderWriterOwnership(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -335,6 +468,55 @@ func TestReplacementIsAtomicAcrossBudgetAndStorageFailures(t *testing.T) {
 	}
 	if f.confirm(t, next, "").PendingCount != 1 {
 		t.Fatal("running job consumed a pending slot")
+	}
+}
+
+func TestReplacementIDDoesNotCancelWhenPendingLimitHasRoom(t *testing.T) {
+	f := newFixture(t)
+	first := f.confirm(t, f.prepare(t, f.path, Up), "")
+	settings, err := f.store.Settings(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.PendingLimit = 2
+	if err := f.store.SetSettings(f.ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+
+	admission := f.confirm(t, f.prepare(t, f.path, Down), first.Job.ID)
+	job, err := f.store.Job(f.ctx, first.Job.ID)
+	if err != nil || job.State != Pending || admission.PendingCount != 2 {
+		t.Fatalf("unnecessary replacement changed the existing job: state=%q pending=%d err=%v",
+			job.State, admission.PendingCount, err)
+	}
+}
+
+func TestSameStackReplacementCanUseTheFinalGlobalQueueSlot(t *testing.T) {
+	f := newFixture(t)
+	first := f.confirm(t, f.prepare(t, f.path, Up), "")
+	if _, err := f.db.SQL.ExecContext(f.ctx, `WITH RECURSIVE sequence(n) AS (
+		VALUES(1) UNION ALL SELECT n + 1 FROM sequence WHERE n < ?
+	) INSERT INTO action_jobs
+		(id, user_id, path, root, engine_id, project_name, action, options, snapshot_id, state, queue_position, created_at_ns)
+		SELECT 'fixture-' || n, NULL, '/fixture/' || n, ?, 'engine', '', 'check',
+			'{"ForceRecreate":false,"Wait":false,"Rebuild":false}', NULL, 'pending', n + 1, 1
+		FROM sequence`, MaxPending-1, f.root); err != nil {
+		t.Fatal(err)
+	}
+	replacement := f.prepare(t, f.path, Down)
+	if _, err := f.store.Confirm(f.ctx, replacement, ""); !errors.Is(err, ErrPendingLimit) {
+		t.Fatalf("full same-stack limit error = %v, want explicit replacement", err)
+	}
+	job, err := f.store.Job(f.ctx, first.Job.ID)
+	if err != nil || job.State != Pending {
+		t.Fatalf("rejected admission changed existing pending action: %v", err)
+	}
+
+	admission := f.confirm(t, replacement, first.Job.ID)
+	job, err = f.store.Job(f.ctx, first.Job.ID)
+	if err != nil || job.State != Canceled || admission.PendingCount != MaxPending {
+		t.Fatalf("accepted replacement did not fit within the global ceiling: state=%q count=%d err=%v",
+			job.State, admission.PendingCount, err)
 	}
 }
 
@@ -430,7 +612,7 @@ func (f *fixture) seedPending(t *testing.T, base Job, total int) {
 	for i := 1; i < total; i++ {
 		if _, err := tx.ExecContext(f.ctx, `INSERT INTO action_jobs (`+jobColumns+`)
 			SELECT ?, user_id, path, root, engine_id, project_name, action, options, snapshot_id,
-				'pending', ?, created_at_ns, NULL FROM action_jobs WHERE id = ?`,
+				'pending', ?, created_at_ns, NULL, '' FROM action_jobs WHERE id = ?`,
 			fmt.Sprintf("fixture-pending-%04d", i), i+1, base.ID); err != nil {
 			t.Fatal(err)
 		}
@@ -455,7 +637,7 @@ func TestGlobalWarningAndCeilingExcludeRunningAndSerializeFinalSlot(t *testing.T
 	f.seedPending(t, base.Job, 1023)
 	if _, err := f.db.SQL.ExecContext(f.ctx, `INSERT INTO action_jobs (`+jobColumns+`)
 		SELECT 'fixture-running', user_id, path, root, engine_id, project_name, action, options,
-			snapshot_id, 'running', 1024, created_at_ns, NULL FROM action_jobs WHERE id = ?`, base.Job.ID); err != nil {
+			snapshot_id, 'running', 1024, created_at_ns, NULL, '' FROM action_jobs WHERE id = ?`, base.Job.ID); err != nil {
 		t.Fatal(err)
 	}
 	third := f.addProject(t, "third", "third")
@@ -588,7 +770,7 @@ func TestProtectedCanceledHistoryRejectsAdmissionUntilSpaceCanBeReclaimed(t *tes
 		VALUES (1) UNION ALL SELECT number + 1 FROM sequence WHERE number + 1 < ?
 	) INSERT INTO action_jobs (`+jobColumns+`, confirmation_expires_at_ns)
 		SELECT printf('protected-%05d', number), user_id, path, root, engine_id, project_name,
-			action, options, snapshot_id, state, queue_position, created_at_ns, completed_at_ns,
+			action, options, snapshot_id, state, queue_position, created_at_ns, completed_at_ns, failure_reason,
 			confirmation_expires_at_ns FROM action_jobs CROSS JOIN sequence WHERE id = ?`,
 		maxCanceledHistory, first.Job.ID); err != nil {
 		t.Fatal(err)
@@ -632,7 +814,7 @@ func TestCanceledHistoryIsBoundedWithoutDroppingSnapshots(t *testing.T) {
 		}
 		if _, err := tx.ExecContext(f.ctx, `INSERT INTO action_jobs (`+jobColumns+`)
 			SELECT ?, user_id, path, root, engine_id, project_name, action, options, snapshot_id,
-				'canceled', 1, created_at_ns, ? FROM action_jobs WHERE id = ?`,
+				'canceled', 1, created_at_ns, ?, '' FROM action_jobs WHERE id = ?`,
 			fmt.Sprintf("fixture-canceled-%05d", i), completed, base.Job.ID); err != nil {
 			t.Fatal(err)
 		}

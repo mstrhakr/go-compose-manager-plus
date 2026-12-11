@@ -105,10 +105,12 @@ the global warning/ceiling, per-folder limit and atomic pending replacement
 under SQLite writer ownership. An internal reservation primitive also uses
 writer ownership to prevent concurrent normal claims of the same folder or
 confirmed runtime project. Focused two-handle tests cover admission and
-reservation. An internal scheduler consumes these reservations with controlled
-executors; no public submission route, production scheduler wiring, runtime exclusion
-across external clients, exactly-once execution or complete participant coverage
-is claimed.
+reservation. Production startup wires the scheduler and guarded Update executor.
+Authenticated manual Update preparation, confirmation, cancellation and accepted-
+job progress are exposed in stack details; this slice's route/browser and live
+Docker behavior remain unverified. General Up/Down submission, external-client
+runtime exclusion, exactly-once execution and complete participant coverage are
+not claimed.
 
 ### OPS-002: Manual Jobs Independent Of Their Viewer
 
@@ -242,8 +244,10 @@ and container-log databases. This does not decide where job status is stored.
 The starting overall job-output storage target is 32 MiB (33,554,432 bytes),
 accounting for the database and applicable SQLite overhead, including WAL
 and shared-memory files. Output payload bytes alone do not prove a disk bound;
-this target is not yet a verified hard filesystem quota. Total-budget
-enforcement and cross-database recovery remain to be decided.
+this target is not a hard filesystem quota. Apply it as a best-effort target:
+account for SQLite files, evict oldest output under pressure, and explicitly
+report unavailable or incomplete output if space cannot be reclaimed.
+Cross-database recovery remains to be decided.
 
 When total-budget pressure requires discarding retained output, use global
 first-in, first-out ordering: discard the oldest retained output first,
@@ -261,10 +265,14 @@ succeeded or failed. This does not promise that warnings or job status survive
 an unavailable store or server restart.
 
 Avoid retaining blank-only lines when they can be identified safely and
-without undue complexity. Represent replace-in-place progress as updates
-rather than accumulating repeated redraws as separate output. Do not remove
-genuine repeated messages or meaningful failure information merely because
-their text is repeated. Exact progress framing and storage remain to refine.
+without undue complexity. Use received progress updates to refresh a live
+progress display even when same-phase snapshots are coalesced from retained
+replay. Represent replace-in-place progress as updates rather than accumulating
+repeated redraws as separate output. Do not remove genuine repeated messages
+or meaningful failure information merely because their text is repeated.
+Present progress independently for each reported resource; do not imply one
+stack-wide percentage from independent resource totals. Exact progress framing
+and storage remain to refine.
 
 **Approval:** On 2026-11-25 the owner selected bounded replay during the job
 and after completion, with an indication of truncation, then selected a
@@ -285,13 +293,68 @@ restart without automatically reopening the viewer. Job-status storage,
 other in-flight job restart cases, handling of expired output and future
 longer-retention behavior remain separate decisions.
 The owner later selected retaining available output independently when the
-completed-job history cap removes its job record.
+completed-job history cap removes its job record. On 2026-12-08 the owner
+selected best-effort enforcement of the overall storage target, rather than a
+hard filesystem cap, with explicit reporting when space cannot be reclaimed.
+The owner also selected using progress updates to refresh the live display
+without requiring every same-phase progress snapshot to be retained, and
+presenting concurrent progress independently per reported resource rather than
+as an inferred stack-wide percentage.
 
 **Source provenance:** Source UI-OPS describes viewer independence and
 explicit retention/missing-evidence concerns; this standalone decision does
 not adopt its terminal, receipt or cleanup mechanisms wholesale.
 
-**Enforcement:** Not implemented or verified.
+**Enforcement:** An internal, independently owned output database stores
+manual-job identification and byte chunks separately from job outcomes. It
+retains the newest 1 MiB per job and evicts globally oldest bytes under
+best-effort file-size pressure, marking incomplete output. It includes SQLite
+database, WAL, shared-memory and journal file lengths in the target; this is
+not a hard filesystem quota. It reports write failures and attempts to mark
+recording unavailable. Completed output can be explicitly expired after 24
+hours. The internal scheduler can start the output record for a running
+mutation and attach a per-job progress processor. It accepts Compose and Docker
+pull events, coalesces same-phase snapshots into per-resource retained state,
+and exposes latest per-resource snapshots to an in-process consumer. Its queue
+and resource count are bounded; storage pressure is reported without blocking
+event producers or changing the action outcome. Production startup opens the
+output store, expires completed output at startup and every five minutes, and
+starts the scheduler only when Docker is configured. The scheduler recovers
+interrupted action records as unknown. The authenticated stack viewer finds
+the latest output by exact registered project path, displays per-resource
+progress and stops polling after capture completes. Unknown outcomes recovered
+after restart may have incomplete retained progress; output/job recovery across
+the separate databases remains unresolved. Public action admission controls
+and live Docker execution are not yet exposed or verified.
+
+**Verification (2026-12-08):** On Linux/amd64, focused race-enabled tests on
+the implementation based on `5cc14e2` exercised exact per-job retention, the
+actual 32 MiB file target, global FIFO eviction, unreclaimable pressure,
+recording failures, explicit expiry, concurrent writes, reopening and
+exclusive ownership across processes. Subsequent full checks and serial
+actions/metrics race suites did not pass: SQLite `fsync` stalls and test
+timeouts prevented completion. The exclusive ownership test passed again
+in isolation. These tests do not establish a hard filesystem quota or
+production output capture and replay.
+
+**Progress boundary verification (2026-12-08):** Linux/amd64 race-enabled
+fixtures exercised isolated processors for concurrent invocations, safe
+pre-execution initialization failure, Compose SDK progress against a simulated
+Docker socket, per-resource latest snapshots, phase retention, queue pressure
+and Docker image-pull progress parsing. Output-store progress replacement,
+schema migration and configured scheduler capture have focused SQLite-backed
+tests, but those tests were not run locally after repeated `fsync` stalls.
+Application startup and viewer integration were unverified at that revision.
+
+**Production action output viewer verification (2026-12-08):** On Linux/amd64,
+the working tree based on `2d90282` adds production startup wiring and the
+authenticated stack viewer. Focused non-SQLite progress parsing, view-state,
+stack association and template tests passed; `go vet ./...`, asset checks,
+JavaScript/HTTP tests and the Chromium resource-details suite passed. The
+browser fixture uses explicitly synthetic progress; no live Docker action was
+run. SQLite-backed output-store and scheduler tests were skipped per owner
+direction, and startup/recovery was compile-checked but not exercised
+end-to-end. See the [verification record](../verification.md#production-action-output-viewer-2026-12-08).
 
 ### OPS-006: Unknown Manual Job Outcome After App Restart
 
@@ -340,16 +403,19 @@ and other recovery cases remain separate decisions.
 and no fabricated completion after restart; its source contract does not prove
 reboot recovery. This standalone decision does not adopt its receipt mechanism.
 
-**Enforcement:** An internal, explicitly invoked recovery primitive marks
-persisted running jobs unknown and conservatively blocks their folder and
-runtime domains. It requires exclusive manager startup, which is not yet
-enforced. It is not wired into startup, does not request a fresh state snapshot
-or provide a warned public resumption, and does not prove that Docker work
-stopped. An internal resume primitive requires explicit uncertainty
-acknowledgement and preserves the unknown outcome.
-On 2026-12-01 the owner deferred both an app-enforced duplicate-process guard
-and startup recovery until executor integration; keep this primitive unwired
-until that slice establishes its startup safety boundary.
+**Enforcement:** The internal scheduler acquires a separate SQLite ownership
+lock before invoking recovery, marks persisted running jobs unknown and
+conservatively blocks their folder and runtime domains before dispatch.
+The lock remains held until reserved work drains; focused subprocess and
+failure tests cover cooperating scheduler instances. This protects only
+participants using the same ownership database and filesystem locking; it
+does not exclude external Docker clients or direct store callers.
+Application startup remains unwired, and recovery does not request a fresh
+state snapshot, provide a warned public resumption or prove Docker work stopped.
+An internal resume primitive requires explicit uncertainty acknowledgement
+and preserves the unknown outcome. On 2026-12-01 the owner deferred an
+app-enforced duplicate-process guard and startup recovery until executor
+integration; this internal guard does not by itself complete that integration.
 
 ### OPS-007: Confirmed Unstarted Manual Restart After App Restart
 
@@ -424,10 +490,10 @@ standalone Force stop behavior. Exact presentation remains to be refined.
 
 Design the shared queue to accommodate future background jobs, including
 update checks and background updates. Lightweight status refreshes remain
-outside this direction. Background checks are read-only and updates mutate
-containers; their scheduling, priority, coordination, resource limits and
-worker-concurrency accounting require separate decisions. This does not
-authorize implementing background jobs in the initial action slice.
+outside this direction. Background checks are read-only and updates mutate containers; OPS-022 now
+places image checks in the shared queue and worker limit. Other scheduling,
+priority, coordination and resource limits require separate decisions. This
+does not authorize implementing background jobs in the initial action slice.
 
 The Custom control may be a slider; its allowed range and whether an
 unlimited choice is offered were initially undecided. On 2026-11-26 the owner
@@ -577,7 +643,9 @@ that defaults to no change.
 **Source provenance:** Direct standalone owner decision; source-plugin
 scheduling and deduplication mechanisms are not adopted by this direction.
 
-**Enforcement:** Not implemented or verified.
+**Enforcement:** The internal queue admission primitive deduplicates pending
+scheduled image checks by project and engine under writer ownership. It does
+not yet dispatch checks or implement other background task types.
 
 ### OPS-012: Historical Job Outcomes
 
@@ -626,7 +694,9 @@ the confirmed resolved configuration for initial manual action jobs.
 **Enforcement:** Internal preparation retains displayed effective options
 through reconfirmation and admission; persisted jobs preserve them across
 database reopening. Focused tests cover changes to inherited defaults.
-Public confirmation UI and executor consumption remain unimplemented.
+The authenticated manual Update confirmation UI and production Update executor
+are implemented; general Up/Down confirmation and browser verification remain
+incomplete.
 
 ### OPS-014: Reconfirm Queued Up After Image Reference Changes
 
@@ -765,8 +835,17 @@ snapshot timing or queue policy. No source-plugin snapshot mechanism is adopted.
 every unaccepted confirmation and returns a refreshed confirmation without
 admitting changed configuration. Accepted jobs persist their final snapshot;
 focused tests restore it after source deletion and database reopening.
-Public reconfirmation/diff UI, queue consumption and lifecycle execution
-without source re-resolution remain unimplemented and unverified.
+Stored manual Update confirmations are bound to the current user/auth version,
+retain their original one-hour deadline when refreshed, and are consumed
+atomically with admission.
+The fingerprint now includes the resolved `DOCKER_DEFAULT_PLATFORM`, which
+can affect image preparation. Previously accepted snapshots using the older
+fingerprint remain readable, but their original confirmation did not compare
+that default platform.
+The authenticated manual Update reconfirmation flow and read-only diff
+are implemented, and admission notifies the production scheduler. General Up/Down
+confirmation remains absent; browser/CSP behavior and live Docker execution
+remain unverified.
 
 ### OPS-018: Folder And Confirmed Runtime Project Execution Domains
 
@@ -795,9 +874,10 @@ is adopted.
 **Enforcement:** Pending admission records the caller-supplied engine identity
 and resolved project name. Top placement and internal normal reservations
 preserve earlier folder and shared runtime-lane predecessors; reservation
-serializes both domains across database handles. Verified engine binding,
-integrated scheduler ownership, Move to top and two-identity transitions
-remain unimplemented.
+serializes both domains across database handles. Internal scheduler runs now
+hold an exclusive ownership transaction for the shared action database's data
+directory; the production scheduler is wired with verified engine binding.
+Move to top and two-identity transitions remain unimplemented.
 
 ### OPS-019: Initial Failure And Authoritative Storage Boundary
 
@@ -834,13 +914,14 @@ fails. Recorded failed runtime lanes and unknown folder/runtime domains are
 conservatively blocked by durable pauses independent of job-history retention.
 Internal resumption releases only the specified pause and requires explicit
 acknowledgement for unknown outcomes; public authentication and warning
-presentation are not wired. The primitive does not
-implement an application-wide storage-failure latch or integrated restart recovery.
+presentation are not wired. The primitive does not implement an
+application-wide storage-failure latch or production startup recovery.
 The internal single-owner scheduler now latches unexpected reservation or outcome
 storage failures, refuses Resume after failure, stops new starts and drains
-reserved work. Controlled-executor tests exercise failure/recovery interleavings;
-no production owner or Docker executor is wired. Exactly-once execution across
-the database and Docker is not promised.
+reserved work. Controlled-executor tests exercise failure/recovery interleavings.
+Production startup wires the scheduler and guarded Update executor; startup
+recovery behavior and exactly-once execution across the database and Docker are
+not promised.
 
 ### OPS-020: Bounded Protected Configuration Snapshots
 
@@ -858,24 +939,29 @@ Unneeded history may be removed within the independent job-history policy;
 ordinary completed-history expiry does not authorize losing a required
 deployment configuration.
 
-Treat snapshots as secret-bearing protected application data. Do not send raw
-values to browsers or logs; LIVE-010's redacted diff is a separate presentation.
+Treat snapshots as secret-bearing protected application data. Do not log raw
+values. Do not send them to browsers except for LIVE-010's authenticated
+manual Update reconfirmation comparison, subject to its no-store policy.
 No encryption-at-rest guarantee is implied. Storage layout, actual enforcement,
 safe retention and snapshot round-trip fidelity must be verified before public
 execution is enabled.
 
 **Approval:** On 2026-11-26 the owner approved the proposed snapshot caps,
 protected retention, failure behavior and secret-bearing storage qualification.
+On 2026-12-08 the owner approved the narrowly scoped LIVE-010 browser
+disclosure exception, superseding the earlier prohibition for that comparison.
 
 **Source provenance:** Direct standalone approval.
 
 **Enforcement:** Protected application SQLite storage enforces per-snapshot
 size, configured total payload accounting and byte-identical deduplication
-before admission. Focused tests cover exactly 1 MiB, one byte over, budget
+before admission. Unexpired manual Update confirmation payloads also count
+toward that configured budget and release their payload on cancellation,
+admission or expiry. Focused tests cover exactly 1 MiB, one byte over, budget
 failure without replacement loss, integrity and restoration fidelity.
-All snapshots are conservatively retained even when canceled metadata expires;
-safe snapshot reclamation and deployment protection remain unimplemented.
-No raw snapshot HTTP surface or lifecycle executor exists.
+Accepted snapshots are conservatively retained even when canceled metadata
+expires; safe snapshot reclamation and deployment protection remain
+unimplemented. No raw snapshot HTTP surface or lifecycle executor exists.
 
 ### OPS-021: Bounded Confirmation Lifetime And Retry Protection
 
@@ -905,9 +991,199 @@ writer ownership. Schema 9 preserves actual accepted deadlines; cleanup skips
 protected IDs, and admission rejects the full protected-history boundary without
 replacing pending work. Focused race regressions cover expiry, retained retries,
 reclamation and the actual 10,000-record cap, with prior-schema migrations.
-See the [verification record](../verification.md#one-hour-action-confirmation-and-retry-protection)
-for executed checks and browser/native qualifications. No public action
-confirmation surface or executor is authorized by this decision.
+Schema 17 persists user/auth-version-bound manual Update confirmations;
+reconfirmation preserves their original deadline, while cancellation,
+admission and periodic expiry remove unaccepted payloads. The authenticated
+manual Update confirmation surface is implemented; general action confirmation
+and browser verification remain incomplete. See the
+[verification record](../verification.md#one-hour-action-confirmation-and-retry-protection)
+for prior executed checks and the manual Update confirmation foundation record
+for this partial implementation and its validation limits.
+
+### OPS-022: Image Checks Use The Shared Action Queue
+
+Scheduled and manual image-update checks are stack actions and use the shared
+action queue and its global worker-concurrency limit, even though checking is
+read-only. OPS-011's bounded duplicate-pending scheduled-work rule applies;
+UPD-025 separately refuses a stale manual duplicate of a running regular check.
+UPD owns checking effects and eligibility, including inspection of inactive
+stacks. This decision does not add activation requirements or permit mutation.
+
+**Approval:** On 2026-12-04 the owner chose one queue and the existing shared
+worker limit, explaining that image checks are stack actions even when nothing
+changes. Background priority, interaction with mutations, admission details,
+failure handling and other action types remain separately scoped.
+
+**Source provenance:** Direct standalone owner decision, not an adoption of
+source-plugin queue behavior.
+
+**Enforcement:** The internal action queue durably admits scheduled and
+authenticated manual image checks alongside mutations, including checks for
+inactive available projects. Checks count toward the global pending ceiling but
+not the manual per-stack slot. The internal dispatcher reserves checks using
+the shared worker limit and binds their runtime lane before execution. The
+internal scheduler resolves current inputs and passes them to a read-only
+image-check executor. Job-time observations and outcomes are committed
+together; the authenticated Updates control displays shared queued/running
+status and the latest completed result. A stale manual request is refused while
+a regular check is running. Protected observation records prevent job deletion.
+Automatic regular-check scheduling and bounded observation cleanup remain
+unimplemented; production startup wires the shared scheduler and executor.
+
+### OPS-023: Scheduled Image Check Waits For Same-Stack Mutation
+
+When a scheduled image check becomes due while a mutation is running for the
+same stack, queue the check until that mutation finishes. A busy stack does not
+prevent workers from starting eligible work for other stacks within the shared
+worker limit. OPS-011 prevents duplicate pending instances of the same
+scheduled task for the target.
+
+**Approval:** On 2026-12-04 the owner chose waiting behind the running mutation
+rather than checking concurrently against a changing stack. OPS-024 records
+the reverse Update/check scenario. Mutation failure handling, priority and
+Force start behavior for checks remain separate.
+
+**Source provenance:** Direct standalone owner decision, not an adoption of
+source-plugin queue behavior.
+
+**Enforcement:** Internal reservation prevents a check from overlapping a
+running mutation in the same folder or runtime lane. A focused test exercises
+an independent check while the mutation is running. Production startup wires
+the shared scheduler; automatic regular-check scheduling remains unimplemented.
+
+### OPS-024: Manual Update Waits For A Same-Stack Check
+
+When an image check is running for a stack and a manual Update is requested
+for that stack, queue the confirmed Update behind the check. Do not cancel
+the check or start the Update concurrently merely to bypass it. Other eligible
+stacks may use available workers. Update retains its existing confirmation,
+eligibility and safety rules.
+
+**Approval:** On 2026-12-04 the owner considered canceling the check for an
+Update, then chose ordinary queue ordering rather than a special exception.
+OPS-025 records the known read-only check failure scenario; Force start
+behavior for checks remains separate.
+
+**Source provenance:** Direct standalone owner decision, not an adoption of
+source-plugin queue behavior.
+
+**Enforcement:** An internal scheduler test queues an Update sharing a running
+check's runtime lane and verifies that it starts only after the check finishes,
+while another stack proceeds. Production startup wires the shared scheduler;
+automatic regular-check scheduling remains unimplemented.
+
+### OPS-025: Continue Queued Work After A Read-Only Check Failure
+
+When a running read-only image check fails with a known check failure, such as a
+registry being unreachable, show the failure and continue eligible queued work
+for that stack rather than pausing its lane solely for that failure. A queued
+confirmed Update remains subject to its own preparation, eligibility and
+execution failure rules. This does not weaken OPS-019's authoritative storage
+failure or uncertain mutation boundaries.
+
+**Approval:** On 2026-12-04 the owner chose continuing queued work rather than
+pausing the stack after the read-only check failure. This does not settle
+unknown check termination or other background-job failures.
+
+**Source provenance:** Direct standalone owner decision, not an adoption of
+source-plugin queue behavior.
+
+**Enforcement:** The internal outcome store records known check failures
+without creating a lane pause; mutation failures and unknown outcomes retain
+their existing pause behavior. Focused tests cover a queued mutation following
+a failed check. Check execution and public failure presentation are not wired.
+
+### OPS-026: Manual Action Priority Over Pending Bulk Checks
+
+When a bulk image check is queued and a manual action is requested on a
+different stack, prioritize that manual action over scheduled checks that have
+not started. Do not interrupt running checks. Applicable same-stack ordering
+and the shared worker limit remain in force.
+
+**Approval:** On 2026-12-05 the owner selected manual-action priority rather
+than ordinary queue order for this cross-stack scenario. Priority interactions
+for other background jobs and other same-stack cases remain separate.
+
+**Source provenance:** Direct standalone owner selection, not an adoption of
+source-plugin queue behavior.
+
+**Enforcement:** Internal reservation rechecks for an eligible manual action
+under its transaction before reserving a check. Focused fixtures cover priority
+and independent work. The production dispatcher is not wired.
+
+### OPS-027: Resolve Image Check Configuration At Execution
+
+A queued image check resolves the stack's current Compose configuration when
+the check starts, rather than using a snapshot captured when it was queued.
+Unavailable or invalid inputs are reported explicitly. This does not change
+OPS-017's saved confirmed snapshots for initial manual mutation jobs.
+
+**Approval:** On 2026-12-05 the owner selected execution-start resolution for
+queued image checks so their evidence describes the current configuration.
+Runtime identity coordination, evidence invalidation during or after a check,
+and recovery of unavailable inputs remain separately scoped.
+
+**Source provenance:** Direct standalone owner selection, not an adoption of
+source-plugin queue behavior.
+
+**Enforcement:** An internal resolver loads current inputs for a running check
+only when its runtime identity is already reserved, rechecks discovery context
+and refuses a changed project name. Focused fixtures cover changed inputs,
+invalid inputs and unavailable membership. The internal scheduler invokes that
+resolver before passing the model to its executor. Production dispatch and
+invalidation during or after checking remain unimplemented. OPS-028 specifies
+one pre-reservation invalid-input failure scenario. If running-check input
+resolution fails, the internal scheduler records the input failure reason with
+the failed outcome; public reporting remains unimplemented.
+
+### OPS-028: Continue An Update After Check Input Resolution Fails
+
+When a scheduled image check is pending, Compose input resolution fails before
+the check starts, and a confirmed Update waits behind that check, mark the
+check failed and report the input error. This includes invalid, missing or
+inaccessible inputs and interpolation errors. Let the Update proceed using its
+already-confirmed configuration snapshot, subject to its existing safeguards.
+Do not treat the failed check as evidence that the image is current.
+
+**Approval:** On 2026-12-05 the owner selected failing the invalid-input check
+and continuing the Update rather than leaving both waiting. The owner then
+confirmed the same outcome for other Compose input-resolution failures because
+the resolver does not distinguish them reliably. This does not settle
+other automatic retry timing, cancellation, storage failures or unavailable
+project membership. OPS-029 separately covers regular checks without a
+waiting Update.
+
+**Source provenance:** Direct standalone owner decision, not an adoption of
+source-plugin queue behavior.
+
+**Enforcement:** The internal dispatcher records a durable, secret-free input
+failure reason when a same-folder confirmed Update is waiting, then permits the
+Update's saved snapshot to be reserved. The internal scheduler reports the
+failure with a secret-free error and job ID. Focused tests cover invalid and
+missing files, stale discovery context, persistence and storage failure.
+Production execution and user-visible failure reporting are not wired.
+
+### OPS-029: Fail Unresolvable Regular Checks Without A Waiting Update
+
+When an otherwise eligible regular image check cannot resolve its Compose
+inputs before starting, fail it and report the input failure even if no Update
+is waiting behind it. Do not leave it pending merely to wait for the inputs to
+be fixed or treat the failure as current-image evidence. The next regular
+attempt follows the configured interval; a user may request a manual check
+sooner. OPS-028 continues to govern a confirmed Update waiting behind the check.
+Membership failure and interrupted or uncertain execution remain separate.
+
+**Approval:** On 2026-12-07 the owner chose visible failure followed by the
+next regular interval or a manual retry, rather than leaving the check pending
+until its inputs become available.
+
+**Source provenance:** Direct standalone owner decision; no source-plugin retry
+policy is adopted.
+
+**Enforcement:** The internal dispatcher marks an eligible check with
+unresolvable inputs failed and records a safe reason even without a waiting
+Update. The internal scheduler logs the failure. Production scheduling, manual
+retry and user-visible failure reporting remain unimplemented.
 
 ## Dependencies
 
@@ -926,6 +1202,9 @@ confirmation surface or executor is authorized by this decision.
   explicit configuration transition effects.
   Lifecycle-action contracts still need adoption;
   a folder/display name is not proof of a safe runtime target.
+- Depends on [RES-010](project-resolution.md#res-010-manual-update-uses-identity-mounted-project-paths)
+  for verified host/container path identity and the global read-only fallback
+  that disables Docker mutations when the mapping cannot be established.
 - Consumed by [LIVE](live-state.md) for queued/executing presentation and
   optional manual-job viewing under OPS-002 and drawer access under LIVE-009.
   Metrics and viewer transport are not execution ownership or completion evidence.
@@ -938,6 +1217,13 @@ confirmation surface or executor is authorized by this decision.
   initial manual job configuration snapshots; action effects and Update runtime
   eligibility remain with those contracts.
   ACT-008 also consumes OPS-018's multi-identity execution coordination.
+- UPD consumes OPS-022's shared queue and worker limit for image checks; UPD-025
+  owns the stale manual duplicate warning and shared checking presentation.
+  OPS-023 and OPS-024 define the reviewed same-stack waiting scenarios; OPS-025
+  defines continuation after a known read-only check failure and OPS-026
+  prioritizes manual actions over pending bulk checks on other stacks. OPS-027
+  selects execution-start configuration for image checks; OPS-028 resolves the
+  reviewed invalid-input failure ahead of a confirmed Update.
 - Consumed by [GIT-002/003/005](git-stacks.md): CI deployment is unattended after
   explicit enablement/request and retains its selected Git commit while waiting.
   Queue policy cannot silently replace the commit within an accepted request.
@@ -947,6 +1233,19 @@ confirmation surface or executor is authorized by this decision.
   analysis; this is not a whole-host or every-path coordination guarantee.
 
 ## Acceptance Cases
+
+- Scheduled and manual image checks use the shared action queue and global
+  worker limit without requiring stack activation or authorizing mutation.
+- A scheduled image check waits behind a running mutation on the same stack;
+  other eligible stacks can use available workers.
+- A confirmed manual Update waits behind a running check on the same stack,
+  rather than canceling it or starting concurrently.
+- A known read-only image check failure is shown and does not alone pause the
+  stack's lane or prevent eligible queued work from continuing.
+- A manual action on another stack takes priority over pending scheduled bulk
+  checks without interrupting running checks.
+- A queued image check resolves current configuration when it starts; invalid
+  or unavailable inputs are reported rather than silently substituted.
 
 Owner-approved outcome scenarios, not implemented or executed tests:
 

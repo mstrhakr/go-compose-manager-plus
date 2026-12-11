@@ -39,7 +39,7 @@ func TestSnapshotGroupsAllContainerStatesByComposeName(t *testing.T) {
 			t.Fatalf("unexpected Docker request: %s %s", request.Method, request.URL)
 		}
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`[
-			{"Names":["/first"],"State":"running","Image":"example/web:latest","Status":"Up 2 hours (healthy)","Created":1795500000,"Ports":[{"IP":"::","PrivatePort":8080,"PublicPort":18080,"Type":"tcp"}],"Labels":{"com.docker.compose.project":"shared","com.docker.compose.service":"web","private":"do-not-display"}},
+			{"Names":["/first"],"State":"running","Image":"example/web:latest","ImageID":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","Status":"Up 2 hours (healthy)","Created":1795500000,"Ports":[{"IP":"::","PrivatePort":8080,"PublicPort":18080,"Type":"tcp"}],"Labels":{"com.docker.compose.project":"shared","com.docker.compose.service":"web","private":"do-not-display"}},
 			{"Names":["/second"],"State":"exited","Labels":{"com.docker.compose.project":"shared","com.docker.compose.service":"db"}},
 			{"Names":["/other"],"State":"running","Labels":{"com.docker.compose.project":"other"}},
 			{"Names":["/unmanaged"],"State":"running","Labels":{}}
@@ -55,7 +55,8 @@ func TestSnapshotGroupsAllContainerStatesByComposeName(t *testing.T) {
 		t.Fatalf("unexpected snapshot: %#v", got)
 	}
 	first := got.Containers[0]
-	if first.Image != "example/web:latest" || first.Status != "Up 2 hours (healthy)" || first.Created != 1795500000 ||
+	if first.Image != "example/web:latest" || first.ImageID != "sha256:"+strings.Repeat("a", 64) ||
+		first.Status != "Up 2 hours (healthy)" || first.Created != 1795500000 ||
 		len(first.Ports) != 1 || first.Ports[0] != (ContainerPort{IP: "::", PrivatePort: 8080, PublicPort: 18080, Type: "tcp"}) {
 		t.Fatalf("missing read-only list metadata: %#v", first)
 	}
