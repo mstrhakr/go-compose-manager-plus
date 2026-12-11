@@ -1098,8 +1098,9 @@ persistent Update-completion notification.
 
 Keep Activity entries after notification dismissal for up to 30 days by
 default, with a configurable retention duration and a size limit to protect
-storage. The setting's scope and bounds, size-limit mechanism and behavior
-under pressure remain to be refined. This does not shorten UPD-034's
+storage. The retention setting is application-wide. Its bounds, the
+size-limit mechanism and behavior under pressure remain to be refined. This
+does not shorten UPD-034's
 until-dismissed notification protection or extend the separate job/result
 retention window.
 
@@ -1133,7 +1134,7 @@ The owner selected a brief popup and Activity unread badge, and requested a
 top-right button for viewing and opening unread notifications from anywhere.
 The owner selected marking an unread notification read when it is opened.
 The owner selected a 30-day starting Activity-history window with a storage
-limit and requested that the duration be configurable.
+limit and requested that the duration be configurable application-wide.
 
 **Source provenance:** Direct standalone owner decision; no plugin queue
 implementation or history policy is adopted.
