@@ -17,7 +17,7 @@ require (
 	github.com/nakabonne/tstorage v0.3.6
 	github.com/sirupsen/logrus v1.10.2
 	go.yaml.in/yaml/v4 v4.0.0
-	modernc.org/sqlite v1.62.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
