@@ -1028,15 +1028,18 @@ them as successful or silently omitting them.
 When an Update finishes, notify the user in the app even if they have left the
 stack drawer. The notification links to that job's result and distinguishes
 success, partial failure, failure and unknown outcomes rather than guessing
-success. Notification persistence, dismissal, delivery across sessions and
-other action types remain to be refined; external push and email are not
-selected by this decision.
+success. Keep the notification across browser and app restarts until dismissed;
+the linked job/result remains subject to its own retention and availability
+limits. Dismissal effects on Activity history and the treatment of other
+action types remain to be refined; external push and email are not selected
+by this decision.
 
 **Approval:** On 2026-12-11 the owner requested only Check for updates and
 Update as the main choices, reported that completion and effects were unclear,
 selected confirmation followed by status and outcome tracking, selected
 an in-app completion notification linking to the Update's result, and chose
-detailed per-service outcomes and reasons.
+detailed per-service outcomes and reasons. The owner selected notification
+persistence across browser and app restarts until dismissal.
 
 **Source provenance:** Direct standalone owner decision. This refines the
 presentation of the approved manual Update workflow, not its execution effects.

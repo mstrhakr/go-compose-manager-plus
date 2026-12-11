@@ -1090,6 +1090,12 @@ filtering by action type such as Up, Down and Update. Completed history remains
 subject to OPS-012's retention and explicit availability limits. Show actual
 job states rather than inferring completion from queue acceptance.
 
+The owner subsequently selected Activity's main view as the notification log:
+events that belong there should generate notifications. The event taxonomy,
+notification presentation and relationship between dismissing a notification
+and retaining its Activity entry remain to be refined. UPD-034 separately
+owns the approved persistent Update-completion notification.
+
 This does not implement or authorize execution of action types that are not
 otherwise supported. Queue-management controls, filtering beyond action type,
 and the relationship with the rest of Activity remain to be refined.
@@ -1099,6 +1105,8 @@ Activity in the sidebar, with Queue as the page's second tab. The owner then
 confirmed that the queue is shared across actions and requested the full queue
 with action-type filtering, in response to a proposal to include waiting,
 running and recently completed jobs.
+The owner then described Activity's main view as the notification log and
+requested notifications for events belonging there.
 
 **Source provenance:** Direct standalone owner decision; no plugin queue
 implementation or history policy is adopted.
