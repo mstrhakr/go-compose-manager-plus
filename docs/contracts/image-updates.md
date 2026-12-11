@@ -1019,6 +1019,12 @@ confirmation, show the job's queued or running status and its actual final
 outcome; accepting a job is not completion. Preserve the existing
 configuration-change reconfirmation and other approved safety boundaries.
 
+The result shows detailed per-service outcomes and reasons, including image
+preparation and services applied or skipped, based on evidence actually
+available to the manager. Do not claim a container was recreated unless that
+is known. Show unavailable or uncertain details as such rather than presenting
+them as successful or silently omitting them.
+
 When an Update finishes, notify the user in the app even if they have left the
 stack drawer. The notification links to that job's result and distinguishes
 success, partial failure, failure and unknown outcomes rather than guessing
@@ -1028,8 +1034,9 @@ selected by this decision.
 
 **Approval:** On 2026-12-11 the owner requested only Check for updates and
 Update as the main choices, reported that completion and effects were unclear,
-selected confirmation followed by status and outcome tracking, and selected
-an in-app completion notification linking to the Update's result.
+selected confirmation followed by status and outcome tracking, selected
+an in-app completion notification linking to the Update's result, and chose
+detailed per-service outcomes and reasons.
 
 **Source provenance:** Direct standalone owner decision. This refines the
 presentation of the approved manual Update workflow, not its execution effects.
