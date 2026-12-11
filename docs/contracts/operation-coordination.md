@@ -1213,8 +1213,8 @@ retry and user-visible failure reporting remain unimplemented.
   container events. Operation-history persistence and container linking remain
   unresolved; no executor or history implementation is approved by that UI scope.
   LIVE-010 consumes OPS-017's snapshots for read-only reconfirmation diffs.
-  LIVE-013 places a future queue view in the Activity page; its contents and
-  controls remain to refine.
+  LIVE-013 places a future shared queue view in the Activity page, including
+  recent job outcomes and action-type filtering; controls remain to refine.
 - Consumed by [ACT](stack-actions.md) and [UPD](image-updates.md) for OPS-017's
   initial manual job configuration snapshots; action effects and Update runtime
   eligibility remain with those contracts.

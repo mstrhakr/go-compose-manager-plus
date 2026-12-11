@@ -35,8 +35,8 @@ description of every implementation detail or a substitute for tests.
 
 On 2026-12-11 the owner approved the bounded [UPD-034](image-updates.md#upd-034-clear-manual-check-and-update-entry-points)
 two-action Update entry flow and [LIVE-013](live-state.md#live-013-activity-navigation-includes-a-queue-tab)
-Activity queue-tab placement. Neither is implemented or verified; queue contents
-and controls need further refinement.
+Activity queue-tab placement and shared-job/action-filter direction. Neither is
+implemented or verified; queue controls need further refinement.
 
 The owner also authorized bounded [LIVE-011 replacement numeric history](live-state.md#live-011-numeric-history-across-proven-container-replacements)
 and [granular Observability loading](live-state.md#granular-loading-amendment-2026-12-04)

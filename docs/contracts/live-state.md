@@ -1084,13 +1084,21 @@ limits. This does not implement automatic discovery or update-check scheduling.
 ### LIVE-013: Activity Navigation Includes A Queue Tab
 
 Make the sidebar Activity section available and provide a Queue tab as the
-second tab of that page so users can view the queue. This is a navigation and
-visibility decision, not approval of queue-management controls or a complete
-activity-history design. The queue's contents and the relationship between
-active jobs and completed history remain to be refined.
+second tab of that page so users can view the shared queue across action types,
+not just updates. Show waiting, running and recently completed jobs, with
+filtering by action type such as Up, Down and Update. Completed history remains
+subject to OPS-012's retention and explicit availability limits. Show actual
+job states rather than inferring completion from queue acceptance.
+
+This does not implement or authorize execution of action types that are not
+otherwise supported. Queue-management controls, filtering beyond action type,
+and the relationship with the rest of Activity remain to be refined.
 
 **Approval:** On 2026-12-11 the owner requested a viewable queue and selected
-Activity in the sidebar, with Queue as the page's second tab.
+Activity in the sidebar, with Queue as the page's second tab. The owner then
+confirmed that the queue is shared across actions and requested the full queue
+with action-type filtering, in response to a proposal to include waiting,
+running and recently completed jobs.
 
 **Source provenance:** Direct standalone owner decision; no plugin queue
 implementation or history policy is adopted.
