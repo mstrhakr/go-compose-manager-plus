@@ -1025,6 +1025,12 @@ available to the manager. Do not claim a container was recreated unless that
 is known. Show unavailable or uncertain details as such rather than presenting
 them as successful or silently omitting them.
 
+Retain a safe per-service outcome summary in Activity after detailed job
+results expire, subject to Activity's separately configured retention and
+storage policy. Do not copy resolved configuration values or raw command
+output into that summary. If details were not available, say so rather than
+reconstructing them from unrelated observations.
+
 When an Update finishes, notify the user in the app even if they have left the
 stack drawer. The notification links to that job's result and distinguishes
 success, partial failure, failure and unknown outcomes rather than guessing
@@ -1040,7 +1046,8 @@ Update as the main choices, reported that completion and effects were unclear,
 selected confirmation followed by status and outcome tracking, selected
 an in-app completion notification linking to the Update's result, and chose
 detailed per-service outcomes and reasons. The owner selected notification
-persistence across browser and app restarts until dismissal.
+persistence across browser and app restarts until dismissal, and selected
+retaining a safe per-service Activity summary after detailed job expiry.
 
 **Source provenance:** Direct standalone owner decision. This refines the
 presentation of the approved manual Update workflow, not its execution effects.
