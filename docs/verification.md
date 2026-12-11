@@ -42,6 +42,13 @@ fails, and reject selected Update paths that are outside or remapped.
   selected file-backed paths, and checks intermediate mounts before application.
   Focused runtime tests exercise these cases with synthetic mounts; live-Docker
   behavior and races with external filesystem changes remain unverified.
+- A further follow-up checks selected declared named volumes against their
+  configuration and Docker's volume inspection before application. Focused
+  runtime and race tests cover plain local volumes and rejection cases. These
+  observations are not atomic with Compose application, and live Docker remains
+  unverified. Compose can also inherit mounts from existing containers or
+  `volumes_from`; those paths are not covered by this follow-up and remain a
+  release blocker.
 
 ## Larger Manual Update Comparison Modal
 

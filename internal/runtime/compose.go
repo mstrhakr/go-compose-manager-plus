@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/compose-spec/compose-go/v2/types"
+	"github.com/containerd/errdefs"
 	"github.com/docker/cli/cli/command"
 	"github.com/docker/cli/cli/config/configfile"
 	"github.com/docker/compose/v5/pkg/api"
@@ -32,6 +33,10 @@ type composeEngineIdentity interface {
 	EngineID(context.Context) (string, error)
 }
 
+type composeVolumeInspector interface {
+	VolumeInspect(context.Context, string, client.VolumeInspectOptions) (client.VolumeInspectResult, error)
+}
+
 type UpdateService struct {
 	Name     string
 	Replicas int
@@ -43,6 +48,7 @@ type ComposeExecutor struct {
 	up           composeUpAPI
 	newUp        func(api.EventProcessor) (composeUpAPI, error)
 	identity     composeEngineIdentity
+	volumes      composeVolumeInspector
 	client       *client.Client
 	mutationGate *MutationGate
 }
@@ -132,7 +138,7 @@ func NewComposeExecutor(socket string, mutationGate *MutationGate) (*ComposeExec
 		return nil, errors.Join(errors.New("could not initialize Compose execution"), engine.Close())
 	}
 	return &ComposeExecutor{
-		up: service, newUp: newUp, identity: NewClient(socket), client: engine,
+		up: service, newUp: newUp, identity: NewClient(socket), volumes: engine, client: engine,
 		mutationGate: mutationGate,
 	}, nil
 }
@@ -276,6 +282,9 @@ func (c *ComposeExecutor) applyUpdate(
 	if err != nil || actual != engineID {
 		return ErrComposeEngineUnverified
 	}
+	if err := c.validateUpdateVolumes(ctx, project, selectedServices); err != nil {
+		return err
+	}
 	enabled, err := project.WithServicesEnabled(selectedNames...)
 	if err != nil {
 		return fmt.Errorf("%w: selected service could not be enabled", ErrComposeUnsupported)
@@ -313,6 +322,34 @@ func (c *ComposeExecutor) applyUpdate(
 	actual, err = c.identity.EngineID(ctx)
 	if err != nil || actual != engineID || ctx.Err() != nil {
 		return ErrComposeOutcomeUncertain
+	}
+	return nil
+}
+
+func (c *ComposeExecutor) validateUpdateVolumes(ctx context.Context, project *types.Project, services types.Services) error {
+	checked := make(map[string]bool)
+	for _, service := range services {
+		for _, reference := range service.Volumes {
+			if reference.Type != types.VolumeTypeVolume || reference.Source == "" || checked[reference.Source] {
+				continue
+			}
+			volume, exists := project.Volumes[reference.Source]
+			if !exists || volume.Name == "" || (volume.Driver != "" && volume.Driver != "local") || len(volume.DriverOpts) != 0 {
+				return fmt.Errorf("%w: selected named volume uses unverified driver options", ErrComposeUnsupported)
+			}
+			if c.volumes == nil {
+				return ErrDockerPathUnverified
+			}
+			observed, err := c.volumes.VolumeInspect(ctx, volume.Name, client.VolumeInspectOptions{})
+			if errdefs.IsNotFound(err) && !bool(volume.External) {
+				checked[reference.Source] = true
+				continue
+			}
+			if err != nil || observed.Volume.Name != volume.Name || observed.Volume.Driver != "local" || len(observed.Volume.Options) != 0 {
+				return ErrDockerPathUnverified
+			}
+			checked[reference.Source] = true
+		}
 	}
 	return nil
 }

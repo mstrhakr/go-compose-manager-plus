@@ -49,8 +49,10 @@ the container identity or mapping cannot be verified, the app stays available
 in read-only mode with a persistent warning; Docker mutations, including image
 pulls and service recreation, remain disabled until the mount is fixed and the
 manager is restarted. Changing the discovery root also requires a restart
-before mutations are re-enabled. The read-only manager mount does not restrict
-host-side changes made by the Docker daemon.</p>
+before mutations are re-enabled. For selected named volumes, Update permits
+only ordinary local Docker volumes without driver options; bind-backed and
+other custom-driver volumes are refused. The read-only manager mount does not
+restrict host-side changes made by the Docker daemon.</p>
 <p>The app's built-in default listener is loopback-only for local use. For reverse
 proxy access, set <code>APP_PUBLIC_URL</code> to the external HTTPS origin and
 <code>APP_TRUSTED_PROXIES</code> to only the immediate proxy CIDRs. Prevent direct

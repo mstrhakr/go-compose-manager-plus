@@ -16,7 +16,10 @@ import (
 	"time"
 
 	"github.com/compose-spec/compose-go/v2/types"
+	"github.com/containerd/errdefs"
 	"github.com/docker/compose/v5/pkg/api"
+	"github.com/moby/moby/api/types/volume"
+	"github.com/moby/moby/client"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/testutil"
 )
@@ -46,6 +49,15 @@ type testComposeIdentity struct {
 type fixedComposeIdentity string
 
 func (i fixedComposeIdentity) EngineID(context.Context) (string, error) { return string(i), nil }
+
+type testVolumeInspector struct {
+	result client.VolumeInspectResult
+	err    error
+}
+
+func (i testVolumeInspector) VolumeInspect(context.Context, string, client.VolumeInspectOptions) (client.VolumeInspectResult, error) {
+	return i.result, i.err
+}
 
 type testComposeProgress struct {
 	mu        sync.Mutex
@@ -318,10 +330,13 @@ func TestComposeApplyUpdateNarrowsServicesResourcesAndScale(t *testing.T) {
 	worker.Networks = map[string]*types.ServiceNetworkConfig{"other": {}}
 	project.DisabledServices["worker"] = worker
 	project.Networks = types.Networks{"selected": {}, "other": {}}
-	project.Volumes = types.Volumes{"selected-data": {}, "other-data": {}}
+	project.Volumes = types.Volumes{"selected-data": {Name: "selected-data"}, "other-data": {}}
 	up := &testComposeUp{}
 	identity := &testComposeIdentity{ids: []string{"engine", "engine"}}
-	executor := &ComposeExecutor{up: up, identity: identity, mutationGate: testMutationGate(t)}
+	executor := &ComposeExecutor{
+		up: up, identity: identity, mutationGate: testMutationGate(t),
+		volumes: testVolumeInspector{result: client.VolumeInspectResult{Volume: volume.Volume{Name: "selected-data", Driver: "local"}}},
+	}
 
 	if err := executor.ApplyUpdate(context.Background(), "engine", project, []UpdateService{{Name: "web", Replicas: 2}}); err != nil {
 		t.Fatal(err)
@@ -566,6 +581,52 @@ func TestComposeApplyUpdateRejectsSymlinkIntoRemappedMount(t *testing.T) {
 	err := executor.ApplyUpdate(context.Background(), "engine", project, []UpdateService{{Name: "web", Replicas: 1}})
 	if !errors.Is(err, ErrDockerPathUnverified) || up.calls != 0 {
 		t.Fatalf("symlink into remapped mount reached Compose: err=%v calls=%d", err, up.calls)
+	}
+}
+
+func TestComposeApplyUpdateChecksSelectedNamedVolumes(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		config   types.VolumeConfig
+		observed volume.Volume
+		err      error
+		wantErr  error
+	}{
+		{"ordinary local", types.VolumeConfig{Name: "data"}, volume.Volume{Name: "data", Driver: "local"}, nil, nil},
+		{"new local", types.VolumeConfig{Name: "data"}, volume.Volume{}, errdefs.ErrNotFound, nil},
+		{"configured host bind", types.VolumeConfig{Name: "data", DriverOpts: types.Options{"type": "none", "o": "bind", "device": "/outside"}}, volume.Volume{}, nil, ErrComposeUnsupported},
+		{"configured custom driver", types.VolumeConfig{Name: "data", Driver: "plugin"}, volume.Volume{}, nil, ErrComposeUnsupported},
+		{"existing host bind", types.VolumeConfig{Name: "data"}, volume.Volume{Name: "data", Driver: "local", Options: map[string]string{"type": "none", "o": "bind", "device": "/outside"}}, nil, ErrDockerPathUnverified},
+		{"external missing", types.VolumeConfig{Name: "data", External: true}, volume.Volume{}, errdefs.ErrNotFound, ErrDockerPathUnverified},
+		{"mismatched volume", types.VolumeConfig{Name: "data"}, volume.Volume{Name: "other", Driver: "local"}, nil, ErrDockerPathUnverified},
+		{"unknown driver", types.VolumeConfig{Name: "data"}, volume.Volume{Name: "data", Driver: "plugin"}, nil, ErrDockerPathUnverified},
+		{"inspection failed", types.VolumeConfig{Name: "data"}, volume.Volume{}, errors.New("unavailable"), ErrDockerPathUnverified},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			project := localComposeProject()
+			service := project.Services["web"]
+			service.Volumes = []types.ServiceVolumeConfig{{Type: types.VolumeTypeVolume, Source: "data", Target: "/data"}}
+			project.Services["web"] = service
+			project.Services["worker"] = types.ServiceConfig{
+				Name: "worker", ContainerSpec: types.ContainerSpec{
+					Image:   "example/worker:v1",
+					Volumes: []types.ServiceVolumeConfig{{Type: types.VolumeTypeVolume, Source: "unused", Target: "/data"}},
+				},
+			}
+			project.Volumes = types.Volumes{
+				"data":   tt.config,
+				"unused": {Name: "unused", DriverOpts: types.Options{"device": "/outside"}},
+			}
+			up := &testComposeUp{}
+			executor := &ComposeExecutor{
+				up: up, identity: fixedComposeIdentity("engine"), mutationGate: testMutationGate(t),
+				volumes: testVolumeInspector{result: client.VolumeInspectResult{Volume: tt.observed}, err: tt.err},
+			}
+			err := executor.ApplyUpdate(t.Context(), "engine", project, []UpdateService{{Name: "web", Replicas: 1}})
+			if !errors.Is(err, tt.wantErr) || (err == nil) != (up.calls == 1) {
+				t.Fatalf("named volume outcome: err=%v calls=%d, want %v", err, up.calls, tt.wantErr)
+			}
+		})
 	}
 }
 
