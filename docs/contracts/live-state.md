@@ -1099,8 +1099,9 @@ separately owns the approved persistent Update-completion notification.
 While using the app, present a brief popup for a new notification and an unread
 badge on Activity. Provide a small top-right unread-notification button
 available throughout the authenticated app; it lets users view unread
-notifications and open them from anywhere. The exact visual design and
-read/dismissal interaction remain to refine.
+notifications and open them from anywhere. Opening an unread notification
+marks it read, while retaining its Activity history entry. Exact visual design
+and other read/dismissal interactions remain to refine.
 
 For future routine background image checks, add Activity entries and
 notifications for meaningful changes or failures, such as a newly available
@@ -1123,6 +1124,7 @@ the history entry when its notification is dismissed. For routine background
 checks the owner chose meaningful changes or failures over every completion.
 The owner selected a brief popup and Activity unread badge, and requested a
 top-right button for viewing and opening unread notifications from anywhere.
+The owner selected marking an unread notification read when it is opened.
 
 **Source provenance:** Direct standalone owner decision; no plugin queue
 implementation or history policy is adopted.

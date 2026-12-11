@@ -1029,7 +1029,8 @@ When an Update finishes, notify the user in the app even if they have left the
 stack drawer. The notification links to that job's result and distinguishes
 success, partial failure, failure and unknown outcomes rather than guessing
 success. Keep the notification across browser and app restarts until dismissed;
-the linked job/result remains subject to its own retention and availability
+opening it marks it read without dismissing it under LIVE-013. The linked
+job/result remains subject to its own retention and availability
 limits. Dismissal effects on Activity history and the treatment of other
 action types remain to be refined; external push and email are not selected
 by this decision.
