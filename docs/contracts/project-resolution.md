@@ -6,8 +6,8 @@ weight = 7
 
 **Status:** Draft / RES-002 through RES-005 adopted as portable approved-source
 outcomes; RES-001 native naming and RES-006 native prototype selection approved;
-RES-010 bounds path-backed manual Update; broader identity/adoption and
-env/profile details awaiting review
+RES-010 requires verified identity-mount paths for Docker mutations; broader
+identity/adoption and env/profile details await review
 
 **Baseline:** 2026-11-19, product `68ab9d2`; source plugin
 `10e9179cbb0331fb956a0b60ba671e477a74638e`. Source worktree has unrelated
@@ -209,28 +209,38 @@ reclamation evidence still require technical design and outcome tests.
 
 ### RES-010: Manual Update Uses Identity-Mounted Project Paths
 
-The bounded manual Update path supports file-backed sources only when the
-managed project root is available at the same absolute path in the manager and
-on the Docker daemon host. Do not translate host/container paths. Before
-recreating a selected service, reject host-file-backed paths outside that
-project's resolved working directory, including bind mount sources and
-file-backed configs, secrets, or credential specifications. If a selected
-path cannot be established as inside the project root, refuse application
-before calling Compose. Image preparation may already have completed; it does
-not authorize a container change.
+Docker mutations are available only when the manager can establish that the
+discovery root maps to the same absolute path in its container and on the
+Docker daemon host. Inspect the running manager container's actual
+daemon-reported mounts rather than relying on its Compose YAML. Do not
+translate host/container paths. If the manager container cannot be uniquely
+identified or inspected, the discovery root has no verified identity mapping,
+or inspection fails, keep the application running in read-only mode with a
+persistent warning. In that mode, disable all manager-initiated Docker
+mutations, including image preparation pulls and service recreation; retain
+authenticated pages, settings, inventory and other read-only views. Do not
+fail application startup. Recheck at startup; correcting the deployment or
+discovery root requires restarting the service before mutations are re-enabled.
+A discovery-root change while running invalidates the check and enters
+read-only mode until restart.
 
-The operator must configure an identity mount for the discovery root. The
-current Docker-socket interface cannot prove that the manager's project-root
-mount is identical on the daemon host; the application check enforces
-in-model path containment, not the deployment's mount configuration. A
-misconfigured root mount remains unsupported and must not be presented as
-automatically detected. Explicit host/container mappings and paths outside
-the managed project root are deferred.
+Even with an identity-mapped discovery root, manual Update must reject
+host-file-backed paths outside or not verifiably within the selected project's
+resolved working directory, including bind mount sources and file-backed
+configs, secrets, or credential specifications. Check selected paths against
+the actual daemon-reported mounts as well, so nested remapped mounts cannot
+bypass the root check. Refuse application before calling Compose if a path
+cannot be established as identity-mapped. Image preparation may already have
+completed only if the global mutation gate was valid at execution time; it does
+not authorize a container change. Explicit path translation and paths outside
+the managed project root remain unsupported.
 
 **Approval:** On 2026-12-11 the owner selected the same-absolute-path policy
-for the initial manual Update scope: require an identity-mounted project root
-and block file-backed paths outside it. This does not approve path translation,
-remote-daemon path mapping, or path behavior for other actions.
+for Docker mutation paths and approved actual container-mount inspection. If
+the mapping is mismatched or cannot be verified, keep the app available in
+read-only mode with a persistent warning and disable all Docker mutations
+until the mapping is corrected and the service restarted. This does not approve
+path translation or remote-daemon path mapping.
 
 **Source evidence:** The Compose Specification's local bind-mount rules resolve
 relative host paths from the Compose file's parent; Docker documents that bind
@@ -238,7 +248,12 @@ mounts are created on the daemon host, not the client. See the [source
 register](../planning/sources.md#daemon-host-paths) for the consulted revisions
 and external references.
 
-**Enforcement:** Not implemented or verified.
+**Enforcement:** The manager-visible path-containment guard is implemented and
+has focused fake-Compose regressions. Daemon-reported self-mount inspection,
+global Docker-mutation gating, the persistent warning and nested-mount checks
+are not yet implemented; RES-010 is therefore not fully enforced. Current
+tests do not establish daemon-host identity. See
+[verification](../verification.md#res-010-same-path-manual-update-gate).
 
 ## Dependencies
 
@@ -251,6 +266,8 @@ and external references.
   now owns repeated confirmation comparison and saved resolved configuration
   execution. RES owns resolution semantics, not snapshot persistence or
   execution fidelity.
+- Consumed by [OPS](operation-coordination.md) for global Docker-mutation
+  availability and read-only fallback under RES-010.
 - Depends on [OPS-020](operation-coordination.md#ops-020-bounded-protected-configuration-snapshots)
   for protected bounded retention; consumed by
   [ACT-008](stack-actions.md#act-008-explicit-apply-configuration)
@@ -267,7 +284,8 @@ and external references.
 
 ## Acceptance Cases
 
-Adopted outcomes, not yet implemented as product behavior:
+Approved outcomes and their acceptance cases; see each requirement's enforcement
+status and the verification record.
 
 - RES-007: With rebuild-on-update enabled, explicit `build.pull: false` and an
   available local base, the build must not force a base refresh. A separate
@@ -293,6 +311,18 @@ Adopted outcomes, not yet implemented as product behavior:
 - RES-006: The prototype offers no ordered-file selector. Unsupported arrangements
   produce an explicit limitation, not fallback to a different project config or
   suppression of applicable native `COMPOSE_FILE` behavior.
+- RES-010: A selected service with an existing bind source inside its resolved
+  project root may reach Compose application only after actual daemon-reported
+  mount inspection verifies identity mapping. A mismatched/unavailable mapping
+  or unidentifiable manager container keeps the app up in read-only mode,
+  preserves read-only pages, displays a persistent warning and disables Docker
+  mutations until restart. A changed discovery root invalidates the startup
+  verification.
+- RES-010: With verified root mapping, a selected service's outside, relative,
+  missing or symlink-escaping bind source, file-backed config/secret, or
+  credential-spec path is rejected before Compose. A remapped nested mount
+  cannot be used for a selected host-file-backed source. Unsupported paths on
+  unselected services do not block the selected target.
 
 Pending: other identity ambiguity/collision handling, native-name changes,
 overrides/path anchors, include/environment resolution, profiles, changed
@@ -314,9 +344,10 @@ queued inputs and host-path behavior beyond the bounded manual Update scope.
   This bounded choice does not settle broader environment controls or establish
   equivalence with an external Compose invocation.
 - 2026-12-11: Owner selected the same-absolute-path policy for file-backed
-  paths in bounded manual Update (RES-010). The daemon-host identity mount is
-  an operator deployment requirement that the current socket interface cannot
-  verify; paths outside the resolved project root must be rejected.
+  paths in bounded manual Update (RES-010), then approved actual inspection of
+  the manager container's mounts and a persistent read-only fallback with all
+  Docker mutations disabled when identity mapping cannot be verified. Keep the
+  app and read-only views available; require a restart after fixing the mount.
 - No source runtime code or tests were imported. This record does not authorize
   implementation beyond individually approved standalone requirements.
 

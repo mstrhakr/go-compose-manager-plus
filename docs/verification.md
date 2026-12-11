@@ -1,5 +1,23 @@
 # Product Staging Verification
 
+## RES-010 Same-Path Manual Update Gate
+
+Date: 2026-12-11. Environment: Linux development container. Scope: implement
+manager-visible path containment for selected manual Update file-backed paths.
+This is partial RES-010 evidence only; daemon-reported mount inspection and
+global read-only fallback remain outstanding.
+
+- `go test ./internal/runtime -run '^TestComposeApplyUpdate' -count=1` passed.
+  Fake-Compose cases cover in-root bind sources, outside/relative/missing and
+  symlink-escaping bind sources, file-backed configs/secrets/credential specs,
+  and ignoring unsupported paths on unselected services.
+- `go vet ./internal/runtime`, `make check-contracts`, `make docs`,
+  `make check-docs`, and `git diff --check` passed.
+- SQLite-backed tests were not run locally per request. Hosted CI and live Docker
+  Update validation remain pending. These tests establish manager-visible path
+  containment and refusal before Compose, not the required daemon-side identity
+  check or view-only behavior.
+
 ## Larger Manual Update Comparison Modal
 
 Date: 2026-12-09. Environment: Linux development container. Scope: present

@@ -1202,6 +1202,9 @@ retry and user-visible failure reporting remain unimplemented.
   explicit configuration transition effects.
   Lifecycle-action contracts still need adoption;
   a folder/display name is not proof of a safe runtime target.
+- Depends on [RES-010](project-resolution.md#res-010-manual-update-uses-identity-mounted-project-paths)
+  for verified host/container path identity and the global read-only fallback
+  that disables Docker mutations when the mapping cannot be established.
 - Consumed by [LIVE](live-state.md) for queued/executing presentation and
   optional manual-job viewing under OPS-002 and drawer access under LIVE-009.
   Metrics and viewer transport are not execution ownership or completion evidence.

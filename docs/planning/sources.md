@@ -20,7 +20,11 @@ at `3a4a6995e4a971f6173dff9130cb3e38e6738651`; `container_spec.md`'s bind-mount
 section states that relative host paths are resolved from the Compose file's
 parent for local deployments. Docker's [bind-mount
 documentation](https://docs.docker.com/engine/storage/bind-mounts/) states
-that bind mounts target the daemon host, not the client.
+that bind mounts target the daemon host, not the client. The
+[Engine API v1.40 reference](https://docs.docker.com/reference/api/engine/version/v1.40/)
+documents container inspection; the daemon-reported inspection response
+includes the mounts actually used by that container. This is stronger evidence
+for an active mount map than parsing deployment YAML.
 
 Comparative product references, not standalone requirements:
 

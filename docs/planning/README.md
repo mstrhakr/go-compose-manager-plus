@@ -396,9 +396,9 @@ actions remain unimplemented.
 | Area | Settled enough to guide a slice | Remaining gate for that slice |
 | --- | --- | --- |
 | AUTH | Local form/server sessions, one-time bootstrap and forced password change implemented | Further exposure/security, recovery and multi-account scope remain separate work. |
-| PROJ / RES | Entry-path active membership, native naming/selection, portable source/env safety; RES-010 bounds file-backed manual Update to an identity-mounted project root | Broader path/env/profile scope, existing-project ambiguity/collisions, saved-state and SDK verification before real targeting. |
-| Lifecycle/manual Update | Initial manual Update scope and path-gating policy approved | Preserve Update scope, stopped/never-deployed safety and partial effects; verify path gating and remaining SDK behavior. |
-| OPS | Shared bounded same-stack queueing, serialized execution, production scheduler wiring and manual Update admission | Force start, broader action controls, browser verification and external-client guarantees remain. |
+| PROJ / RES | Entry-path active membership, native naming/selection, portable source/env safety; RES-010 path containment has focused local evidence | Actual daemon-mount identity inspection, global mutation gating/read-only warning, broader path/env/profile scope, existing-project ambiguity/collisions and SDK verification. |
+| Lifecycle/manual Update | Initial manual Update scope and same-path path-gating policy approved | Preserve Update scope, stopped/never-deployed safety and partial effects; verify actual mount inspection, view-only behavior, hosted CI and remaining SDK behavior. |
+| OPS | Shared bounded same-stack queueing, serialized execution, production scheduler wiring and manual Update admission | Integrate RES-010 mutation gate, Force start, broader action controls, browser verification and external-client guarantees. |
 | LIVE | Dashboard scope, SSE preference, separate runtime/operation/metrics responsibilities | Concrete reconciliation/fallback/freshness rules and measured collection cost before real live-state claims. |
 | GIT / history / resource management | Product direction and selected Git decisions recorded | Later slices; not blockers for initial local auth/dashboard work. |
 
