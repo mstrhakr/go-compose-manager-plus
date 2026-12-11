@@ -18,6 +18,8 @@ import (
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/containerd/errdefs"
 	"github.com/docker/compose/v5/pkg/api"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/mount"
 	"github.com/moby/moby/api/types/volume"
 	"github.com/moby/moby/client"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/discovery"
@@ -53,6 +55,18 @@ func (i fixedComposeIdentity) EngineID(context.Context) (string, error) { return
 type testVolumeInspector struct {
 	result client.VolumeInspectResult
 	err    error
+}
+
+type testContainerLister struct {
+	result client.ContainerListResult
+	err    error
+}
+
+func (l testContainerLister) ContainerList(context.Context, client.ContainerListOptions) (client.ContainerListResult, error) {
+	if l.result.Items == nil && l.err == nil {
+		return client.ContainerListResult{Items: []container.Summary{}}, nil
+	}
+	return l.result, l.err
 }
 
 func (i testVolumeInspector) VolumeInspect(context.Context, string, client.VolumeInspectOptions) (client.VolumeInspectResult, error) {
@@ -125,6 +139,7 @@ func TestComposeProgressIsIsolatedPerConcurrentInvocation(t *testing.T) {
 	executor := &ComposeExecutor{
 		up:           &testComposeUp{},
 		identity:     fixedComposeIdentity("engine"),
+		containers:   testContainerLister{},
 		mutationGate: testMutationGate(t),
 		newUp: func(processor api.EventProcessor) (composeUpAPI, error) {
 			return progressComposeUp{processor: processor, ready: ready, release: release}, nil
@@ -335,7 +350,8 @@ func TestComposeApplyUpdateNarrowsServicesResourcesAndScale(t *testing.T) {
 	identity := &testComposeIdentity{ids: []string{"engine", "engine"}}
 	executor := &ComposeExecutor{
 		up: up, identity: identity, mutationGate: testMutationGate(t),
-		volumes: testVolumeInspector{result: client.VolumeInspectResult{Volume: volume.Volume{Name: "selected-data", Driver: "local"}}},
+		containers: testContainerLister{},
+		volumes:    testVolumeInspector{result: client.VolumeInspectResult{Volume: volume.Volume{Name: "selected-data", Driver: "local"}}},
 	}
 
 	if err := executor.ApplyUpdate(context.Background(), "engine", project, []UpdateService{{Name: "web", Replicas: 2}}); err != nil {
@@ -510,6 +526,7 @@ func TestComposeApplyUpdateRejectsFileBackedPathsOutsideProjectRoot(t *testing.T
 			executor := &ComposeExecutor{
 				up:           up,
 				identity:     &testComposeIdentity{ids: []string{"engine", "engine"}},
+				containers:   testContainerLister{},
 				mutationGate: testMutationGate(t),
 			}
 			err := executor.ApplyUpdate(context.Background(), "engine", project, []UpdateService{{Name: "web", Replicas: 1}})
@@ -620,11 +637,121 @@ func TestComposeApplyUpdateChecksSelectedNamedVolumes(t *testing.T) {
 			up := &testComposeUp{}
 			executor := &ComposeExecutor{
 				up: up, identity: fixedComposeIdentity("engine"), mutationGate: testMutationGate(t),
-				volumes: testVolumeInspector{result: client.VolumeInspectResult{Volume: tt.observed}, err: tt.err},
+				containers: testContainerLister{},
+				volumes:    testVolumeInspector{result: client.VolumeInspectResult{Volume: tt.observed}, err: tt.err},
 			}
 			err := executor.ApplyUpdate(t.Context(), "engine", project, []UpdateService{{Name: "web", Replicas: 1}})
 			if !errors.Is(err, tt.wantErr) || (err == nil) != (up.calls == 1) {
 				t.Fatalf("named volume outcome: err=%v calls=%d, want %v", err, up.calls, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestComposeApplyUpdateChecksInheritedMounts(t *testing.T) {
+	root, outside := resolvedTempDir(t), resolvedTempDir(t)
+	tests := []struct {
+		name       string
+		mount      container.MountPoint
+		observed   volume.Volume
+		listErr    error
+		other      bool
+		volumeFrom bool
+		wantErr    error
+	}{
+		{name: "inside bind", mount: container.MountPoint{Type: mount.TypeBind, Source: root}},
+		{name: "outside bind", mount: container.MountPoint{Type: mount.TypeBind, Source: outside}, wantErr: ErrComposeUnsupported},
+		{name: "anonymous local volume", mount: container.MountPoint{Type: mount.TypeVolume, Name: "anonymous"}, observed: volume.Volume{Name: "anonymous", Driver: "local"}},
+		{name: "bind-backed inherited volume", mount: container.MountPoint{Type: mount.TypeVolume, Name: "anonymous"}, observed: volume.Volume{Name: "anonymous", Driver: "local", Options: map[string]string{"device": outside}}, wantErr: ErrDockerPathUnverified},
+		{name: "uninspectable inherited volume", mount: container.MountPoint{Type: mount.TypeVolume, Name: "anonymous"}, wantErr: ErrDockerPathUnverified},
+		{name: "tmpfs", mount: container.MountPoint{Type: mount.TypeTmpfs}},
+		{name: "unknown mount", mount: container.MountPoint{Type: "unknown"}, wantErr: ErrDockerPathUnverified},
+		{name: "other service", mount: container.MountPoint{Type: mount.TypeBind, Source: outside}, other: true},
+		{name: "list failure", listErr: errors.New("private detail"), wantErr: ErrDockerPathUnverified},
+		{name: "volumes from", volumeFrom: true, wantErr: ErrComposeUnsupported},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			project := localComposeProject()
+			project.WorkingDir = root
+			service := project.Services["web"]
+			if tt.volumeFrom {
+				service.VolumesFrom = []string{"container:other"}
+			}
+			project.Services["web"] = service
+			serviceName := "web"
+			if tt.other {
+				serviceName = "other"
+			}
+			up := &testComposeUp{}
+			executor := &ComposeExecutor{
+				up: up, identity: fixedComposeIdentity("engine"), mutationGate: testMutationGate(t),
+				containers: testContainerLister{err: tt.listErr, result: client.ContainerListResult{Items: []container.Summary{{
+					Labels: map[string]string{api.ProjectLabel: project.Name, api.ServiceLabel: serviceName},
+					Mounts: []container.MountPoint{tt.mount},
+				}}}},
+				volumes: testVolumeInspector{result: client.VolumeInspectResult{Volume: tt.observed}},
+			}
+			err := executor.ApplyUpdate(t.Context(), "engine", project, []UpdateService{{Name: "web", Replicas: 1}})
+			if !errors.Is(err, tt.wantErr) || (err == nil) != (up.calls == 1) {
+				t.Fatalf("inherited mount outcome: err=%v calls=%d, want %v", err, up.calls, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestComposeApplyUpdateInspectsDockerVolumes(t *testing.T) {
+	if goruntime.GOOS == "windows" {
+		t.Skip("Compose execution boundary currently uses Unix sockets")
+	}
+	for _, tt := range []struct {
+		name    string
+		status  int
+		body    string
+		wantErr error
+	}{
+		{"missing local volume", http.StatusNotFound, `{"message":"not found"}`, nil},
+		{"existing bind-backed volume", http.StatusOK, `{"Name":"data","Driver":"local","Options":{"type":"none","o":"bind","device":"/outside"}}`, ErrDockerPathUnverified},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			listener, err := net.Listen("unix", testutil.SocketPath(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch {
+				case r.URL.Path == "/_ping":
+					w.Header().Set("API-Version", "1.51")
+				case strings.HasSuffix(r.URL.Path, "/volumes/data"):
+					w.WriteHeader(tt.status)
+					_, _ = io.WriteString(w, tt.body)
+				case strings.HasSuffix(r.URL.Path, "/containers/json"):
+					if r.URL.Query().Get("all") != "1" || !strings.Contains(r.URL.Query().Get("filters"), api.ProjectLabel+"=example") {
+						t.Errorf("container list did not select the whole project: %s", r.URL.RawQuery)
+					}
+					_, _ = io.WriteString(w, `[]`)
+				default:
+					http.Error(w, "unexpected request", http.StatusInternalServerError)
+				}
+			})}
+			go func() { _ = server.Serve(listener) }()
+			t.Cleanup(func() { _ = server.Close() })
+			executor, err := NewComposeExecutor(listener.Addr().String(), testMutationGate(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = executor.Close() })
+			up := &testComposeUp{}
+			executor.up, executor.identity = up, fixedComposeIdentity("engine")
+			project := localComposeProject()
+			service := project.Services["web"]
+			service.Volumes = []types.ServiceVolumeConfig{{Type: types.VolumeTypeVolume, Source: "data", Target: "/data"}}
+			project.Services["web"] = service
+			project.Volumes = types.Volumes{"data": {Name: "data"}}
+			err = executor.ApplyUpdate(t.Context(), "engine", project, []UpdateService{{Name: "web", Replicas: 1}})
+			if !errors.Is(err, tt.wantErr) || (err == nil) != (up.calls == 1) {
+				t.Fatalf("Docker volume outcome: err=%v calls=%d, want %v", err, up.calls, tt.wantErr)
 			}
 		})
 	}

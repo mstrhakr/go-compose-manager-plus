@@ -37,6 +37,10 @@ type composeVolumeInspector interface {
 	VolumeInspect(context.Context, string, client.VolumeInspectOptions) (client.VolumeInspectResult, error)
 }
 
+type composeContainerLister interface {
+	ContainerList(context.Context, client.ContainerListOptions) (client.ContainerListResult, error)
+}
+
 type UpdateService struct {
 	Name     string
 	Replicas int
@@ -49,6 +53,7 @@ type ComposeExecutor struct {
 	newUp        func(api.EventProcessor) (composeUpAPI, error)
 	identity     composeEngineIdentity
 	volumes      composeVolumeInspector
+	containers   composeContainerLister
 	client       *client.Client
 	mutationGate *MutationGate
 }
@@ -138,7 +143,7 @@ func NewComposeExecutor(socket string, mutationGate *MutationGate) (*ComposeExec
 		return nil, errors.Join(errors.New("could not initialize Compose execution"), engine.Close())
 	}
 	return &ComposeExecutor{
-		up: service, newUp: newUp, identity: NewClient(socket), volumes: engine, client: engine,
+		up: service, newUp: newUp, identity: NewClient(socket), volumes: engine, containers: engine, client: engine,
 		mutationGate: mutationGate,
 	}, nil
 }
@@ -258,7 +263,7 @@ func (c *ComposeExecutor) applyUpdate(
 		service, exists := services[target.Name]
 		if target.Name == "" || !exists || target.Replicas < 1 || replicas[target.Name] != 0 ||
 			service.Name != target.Name || service.Image == "" || service.Build != nil ||
-			service.Provider != nil || service.UseAPISocket || len(service.Models) != 0 {
+			service.Provider != nil || service.UseAPISocket || len(service.Models) != 0 || len(service.VolumesFrom) != 0 {
 			return fmt.Errorf("%w: selected service identity or configuration is unsupported", ErrComposeUnsupported)
 		}
 		for _, volume := range service.Volumes {
@@ -283,6 +288,9 @@ func (c *ComposeExecutor) applyUpdate(
 		return ErrComposeEngineUnverified
 	}
 	if err := c.validateUpdateVolumes(ctx, project, selectedServices); err != nil {
+		return err
+	}
+	if err := c.validateInheritedMounts(ctx, project, selectedServices, discoveryRoot, mounts); err != nil {
 		return err
 	}
 	enabled, err := project.WithServicesEnabled(selectedNames...)
@@ -326,6 +334,56 @@ func (c *ComposeExecutor) applyUpdate(
 	return nil
 }
 
+func (c *ComposeExecutor) validateInheritedMounts(ctx context.Context, project *types.Project, services types.Services, discoveryRoot string, mounts []ContainerMount) error {
+	if c.containers == nil {
+		return ErrDockerPathUnverified
+	}
+	result, err := c.containers.ContainerList(ctx, client.ContainerListOptions{
+		All: true, Filters: make(client.Filters).Add("label", api.ProjectLabel+"="+project.Name),
+	})
+	if err != nil || result.Items == nil || len(result.Items) > 4096 {
+		return ErrDockerPathUnverified
+	}
+	verifyPath := updateFilePathVerifier(project.WorkingDir, discoveryRoot, mounts)
+	checkedVolumes := make(map[string]struct{})
+	for _, current := range result.Items {
+		if current.Labels[api.ProjectLabel] != project.Name {
+			return ErrDockerPathUnverified
+		}
+		if _, selected := services[current.Labels[api.ServiceLabel]]; !selected {
+			continue
+		}
+		if len(current.Mounts) > maxContainerMounts {
+			return ErrDockerPathUnverified
+		}
+		for _, mount := range current.Mounts {
+			switch string(mount.Type) {
+			case "tmpfs":
+				continue
+			case "bind":
+				if err := verifyPath(mount.Source); err != nil {
+					return err
+				}
+			case "volume":
+				if c.volumes == nil || mount.Name == "" {
+					return ErrDockerPathUnverified
+				}
+				if _, checked := checkedVolumes[mount.Name]; checked {
+					continue
+				}
+				observed, err := c.volumes.VolumeInspect(ctx, mount.Name, client.VolumeInspectOptions{})
+				if err != nil || observed.Volume.Name != mount.Name || observed.Volume.Driver != "local" || len(observed.Volume.Options) != 0 {
+					return ErrDockerPathUnverified
+				}
+				checkedVolumes[mount.Name] = struct{}{}
+			default:
+				return ErrDockerPathUnverified
+			}
+		}
+	}
+	return nil
+}
+
 func (c *ComposeExecutor) validateUpdateVolumes(ctx context.Context, project *types.Project, services types.Services) error {
 	checked := make(map[string]bool)
 	for _, service := range services {
@@ -355,40 +413,10 @@ func (c *ComposeExecutor) validateUpdateVolumes(ctx context.Context, project *ty
 }
 
 func validateUpdateFileBackedPaths(project *types.Project, services types.Services, discoveryRoot string, mounts []ContainerMount) error {
-	root := project.WorkingDir
-	var resolvedRoot string
-	rootResolved := false
-	pathWithinRoot := func(source string) bool {
-		if !filepath.IsAbs(root) || !filepath.IsAbs(source) {
-			return false
-		}
-		if !rootResolved {
-			var err error
-			resolvedRoot, err = filepath.EvalSymlinks(root)
-			if err != nil {
-				return false
-			}
-			rootResolved = true
-		}
-		resolvedSource, err := filepath.EvalSymlinks(source)
-		if err != nil || !isWithinPath(root, source) || !isWithinPath(resolvedRoot, resolvedSource) {
-			return false
-		}
-		return true
-	}
+	verifyPath := updateFilePathVerifier(project.WorkingDir, discoveryRoot, mounts)
 	unsupportedPath := func() error {
 		return fmt.Errorf("%w: selected service has a file-backed path outside or not verifiably within the resolved project root", ErrComposeUnsupported)
 	}
-	verifyPath := func(source string) error {
-		if !pathWithinRoot(source) {
-			return unsupportedPath()
-		}
-		if !identityMappedFilePath(mounts, discoveryRoot, source) {
-			return ErrDockerPathUnverified
-		}
-		return nil
-	}
-
 	for _, service := range services {
 		for _, volume := range service.Volumes {
 			if volume.Type == types.VolumeTypeBind {
@@ -426,6 +454,41 @@ func validateUpdateFileBackedPaths(project *types.Project, services types.Servic
 		}
 	}
 	return nil
+}
+
+func updateFilePathVerifier(root, discoveryRoot string, mounts []ContainerMount) func(string) error {
+	var resolvedRoot string
+	rootResolved := false
+	pathWithinRoot := func(source string) bool {
+		if !filepath.IsAbs(root) || !filepath.IsAbs(source) {
+			return false
+		}
+		if !rootResolved {
+			var err error
+			resolvedRoot, err = filepath.EvalSymlinks(root)
+			if err != nil {
+				return false
+			}
+			rootResolved = true
+		}
+		resolvedSource, err := filepath.EvalSymlinks(source)
+		if err != nil || !isWithinPath(root, source) || !isWithinPath(resolvedRoot, resolvedSource) {
+			return false
+		}
+		return true
+	}
+	unsupportedPath := func() error {
+		return fmt.Errorf("%w: selected service has a file-backed path outside or not verifiably within the resolved project root", ErrComposeUnsupported)
+	}
+	return func(source string) error {
+		if !pathWithinRoot(source) {
+			return unsupportedPath()
+		}
+		if !identityMappedFilePath(mounts, discoveryRoot, source) {
+			return ErrDockerPathUnverified
+		}
+		return nil
+	}
 }
 
 func isWithinPath(root, path string) bool {
