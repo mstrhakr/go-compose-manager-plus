@@ -1119,10 +1119,10 @@ deduplication or other event categories.
 
 This does not implement or authorize execution of action types that are not
 otherwise supported. Permit users to cancel a waiting job from Queue without
-stopping running work or undoing completed effects. Recheck that the job is
-still waiting when cancellation is applied; if it has started, report that it
-was not canceled instead of implying it stopped. Cancellation confirmation,
-other queue controls, filtering beyond action type and the relationship with
+stopping running work or undoing completed effects, after a confirmation.
+Recheck that the job is still waiting when cancellation is applied; if it has
+started, report that it was not canceled instead of implying it stopped.
+Other queue controls, filtering beyond action type and the relationship with
 the rest of Activity remain to be refined.
 
 **Approval:** On 2026-12-11 the owner requested a viewable queue and selected
@@ -1139,7 +1139,8 @@ top-right button for viewing and opening unread notifications from anywhere.
 The owner selected marking an unread notification read when it is opened.
 The owner selected a 30-day starting Activity-history window with a storage
 limit and requested that the duration be configurable application-wide.
-The owner also selected cancellation of waiting jobs from Queue.
+The owner also selected cancellation of waiting jobs from Queue with
+confirmation.
 
 **Source provenance:** Direct standalone owner decision; no plugin queue
 implementation or history policy is adopted.
