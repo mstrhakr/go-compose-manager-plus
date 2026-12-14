@@ -117,10 +117,11 @@ func TestUpdateProgressPublicationFreezesAndRejectsLateReads(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	progress, err = f.store.UpdateProgress(f.ctx, job.ID, reader, now.Add(2*time.Second))
-	if err != nil || !progress.Frozen || progress.Estimate.Percent != 25 {
-		t.Fatalf("completion race changed served progress = %+v, %v", progress, err)
+	current, progress, err := f.store.UpdateProgressSnapshot(f.ctx, job.ID, reader, now.Add(2*time.Second))
+	if err != nil || current.State != Failed || !progress.Frozen || progress.Estimate.Percent != 25 {
+		t.Fatalf("completion race changed served state/progress = %s, %+v, %v", current.State, progress, err)
 	}
+
 	reader.read = nil
 	progress, err = openTestStore(t, f.db.SQL).UpdateProgress(f.ctx, job.ID, reader, now.Add(time.Hour))
 	if err != nil || !progress.Frozen || progress.Estimate.Percent != 25 {
@@ -133,6 +134,57 @@ func TestUpdateProgressPublicationFreezesAndRejectsLateReads(t *testing.T) {
 	reader.err = errors.New("output read failed")
 	if _, err := f.store.UpdateProgress(f.ctx, job.ID, reader, now); !errors.Is(err, reader.err) {
 		t.Fatalf("output read error was hidden: %v", err)
+	}
+}
+
+func TestUpdateResultViewsArePerAccountDurableAndNeverResume(t *testing.T) {
+	f := newFixture(t)
+	job := f.confirm(t, f.prepare(t, f.path, Update), "").Job
+	if err := f.store.MarkUpdateResultViewed(f.ctx, f.user.ID, job.ID); !errors.Is(err, ErrUpdateResultUnavailable) {
+		t.Fatalf("pending Update counted as opened: %v", err)
+	}
+	if _, _, _, err := f.store.ClaimNext(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.RecoverInterrupted(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `INSERT INTO users
+		SELECT 'other-account', 'other-admin', password_hash, 0, 1, created_at_unix
+		FROM users WHERE id = ?`, f.user.ID); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := f.store.MarkUpdateResultViewed(f.ctx, f.user.ID, job.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reopened := openTestStore(t, f.db.SQL)
+	for userID, expected := range map[string]bool{f.user.ID: true, "other-account": false} {
+		viewed, err := reopened.UpdateResultViewed(f.ctx, userID, job.ID)
+		if err != nil || viewed != expected {
+			t.Fatalf("account %s opened = %v, %v", userID, viewed, err)
+		}
+	}
+	view, err := reopened.UpdateOverview(f.ctx, f.path)
+	if err != nil || view.Job == nil || view.Job.ID != job.ID || view.Job.State != Unknown {
+		t.Fatalf("opening a result changed the selected outcome: %+v, %v", view, err)
+	}
+	pauses, err := reopened.Pauses(f.ctx)
+	if err != nil || len(pauses) != 1 || pauses[0].JobID != job.ID {
+		t.Fatalf("opening unknown result changed recovery pause: %+v, %v", pauses, err)
+	}
+	successor := f.confirm(t, f.prepare(t, f.path, Update), "").Job
+	viewed, err := reopened.UpdateResultViewed(f.ctx, f.user.ID, successor.ID)
+	if err != nil || viewed {
+		t.Fatalf("opening an older result hid its successor: %v, %v", viewed, err)
+	}
+	if _, err := f.db.SQL.ExecContext(f.ctx, `DELETE FROM action_jobs WHERE id = ?`, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	viewed, err = reopened.UpdateResultViewed(f.ctx, f.user.ID, job.ID)
+	if err != nil || viewed {
+		t.Fatalf("job deletion retained orphan view state: %v, %v", viewed, err)
 	}
 }
 
