@@ -1086,7 +1086,8 @@ limits. This does not implement automatic discovery or update-check scheduling.
 Make the sidebar Activity section available and provide a Queue tab as the
 second tab of that page so users can view the shared queue across action types,
 not just updates. Show waiting, running and recently completed jobs, with
-filtering by action type such as Up, Down and Update. Completed history remains
+filtering by action type such as Up, Down and Update, as well as status and
+stack. Completed history remains
 subject to OPS-012's retention and explicit availability limits. Show actual
 job states rather than inferring completion from queue acceptance.
 
@@ -1129,9 +1130,8 @@ without bypassing queue pause, the worker limit or earlier work on the same
 stack. Expose Force stop for a running job under OPS-010, with confirmation,
 a warning that partial changes may remain, and truthful stopping/uncertain
 status. Defer Force start from the first Queue version; this does not remove
-OPS-009's separately approved future direction. Other queue controls, filtering
-beyond action type and the relationship with the rest of Activity remain to be
-refined.
+OPS-009's separately approved future direction. Other queue controls, further
+filtering and the relationship with the rest of Activity remain to be refined.
 
 **Approval:** On 2026-12-11 the owner requested a viewable queue and selected
 Activity in the sidebar, with Queue as the page's second tab. The owner then
@@ -1151,7 +1151,8 @@ The owner also selected cancellation of waiting jobs from Queue with
 confirmation, Pause and Resume controls for the shared queue, and Move to top
 for waiting jobs. The owner selected the already-approved warned Force stop
 direction for running jobs in the Queue view, and deferred Force start from
-the first version.
+the first version. On 2026-12-14 the owner selected status and stack filters
+in addition to action-type filtering.
 
 **Source provenance:** Direct standalone owner decision; no plugin queue
 implementation or history policy is adopted.
