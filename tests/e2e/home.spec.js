@@ -341,8 +341,9 @@ test('first login forces password setup before protected dashboard and works on 
     const projectDetails = page.getByRole('dialog', { name: basename(project), exact: true });
     await expect(projectDetails).toBeVisible();
     await expect(projectDetails).toContainText('Docker status unavailable');
+    const beforeActivationURL = page.url();
     await projectDetails.getByRole('button', { name: 'Activate' }).click();
-    await expect(page).toHaveURL(/\/projects$/);
+    await expect(page).toHaveURL(beforeActivationURL);
     await expect(projectDetails.locator('[data-activation-notice]')).toContainText('No Compose operation was performed');
     await expect(projectRow).toContainText('Active');
     await page.keyboard.press('Escape');

@@ -141,6 +141,32 @@ test('closing the drawer during activation reports the uncertain result', async 
   await expect(page.locator('#resource-details')).toHaveCount(0);
 });
 
+test('switching tabs during activation keeps the current tab', async ({ page }) => {
+  await routeInventory(page);
+  await page.route('**/projects*', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname !== '/projects') return serve(route);
+    return serve(route, url.searchParams.has('details') ? 'stack-inactive' : 'projects-inactive');
+  });
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route('**/discovery/activate', async route => {
+    await pending;
+    await route.fulfill({ contentType: 'text/html', body: fixtures['projects-activated'] });
+  });
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  await page.getByRole('tab', { name: 'Configuration', exact: true }).click();
+  await Promise.all([
+    page.waitForRequest('**/discovery/activate'),
+    page.getByRole('button', { name: 'Activate' }).click(),
+  ]);
+  await page.getByRole('tab', { name: 'Updates', exact: true }).click();
+  release();
+  await expect(page.locator('[data-activation-notice]')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Updates', exact: true })).toHaveAttribute('aria-selected', 'true');
+});
+
 test('refreshing details during activation reports the uncertain result', async ({ page }) => {
   await routeInventory(page);
   await page.route('**/projects*', route => {

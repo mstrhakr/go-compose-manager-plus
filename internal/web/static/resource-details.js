@@ -213,6 +213,16 @@
         : undefined,
     };
   });
+  document.addEventListener('htmx:oobBeforeSwap', event => {
+    if (event.detail.target !== host()) return;
+    const current = drawer();
+    const replacement = event.detail.fragment.querySelector('[data-resource-details]');
+    if (current?.querySelector('[data-activation-form].htmx-request') &&
+        replacement?.querySelector('[data-activation-notice]') &&
+        current.dataset.resourceKey === replacement.dataset.resourceKey) {
+      replacement.dataset.selectedTab = current.dataset.selectedTab;
+    }
+  });
   document.addEventListener('htmx:afterSwap', event => {
     if (event.detail.target?.id === 'update-result-opened') {
       if (resultRestoreFocus) {
