@@ -343,8 +343,9 @@ test('first login forces password setup before protected dashboard and works on 
     await expect(projectDetails).toContainText('Docker status unavailable');
     await projectDetails.getByRole('button', { name: 'Activate' }).click();
     await expect(page).toHaveURL(/\/projects$/);
-    await expect(page.getByRole('status')).toContainText('No Compose operation was performed');
+    await expect(projectDetails.locator('[data-activation-notice]')).toContainText('No Compose operation was performed');
     await expect(projectRow).toContainText('Active');
+    await page.keyboard.press('Escape');
     await page.getByRole('link', { name: 'Overview', exact: true }).click();
     await page.getByRole('button', { name: 'Refresh Docker status' }).click();
     await expect(page).toHaveURL(/\/projects\?runtime=1#projects-list-title$/);

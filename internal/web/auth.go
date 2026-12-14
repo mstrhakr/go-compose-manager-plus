@@ -596,6 +596,10 @@ func (server *authServer) workspaceContent(w http.ResponseWriter, r *http.Reques
 	if historyError != "" {
 		pageError = strings.TrimSpace(pageError + " " + historyError)
 	}
+	notice := server.manager.SessionManager().PopString(r.Context(), "discovery_notice")
+	if details != nil && r.Method == http.MethodPost && r.URL.Path == "/discovery/activate" {
+		details.ActivationNotice = notice
+	}
 	inventoryReady := view == "observability" && runtimeState == "Snapshot"
 	inventoryURL := ""
 	inventoryRefreshURL := ""
@@ -632,7 +636,7 @@ func (server *authServer) workspaceContent(w http.ResponseWriter, r *http.Reques
 		},
 		ResourceDetails: details,
 		Error:           pageError,
-		Notice:          server.manager.SessionManager().PopString(r.Context(), "discovery_notice")})
+		Notice:          notice})
 }
 
 func validContainerID(value string) bool {

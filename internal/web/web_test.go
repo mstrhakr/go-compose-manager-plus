@@ -299,6 +299,38 @@ func TestDiscoveryAuthenticatedFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	token = tokenFromBody(t, response.Body.String())
+	postActivation := func(path, inventoryContext string) *httptest.ResponseRecorder {
+		t.Helper()
+		values := url.Values{
+			"csrf_token": {token}, "path": {path}, "inventory_context": {inventoryContext}, "tab": {"configuration"},
+		}
+		request := httptest.NewRequest(http.MethodPost, testOrigin+"/discovery/activate", strings.NewReader(values.Encode()))
+		request.RemoteAddr = "127.0.0.1:23456"
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.Header.Set("Origin", testOrigin)
+		request.Header.Set("HX-Request", "true")
+		for _, cookie := range cookies {
+			request.AddCookie(cookie)
+		}
+		result := httptest.NewRecorder()
+		handler.ServeHTTP(result, request)
+		collectCookies(cookies, result)
+		return result
+	}
+	response = postActivation(later, "/projects")
+	if response.Code != http.StatusUnprocessableEntity || response.Header().Get("Location") != "" {
+		t.Fatalf("unregistered activation = %d, location %q: %s", response.Code, response.Header().Get("Location"), response.Body.String())
+	}
+	response = postActivation(project, "/projects?q="+url.QueryEscape(filepath.Base(project))+"&sort=name-desc")
+	if response.Code != http.StatusOK || response.Header().Get("Location") != "" ||
+		!strings.Contains(response.Body.String(), `data-selected-tab="configuration"`) ||
+		!strings.Contains(response.Body.String(), `data-activation-notice`) ||
+		!strings.Contains(response.Body.String(), "No Compose operation was performed") ||
+		!strings.Contains(response.Body.String(), "Active") ||
+		!strings.Contains(response.Body.String(), `value="name-desc" selected`) ||
+		strings.Contains(response.Body.String(), `action="/discovery/activate"`) {
+		t.Fatalf("dynamic activation response = %d: %s", response.Code, response.Body.String())
+	}
 	response = perform(handler, http.MethodPost, "/discovery/activate", url.Values{"path": {project}}, cookies, token)
 	if response.Code != http.StatusSeeOther {
 		t.Fatalf("activation = %d", response.Code)

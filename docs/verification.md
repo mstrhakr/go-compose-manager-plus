@@ -3582,3 +3582,16 @@ passed across Chromium, Firefox, WebKit and mobile Chromium. A separate local
 multi-drawer synchronization case; the edited browser script and that test were
 unchanged. The hosted browser check passed, but this local Firefox result remains
 unresolved. Authenticated live-Docker verification was not performed.
+## Dynamic stack activation (LIVE-014)
+
+The activation slice updates the selected drawer and project inventory without
+document navigation, retaining the selected tab and reporting uncertain
+interrupted requests. Synthetic browser fixtures exercised success, refusal,
+keyboard/touch, focus restoration and drawer closure/refresh races on desktop
+and mobile Chromium; Firefox and WebKit exercised the success/refusal flow and
+both interruption races. Screenshots
+were reviewed on desktop and mobile in light and dark themes. These fixtures
+do not verify the SQLite-backed handler or live Docker. The authenticated Go
+integration regression and full application gate require hosted CI; local
+SQLite-backed tests were not run. Ordinary signed-in page navigation still
+reloads, so this is not app-wide LIVE-014 verification.

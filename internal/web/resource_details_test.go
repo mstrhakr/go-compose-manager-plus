@@ -238,6 +238,24 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 	base.Filters, base.Projects, _ = filterInventory("projects", nil, []projectView{project}, nil)
 	base.ProjectList = projectInventoryList(base.Projects, base.Filters.Total, base.RuntimeState)
 	save("projects", "page", base)
+	inactive := project
+	inactive.Active = false
+	inactiveDetails := stackDetails(inactive, nil, notice)
+	inactiveDetails.Activation = &resourceDetailActivation{Path: inactive.Path, CSRFToken: "synthetic-csrf-token"}
+	inactiveDetails.Updates, inactiveDetails.ManualUpdate = stack.Updates, stack.ManualUpdate
+	save("stack-inactive", "resource-details", inactiveDetails)
+	base.Filters, base.Projects, _ = filterInventory("projects", nil, []projectView{inactive}, nil)
+	base.ProjectList = projectInventoryList(base.Projects, base.Filters.Total, base.RuntimeState)
+	save("projects-inactive", "page", base)
+	base.Filters, base.Projects, _ = filterInventory("projects", nil, []projectView{project}, nil)
+	base.ProjectList = projectInventoryList(base.Projects, base.Filters.Total, base.RuntimeState)
+	activeDetails := *stack
+	activeDetails.ActivationNotice = "Project activated. No Compose operation was performed."
+	activeDetails.SelectedTab = "configuration"
+	base.ResourceDetails = &activeDetails
+	base.Notice = activeDetails.ActivationNotice
+	save("projects-activated", "page", base)
+	base.Notice = notice
 	base.ResourceDetails = stack
 	save("projects-selected", "page", base)
 	base.ResourceDetails = selectedStack
