@@ -1098,12 +1098,11 @@ taxonomy remains to be refined. UPD-034 separately owns the approved
 persistent Update-completion notification.
 
 Keep Activity entries after notification dismissal for up to 30 days by
-default, with a configurable retention duration and a size limit to protect
-storage. The retention setting is application-wide. Its bounds, the
-size-limit mechanism and behavior under pressure remain to be refined. This
-does not shorten UPD-034's
-until-dismissed notification protection or extend the separate job/result
-retention window.
+default, with an application-wide configurable retention duration and a limit
+of 10,000 entries. The duration's bounds, whether the entry limit is
+configurable, any additional byte limit, and behavior under pressure remain to
+be refined. This does not shorten UPD-034's until-dismissed notification
+protection or extend the separate job/result retention window.
 
 While using the app, present a brief popup for a new notification and an unread
 badge on Activity. Provide a small top-right unread-notification button
@@ -1147,6 +1146,7 @@ top-right button for viewing and opening unread notifications from anywhere.
 The owner selected marking an unread notification read when it is opened.
 The owner selected a 30-day starting Activity-history window with a storage
 limit and requested that the duration be configurable application-wide.
+On 2026-12-14 the owner selected a 10,000-entry limit.
 The owner also selected cancellation of waiting jobs from Queue with
 confirmation, Pause and Resume controls for the shared queue, and Move to top
 for waiting jobs. The owner selected the already-approved warned Force stop
