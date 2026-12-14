@@ -7,6 +7,11 @@ existing message. The previously excluded action-output regression passed in
 Chromium and mobile Chromium using synthetic fixtures. This does not add
 live-Docker or SQLite-backed Go test evidence.
 
+WebKit CI later exposed CSP warnings caused by Playwright's own screenshot
+stylesheet injection. Captures are now limited to Chromium, while WebKit still
+checks the same interactions, geometry and CSP errors. The two affected tests
+passed locally in both WebKit and Chromium with synthetic fixtures.
+
 ## Migration Fixture Follow-up
 
 PR CI found two migration fixtures that retained the v19 result-view table

@@ -108,7 +108,9 @@ test('Overview Update progress opens the exact result and records only a visible
       await page.emulateMedia({ colorScheme: theme });
       expect(await overview.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
       expect((await overview.getByRole('link').boundingBox()).height).toBeGreaterThanOrEqual(44);
-      await page.screenshot({ path: `test-results/overview-update-${testInfo.project.name}-${width}-${theme}.png` });
+      if (testInfo.project.name === 'chromium') {
+        await page.screenshot({ path: `test-results/overview-update-${testInfo.project.name}-${width}-${theme}.png` });
+      }
     }
   }
   state = 'failed';
@@ -118,7 +120,9 @@ test('Overview Update progress opens the exact result and records only a visible
   state = 'unknown';
   await expect(overview).toContainText('Outcome unknown');
   expect(opened).toBe(0);
-  await page.screenshot({ path: `test-results/overview-update-${testInfo.project.name}-unknown.png` });
+  if (testInfo.project.name === 'chromium') {
+    await page.screenshot({ path: `test-results/overview-update-${testInfo.project.name}-unknown.png` });
+  }
   const [request] = await Promise.all([
     page.waitForRequest(request => {
       const url = new URL(request.url());
@@ -218,7 +222,9 @@ test('Queue Update progress follows exact jobs and preserves outcome semantics',
       await page.emulateMedia({ colorScheme: theme });
       expect(await queue.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
       expect(await update.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-      await page.screenshot({ path: `test-results/queue-progress-${testInfo.project.name}-${width}-${theme}.png` });
+      if (testInfo.project.name === 'chromium') {
+        await page.screenshot({ path: `test-results/queue-progress-${testInfo.project.name}-${width}-${theme}.png` });
+      }
     }
   }
   state = 'activity-list-unavailable';
