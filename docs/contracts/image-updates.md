@@ -1048,7 +1048,8 @@ result is opened rather than immediately returning to a neutral state. Also
 retain distinct succeeded, failed or unknown outcome indicators until their
 results are opened; an unknown outcome is not success or failure. Opening a
 result does not itself resume a safety-paused queue or acknowledge an uncertain
-outcome for recovery purposes.
+outcome for recovery purposes. Selecting an Update progress or result indicator
+in Overview opens the relevant job details in the stack's Updates tab.
 
 The result shows detailed per-service outcomes and reasons, including image
 preparation and services applied or skipped, based on evidence actually
@@ -1091,7 +1092,8 @@ the approach across supported queued actions, not just Update, and selected
 holding the last progress value with a Failed status when an action fails.
 The owner selected retaining a stack Overview indicator for a partially
 applied Update until its result is opened, and the same persistence for
-distinct succeeded, failed and unknown outcomes.
+distinct succeeded, failed and unknown outcomes. The owner selected opening
+the relevant job in the stack's Updates tab from the Overview indicator.
 
 **Source provenance:** Direct standalone owner decision. This refines the
 presentation of the approved manual Update workflow, not its execution effects.
