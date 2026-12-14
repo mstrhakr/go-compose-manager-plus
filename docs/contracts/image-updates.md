@@ -1034,12 +1034,15 @@ versus known work items, not elapsed time or bytes. Show indeterminate progress
 until the item count is known; if additional work becomes known, adjust the
 total even if the percentage moves backward. Where simple to implement, use
 actual available progress within an item to advance between completed-item
-steps. When an active item has no reported progress, estimate its partial
-progress using recent durations grouped by work type, with a fallback for
+steps. Count each distinct image preparation once, plus one Compose
+application item when eligible targets are known; safety checks are part of
+the active phase rather than separate items. When an active item has no
+reported progress, estimate its partial progress using recent durations
+grouped by work type, with a fallback for
 groups without history. Hold back the final 5-10% of that item's share until
 it finishes and identify estimated progress as such. Actual reported progress
-takes precedence over the estimate. The precise item boundaries, history size,
-fallback pace and buffer within that range remain to be refined. Do not equate
+takes precedence over the estimate. History size, fallback pace and buffer
+within that range remain to be refined. Do not equate
 100% with a successful outcome.
 
 When an Update finishes with some services updated and others skipped or
@@ -1096,6 +1099,8 @@ owner selected an estimate paced by recent timing history grouped by work type,
 with a 5-10% item-share buffer until completion. The owner selected sharing
 the approach across supported queued actions, not just Update, and selected
 holding the last progress value with a Failed status when an action fails.
+The owner selected one work item per distinct image preparation plus one
+Compose application item when eligible targets are known.
 The owner selected retaining a stack Overview indicator for a partially
 applied Update until its result is opened, and the same persistence for
 distinct succeeded, failed and unknown outcomes. The owner selected opening
