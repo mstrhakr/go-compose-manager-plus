@@ -140,12 +140,14 @@ test('Overview Update progress opens the exact result and records only a visible
   await expect(page.locator('#update-result-opened')).toContainText('Recovery pauses are unchanged');
   await expect(page.locator('#update-result-opened [role="status"]')).toBeFocused();
   expect(opened).toBe(2);
+  const previousDrawer = await page.locator('#resource-details').elementHandle();
   const [refresh] = await Promise.all([
     page.waitForRequest(request => new URL(request.url()).pathname === '/projects'),
     page.getByRole('link', { name: 'Refresh details', exact: true }).click(),
   ]);
   expect(new URL(refresh.url()).searchParams.get('job_id')).toBe('a'.repeat(32));
   expect(new URL(refresh.url()).searchParams.get('tab')).toBe('updates');
+  await page.waitForFunction(drawer => !drawer.isConnected, previousDrawer);
   await expect(page.getByRole('tab', { name: 'Updates', exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('tab', { name: 'Updates', exact: true }).focus();
   await page.keyboard.press('Home');
