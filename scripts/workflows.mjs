@@ -9,6 +9,27 @@ export function workflowErrors(workflow, filename = '') {
   };
   if (filename === 'publish.yml' && !workflow.jobs?.binaries?.environment) errors.push('binary publication missing approval environment');
   if (filename === 'image.yml' && !workflow.jobs?.publish?.environment) errors.push('image publication missing approval environment');
+  if (filename === 'container.yml') {
+    const producer = workflow.on?.workflow_run;
+    if (!producer?.workflows?.includes('CI') || !producer.types?.includes('completed')) errors.push('dev image publication must follow completed CI');
+    const confirmation = workflow.on?.workflow_dispatch?.inputs?.confirm_publication;
+    if (confirmation?.type !== 'boolean' || confirmation.required !== true || confirmation.default !== false) errors.push('manual dev publication requires explicit confirmation');
+    const source = workflow.jobs?.source;
+    const condition = (source?.if ?? '').replace(/\s+/g, ' ').trim();
+    const trustedCondition = "vars.PUBLISH_CONTAINER == 'true' && " +
+      "((github.event_name == 'workflow_dispatch' && inputs.confirm_publication && github.ref == 'refs/heads/main') || " +
+      "(github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && " +
+      "github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && " +
+      'github.event.workflow_run.head_repository.full_name == github.repository))';
+    if (condition !== trustedCondition) {
+      errors.push('dev image publication must be opt-in and limited to trusted main events');
+    }
+    const script = source?.steps?.find(step => step.id === 'source')?.run ?? '';
+    if (!script.includes('sha!==current') || !script.includes('hasSuccessfulMainPushCI(result.workflow_runs,sha,repo)')) {
+      errors.push('manual dev publication must validate current main and successful exact-source CI');
+    }
+    if (workflow.jobs?.publish?.needs !== 'source') errors.push('dev image build must depend on source validation');
+  }
   if (filename === 'pages.yml') {
     const producer = workflow.on?.workflow_run;
     if (!producer?.workflows?.includes('CI') || !producer.types?.includes('completed')) errors.push('documentation publication must follow completed CI');

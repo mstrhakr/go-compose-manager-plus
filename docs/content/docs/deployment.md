@@ -80,6 +80,11 @@ PR runs or arbitrary artifacts. A read-only job builds/scans/smoke-tests; a
 separate job loads and pushes the image without executing it; a separate OIDC
 job attests its digest. Initial images are Linux x64. No Docker socket is
 exposed to the scanner; its image is digest-pinned.</p>
+<p>To publish the current main revision explicitly, run
+<code>gh workflow run container.yml --ref main -f confirm_publication=true</code>.
+Publishing must be enabled, and a successful main-push CI run for that exact
+current revision is required. The same build, scan, smoke test and attestation
+apply; the request does not accept an arbitrary source revision.</p>
 <p>Registry names are lowercase. Dev uses <code>dev</code> and
 <code>sha-FULL_COMMIT_SHA</code>; beta/RC use their exact version tags plus
 <code>beta</code>/<code>rc</code>; only normal moves <code>latest</code>.
