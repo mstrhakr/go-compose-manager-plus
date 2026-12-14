@@ -99,20 +99,22 @@ func (s *Store) UpdateProgressSnapshot(ctx context.Context, id string, output up
 	}
 	// Serialize publication with Finish/RecoverInterrupted, and reject older
 	// overlapping reads even when additional discovered work lowers progress.
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: job.State != Running})
 	if err != nil {
 		return Job{}, UpdateProgress{}, fmt.Errorf("begin Update progress publication: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	data, err := json.Marshal(progress)
-	if err != nil {
-		return Job{}, UpdateProgress{}, fmt.Errorf("encode aggregate Update progress: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE update_overview SET progress = ?, displayed_at_ns = ?
+	if job.State == Running {
+		data, err := json.Marshal(progress)
+		if err != nil {
+			return Job{}, UpdateProgress{}, fmt.Errorf("encode aggregate Update progress: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE update_overview SET progress = ?, displayed_at_ns = ?
 		WHERE job_id = ? AND displayed_at_ns < ? AND EXISTS (
 			SELECT 1 FROM action_jobs WHERE id = ? AND state = 'running')`,
-		data, now.UnixNano(), id, now.UnixNano(), id); err != nil {
-		return Job{}, UpdateProgress{}, fmt.Errorf("retain displayed Update progress: %w", err)
+			data, now.UnixNano(), id, now.UnixNano(), id); err != nil {
+			return Job{}, UpdateProgress{}, fmt.Errorf("retain displayed Update progress: %w", err)
+		}
 	}
 	current, err := scanJob(tx.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM action_jobs WHERE id = ?`, id))
 	if err != nil {
