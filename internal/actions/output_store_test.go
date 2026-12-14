@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -125,6 +126,57 @@ func TestOutputStoreBoundsAndPersistsWorkDurations(t *testing.T) {
 	}
 	if _, err := reopened.RecentWorkDurations(t.Context(), "unknown"); err == nil {
 		t.Fatal("invalid work kind accepted")
+	}
+}
+
+func TestOutputStoreRetainsFailedWorkEstimateAcrossReopen(t *testing.T) {
+	dir := t.TempDir()
+	store := openTestOutputStore(t, dir)
+	job := outputJob("estimate")
+	if err := store.Start(t.Context(), job); err != nil {
+		t.Fatal(err)
+	}
+	sample := &WorkProgress{LastFinished: "image_pull", DurationNS: int64(20 * time.Second), Succeeded: true}
+	if err := store.WriteWorkProgress(t.Context(), job.ID, []byte("{}\n"), sample, true); err != nil {
+		t.Fatal(err)
+	}
+	processor, err := NewProgressProcessor(t.Context(), store, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	processor.workPlan(1)
+	processor.workStart("image_pull")
+	processor.workFinish(false, true)
+	if err := processor.Finish(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := processor.Wait(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened := openTestOutputStore(t, dir)
+	output, err := reopened.Read(t.Context(), job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var last ProgressRecord
+	for _, line := range bytes.Split(bytes.TrimSpace(output.Data), []byte("\n")) {
+		var record ProgressRecord
+		if err := json.Unmarshal(line, &record); err != nil {
+			t.Fatal(err)
+		}
+		if record.Work != nil {
+			last = record
+		}
+	}
+	if last.Work == nil || last.Work.FinishedKnown == nil || !*last.Work.FinishedKnown ||
+		last.Work.EstimateNS != int64(20*time.Second) {
+		t.Fatalf("reopened work estimate = %+v", last.Work)
+	}
+	if _, err := EstimateUpdateWork(last.Work, Failed, time.Now()); !errors.Is(err, ErrWorkEstimateUnavailable) {
+		t.Fatalf("missing last displayed value after reopen was not reported: %v", err)
 	}
 }
 

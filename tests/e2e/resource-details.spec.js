@@ -519,6 +519,8 @@ test('Update work breakdown remains readable across viewports', async ({ page },
   const output = page.locator('#action-output');
   await expect(output).toContainText('1 succeeded of 3 currently known work items');
   await expect(output).toContainText('Current work: preparing an image.');
+  await expect(output.getByLabel('Overall Update progress')).toHaveAttribute('value', '48');
+  await expect(output).toContainText('48% estimated');
   for (const [name, size] of [
     ['desktop', { width: 1440, height: 900 }],
     ['compact', { width: 390, height: 844 }],
@@ -562,8 +564,8 @@ test('stack output displays independent progress and stops polling after complet
   await dialog.getByRole('tab', { name: 'Updates', exact: true }).click();
   const output = page.locator('#action-output');
   await expect(output).toContainText('Synthetic progress preview only.');
-  await expect(output.locator('progress')).toHaveAttribute('value', '42');
-  await expect(output.locator('.action-output-progress span')).toHaveCSS('white-space', 'nowrap');
+  await expect(output.locator('.action-output-resource progress')).toHaveAttribute('value', '42');
+  await expect(output.locator('.action-output-resource .action-output-progress span')).toHaveCSS('white-space', 'nowrap');
   await expect(output).toHaveAttribute('hx-trigger', 'every 2s');
   expect(outputRequests).toBe(1);
   if (testInfo.project.name === 'chromium') {
@@ -580,7 +582,7 @@ test('stack output displays independent progress and stops polling after complet
   await expect(output).toContainText('Succeeded');
   await expect(output).toContainText('Applied services: web');
   await expect(output).toContainText('worker: mixed replicas');
-  await expect(output.locator('progress')).toHaveAttribute('value', '100');
+  await expect(output.locator('.action-output-resource progress')).toHaveAttribute('value', '100');
   const completedResource = output.locator('[data-output-resource]');
   await expect(completedResource).not.toHaveAttribute('open');
   await expect(completedResource.locator('summary')).toBeFocused();
@@ -594,7 +596,7 @@ test('stack output displays independent progress and stops polling after complet
   expect(outputRequests).toBe(2);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-  await expect(output.locator('progress')).toBeVisible();
+  await expect(output.locator('.action-output-resource progress')).toBeVisible();
   if (testInfo.project.name === 'chromium') {
     for (const theme of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme: theme });

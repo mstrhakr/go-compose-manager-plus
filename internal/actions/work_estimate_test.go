@@ -7,6 +7,74 @@ import (
 	"time"
 )
 
+func TestEstimateUpdateWorkUsesKnownItems(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 20, 0, time.UTC)
+	known, uncertain := true, false
+	tests := []struct {
+		name  string
+		work  *WorkProgress
+		state State
+		want  WorkEstimate
+	}{
+		{"not planned", nil, Running, WorkEstimate{}},
+		{"zero work", &WorkProgress{}, Running, WorkEstimate{}},
+		{"active halfway", &WorkProgress{Known: 2, Completed: 1, Active: "image_pull",
+			ActiveSince: now.Add(-10 * time.Second), EstimateNS: int64(20 * time.Second)}, Running,
+			WorkEstimate{Determinate: true, Percent: 72, Estimated: true}},
+		{"active capped", &WorkProgress{Known: 1, Active: "image_pull",
+			ActiveSince: now.Add(-time.Hour), EstimateNS: int64(20 * time.Second)}, Running,
+			WorkEstimate{Determinate: true, Percent: 90, Estimated: true}},
+		{"known failed", &WorkProgress{Known: 2, Completed: 1, Failed: 1, LastFinished: "compose_apply",
+			FinishedKnown: &known, DurationNS: int64(10 * time.Second), EstimateNS: int64(20 * time.Second)}, Running,
+			WorkEstimate{Determinate: true, Percent: 72, Estimated: true}},
+		{"uncertain after earlier failure", &WorkProgress{Known: 3, Completed: 1, Failed: 1, LastFinished: "compose_apply",
+			FinishedKnown: &uncertain, DurationNS: int64(10 * time.Second), EstimateNS: int64(20 * time.Second)}, Running,
+			WorkEstimate{Determinate: true, Percent: 81, Estimated: true}},
+		{"finished is not outcome", &WorkProgress{Known: 2, Completed: 1, Failed: 1,
+			LastFinished: "compose_apply", Succeeded: true}, Partial,
+			WorkEstimate{Determinate: true, Percent: 100}},
+		{"discovery can lower progress", &WorkProgress{Known: 3, Completed: 1}, Running,
+			WorkEstimate{Determinate: true, Percent: 33}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := EstimateUpdateWork(tt.work, tt.state, now)
+			if err != nil || got != tt.want {
+				t.Fatalf("got %+v, %v; want %+v", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestEstimateUpdateWorkDoesNotInventMissingEvidence(t *testing.T) {
+	now := time.Now()
+	for _, work := range []*WorkProgress{
+		{Known: 1, Active: "image_pull", ActiveSince: now.Add(-time.Second)},
+		{Known: 1, Active: "image_pull", ActiveSince: now.Add(time.Second), EstimateNS: int64(time.Second)},
+		{Known: 1, Failed: 1, LastFinished: "image_pull", EstimateNS: int64(time.Second)},
+	} {
+		if _, err := EstimateUpdateWork(work, Running, now); !errors.Is(err, ErrWorkEstimateUnavailable) {
+			t.Errorf("missing evidence was not reported: %+v, %v", work, err)
+		}
+	}
+	active := &WorkProgress{Known: 1, Active: "image_pull", ActiveSince: now, EstimateNS: int64(time.Second)}
+	if _, err := EstimateUpdateWork(active, Unknown, now.Add(time.Hour)); !errors.Is(err, ErrWorkEstimateUnavailable) {
+		t.Fatalf("interrupted active work continued estimating: %v", err)
+	}
+}
+
+func TestFailedWorkEstimateIsUnavailableWithoutLastDisplayedValue(t *testing.T) {
+	now := time.Now()
+	known := true
+	work := &WorkProgress{Known: 2, Completed: 1, Failed: 1, LastFinished: "image_pull",
+		FinishedKnown: &known, DurationNS: int64(5 * time.Second), EstimateNS: int64(20 * time.Second)}
+	for _, state := range []State{Failed, Unknown} {
+		if _, err := EstimateUpdateWork(work, state, now); !errors.Is(err, ErrWorkEstimateUnavailable) {
+			t.Fatalf("missing last displayed value for %s was not reported: %v", state, err)
+		}
+	}
+}
+
 func TestWorkDurationEstimateUsesTypeHistoryAndFallback(t *testing.T) {
 	tests := []struct {
 		kind    string
@@ -89,5 +157,29 @@ func TestWorkEstimateHistoryFailureMarksOutputUnavailable(t *testing.T) {
 	}
 	if !store.unavailable {
 		t.Fatal("timing history failure did not mark output unavailable")
+	}
+}
+
+func TestWorkDiscoveryCountsEarlierFailedWork(t *testing.T) {
+	store := &progressStoreFixture{}
+	processor, err := NewProgressProcessor(t.Context(), store, "job")
+	if err != nil {
+		t.Fatal(err)
+	}
+	processor.workPlan(1)
+	processor.workStart("image_pull")
+	processor.workFinish(false, true)
+	processor.workDiscover()
+	processor.Close()
+	if err := processor.Wait(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var last ProgressRecord
+	if err := json.Unmarshal(store.history[len(store.history)-1], &last); err != nil {
+		t.Fatal(err)
+	}
+	estimate, err := EstimateUpdateWork(last.Work, Running, time.Now())
+	if err != nil || estimate != (WorkEstimate{Determinate: true, Percent: 50}) {
+		t.Fatalf("newly discovered work = %+v, snapshot %+v, error %v", estimate, last.Work, err)
 	}
 }

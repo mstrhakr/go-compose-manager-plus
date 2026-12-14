@@ -9,29 +9,33 @@ Update jobs through the existing asynchronous progress processor.
 - Focused non-SQLite tests exercised shared image deduplication, failed
   preparation, discovery of application work and an uncertain application.
   The progress processor and these cases also passed under `go test -race`.
-- These records do not yet provide aggregate percentages, timing-history
-  estimates or Overview indicators. SQLite-backed tests, full `make check`
-  and live-Docker verification were not run.
 - A follow-up added bounded timing-history persistence: successful samples are
   grouped by work type and limited to 20 per type. The asynchronous producer's
   sample selection passed a focused race test. Migration, database retention
   and restart regressions were added but not run locally under the SQLite test
-  restriction; estimates have not yet been connected to these samples.
+  restriction.
 - The asynchronous progress writer now persists a fixed timing estimate for
   each active work phase, using the median of its recent successful samples.
   With no samples it uses provisional per-type paces of 2 seconds for local
   image checks, 1 minute for pulls and 30 seconds for Compose application.
   Focused non-SQLite race tests cover stable estimates and history-read
-  failures; these estimates are not yet displayed as overall percentages.
+  failures.
 - The Updates detail view now displays the latest retained work counts and
   phase, distinguishing an interrupted job's last recorded work and reporting
-  unavailable work data. Focused non-SQLite web race tests and synthetic
-  desktop/mobile Chromium checks passed. The browser test server initialized
-  SQLite; synthetic browser data does not verify live Docker or persistence.
-  A pre-change browser regression test failed on an existing mismatch in its
-  refresh-error text assertion. Overall percentages and Overview indicators
-  remain unimplemented. Hugo built the updated user guide into an isolated
-  session directory; full `make check` was not run under the SQLite restriction.
+  unavailable work data. It also shows an estimated aggregate percentage with
+  a 10% active-item holdback. Failed and unknown outcomes show progress as
+  unavailable because the last displayed value is not yet retained; the
+  approved failure-freeze behavior remains outstanding. Per-resource layer
+  progress is not assumed to be progress for a whole work item.
+  Focused non-SQLite race tests covered
+  estimates, failure, uncertainty and discovery; synthetic desktop/mobile
+  Chromium checks passed. The browser test server initialized SQLite; synthetic
+  browser data does not verify live Docker or persistence. A pre-change browser
+  regression test failed on an existing mismatch in its refresh-error text
+  assertion. Queue percentages and Overview indicators remain unimplemented.
+  A SQLite reopen regression for failed estimates was added but not run locally.
+  Contract checks and an isolated Hugo build passed. Full `make check` and
+  live-Docker verification were not run.
 
 ## RES-010 Same-Path Manual Update Gate
 

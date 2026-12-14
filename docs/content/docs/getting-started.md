@@ -161,8 +161,10 @@ the cause and review action status after restarting.</p>
 per-resource progress and its final outcome while the drawer remains open.
 When retained, the Update work breakdown also shows how many currently known
 work items succeeded or failed and which work was last recorded. The total
-can grow as work is discovered; it is not an overall percentage or a guarantee
-of success.
+can grow as work is discovered. The overall percentage may include a labeled
+timing estimate for the current work item; it can decrease when more work is
+discovered and does not guarantee success. If a reliable estimate is not
+available, the view says so.
 When available, the result lists applied and skipped services and image
 preparation status; older details may be removed under storage pressure.
 Progress snapshots are not terminal logs. Only eligible running copies are

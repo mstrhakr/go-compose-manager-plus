@@ -44,15 +44,16 @@ type ProgressRecord struct {
 // WorkProgress describes the known Update work without identifying images or
 // exposing Compose configuration. Terminal job state remains authoritative.
 type WorkProgress struct {
-	Known        int       `json:"known"`
-	Completed    int       `json:"completed"`
-	Failed       int       `json:"failed"`
-	Active       string    `json:"active,omitempty"`
-	ActiveSince  time.Time `json:"active_since,omitempty"`
-	LastFinished string    `json:"last_finished,omitempty"`
-	DurationNS   int64     `json:"duration_ns,omitempty"`
-	Succeeded    bool      `json:"succeeded,omitempty"`
-	EstimateNS   int64     `json:"estimate_ns,omitempty"`
+	Known         int       `json:"known"`
+	Completed     int       `json:"completed"`
+	Failed        int       `json:"failed"`
+	Active        string    `json:"active,omitempty"`
+	ActiveSince   time.Time `json:"active_since,omitempty"`
+	LastFinished  string    `json:"last_finished,omitempty"`
+	FinishedKnown *bool     `json:"finished_known,omitempty"`
+	DurationNS    int64     `json:"duration_ns,omitempty"`
+	Succeeded     bool      `json:"succeeded,omitempty"`
+	EstimateNS    int64     `json:"estimate_ns,omitempty"`
 }
 
 var _ api.EventProcessor = (*ProgressProcessor)(nil)
@@ -127,6 +128,7 @@ func (p *ProgressProcessor) workDiscover() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.work.Known++
+	p.work.LastFinished, p.work.FinishedKnown, p.work.DurationNS, p.work.Succeeded = "", nil, 0, false
 	p.recordWorkLocked(time.Now().UTC(), false)
 }
 
@@ -135,7 +137,7 @@ func (p *ProgressProcessor) workStart(kind string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.work.Active, p.work.ActiveSince = kind, now
-	p.work.LastFinished, p.work.DurationNS, p.work.Succeeded = "", 0, false
+	p.work.LastFinished, p.work.FinishedKnown, p.work.DurationNS, p.work.Succeeded = "", nil, 0, false
 	p.recordWorkLocked(now, false)
 }
 
@@ -144,6 +146,7 @@ func (p *ProgressProcessor) workFinish(success, finished bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.work.LastFinished = p.work.Active
+	p.work.FinishedKnown = &finished
 	p.work.DurationNS = now.Sub(p.work.ActiveSince).Nanoseconds()
 	p.work.Succeeded = success
 	if success {

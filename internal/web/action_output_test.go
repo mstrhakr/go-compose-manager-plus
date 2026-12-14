@@ -192,3 +192,37 @@ func TestUpdateWorkRendersLastRecordedPhaseForInterruptedJob(t *testing.T) {
 		t.Fatal("interrupted work was presented as current")
 	}
 }
+
+func TestActionOutputShowsUnavailableEstimateWithoutGuessing(t *testing.T) {
+	output := actions.JobOutput{
+		JobID: "job", UserID: "user", Path: "/projects/stack",
+		EngineID: "engine", ProjectName: "stack", Action: actions.Update,
+	}
+	job := actions.Job{
+		ID: output.JobID, UserID: output.UserID, Path: output.Path,
+		EngineID: output.EngineID, ProjectName: output.ProjectName,
+		Action: output.Action, State: actions.Unknown,
+	}
+	data, err := json.Marshal(actions.ProgressRecord{Kind: "work", Work: &actions.WorkProgress{
+		Known: 1, Active: "image_pull", ActiveSince: time.Now().Add(-time.Minute), EstimateNS: int64(time.Second),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	output.Data = append(data, '\n')
+	view, err := newActionOutputView(output, job, true)
+	if err != nil || view.WorkEstimate != nil || !strings.Contains(view.WorkEstimateNotice, "unavailable") {
+		t.Fatalf("interrupted estimate = %+v, %v", view, err)
+	}
+	job.State = actions.Failed
+	view, err = newActionOutputView(output, job, true)
+	if err != nil || view.WorkEstimate != nil || !strings.Contains(view.WorkEstimateNotice, "unavailable") {
+		t.Fatalf("failed estimate = %+v, %v", view, err)
+	}
+	job.State = actions.Running
+	view, err = newActionOutputView(output, job, true)
+	if err != nil || view.WorkEstimate == nil || !view.WorkEstimate.Determinate ||
+		view.WorkEstimate.Percent != 90 || !view.WorkEstimate.Estimated {
+		t.Fatalf("running estimate = %+v, %v", view, err)
+	}
+}

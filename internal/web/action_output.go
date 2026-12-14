@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/mstrhakr/go-compose-manager-plus/internal/actions"
 )
@@ -29,6 +30,8 @@ type actionOutputView struct {
 	Work               *actions.WorkProgress
 	WorkNotice         string
 	WorkActive         bool
+	WorkEstimate       *actions.WorkEstimate
+	WorkEstimateNotice string
 }
 
 type updateResultView struct {
@@ -250,6 +253,17 @@ func newActionOutputView(output actions.JobOutput, job actions.Job, hasJob bool)
 				view.WorkNotice = "Update work breakdown has not been recorded or is no longer available."
 			}
 			view.WorkActive = job.State == actions.Running
+			if view.Work != nil {
+				estimate, estimateErr := actions.EstimateUpdateWork(view.Work, job.State, time.Now())
+				switch {
+				case errors.Is(estimateErr, actions.ErrWorkEstimateUnavailable):
+					view.WorkEstimateNotice = "Overall Update progress is unavailable."
+				case estimateErr != nil:
+					return actionOutputView{}, fmt.Errorf("calculate Update progress: %w", estimateErr)
+				default:
+					view.WorkEstimate = &estimate
+				}
+			}
 		}
 	}
 	if !view.HasOutput && view.Notice == "" {

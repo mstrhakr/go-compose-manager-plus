@@ -2,9 +2,66 @@ package actions
 
 import (
 	"errors"
+	"math"
 	"sort"
 	"time"
 )
+
+var ErrWorkEstimateUnavailable = errors.New("work estimate is unavailable")
+
+type WorkEstimate struct {
+	Determinate bool
+	Percent     int
+	Estimated   bool
+}
+
+// EstimateUpdateWork calculates progress from a retained work snapshot. The
+// job's state remains the authority for its outcome.
+func EstimateUpdateWork(work *WorkProgress, state State, now time.Time) (WorkEstimate, error) {
+	if work == nil || work.Known == 0 && work.Completed == 0 && work.Failed == 0 && work.Active == "" {
+		return WorkEstimate{}, nil
+	}
+	if state == Failed || state == Unknown {
+		return WorkEstimate{}, ErrWorkEstimateUnavailable
+	}
+	if work.Known < 1 || work.Completed < 0 || work.Failed < 0 ||
+		work.Failed > work.Known || work.Completed > work.Known-work.Failed {
+		return WorkEstimate{}, errors.New("invalid Update work counts")
+	}
+	finished := work.Completed + work.Failed
+	fraction := 0.0
+	estimated := false
+	switch {
+	case work.Active != "":
+		if !validWorkKind(work.Active) || finished >= work.Known {
+			return WorkEstimate{}, errors.New("invalid active Update work")
+		}
+		if state != Running || work.ActiveSince.IsZero() || now.Before(work.ActiveSince) || work.EstimateNS <= 0 {
+			return WorkEstimate{}, ErrWorkEstimateUnavailable
+		}
+		fraction = math.Min(float64(now.Sub(work.ActiveSince))/float64(work.EstimateNS), 1) * 0.9
+		estimated = true
+	case work.LastFinished != "" && !work.Succeeded:
+		if !validWorkKind(work.LastFinished) || work.FinishedKnown == nil || work.DurationNS < 0 || work.EstimateNS <= 0 {
+			return WorkEstimate{}, ErrWorkEstimateUnavailable
+		}
+		if *work.FinishedKnown {
+			if work.Failed == 0 {
+				return WorkEstimate{}, errors.New("invalid finished Update work")
+			}
+			finished--
+		} else if finished >= work.Known {
+			return WorkEstimate{}, errors.New("invalid uncertain Update work")
+		}
+		fraction = math.Min(float64(work.DurationNS)/float64(work.EstimateNS), 1) * 0.9
+		estimated = true
+	}
+	return WorkEstimate{
+		Determinate: true,
+		Percent:     int((float64(finished) + fraction) / float64(work.Known) * 100),
+		Estimated:   estimated,
+	}, nil
+}
 
 func workDurationEstimate(kind string, samples []time.Duration) (time.Duration, error) {
 	var fallback time.Duration
