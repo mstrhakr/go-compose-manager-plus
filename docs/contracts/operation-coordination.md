@@ -277,7 +277,9 @@ finished versus known work items rather than averaging independent resource
 totals, and includes a labeled historical-timing estimate for items without
 reported progress. The owner selected the same overall-progress approach for
 other supported queued actions as they are added. This does not authorize
-those actions; exact item boundaries and timing details remain to refine.
+those actions. If an action fails, retain its last progress value and show
+Failed rather than advancing to 100% just because the attempt ended. Exact
+item boundaries and timing details remain to refine.
 
 **Approval:** On 2026-11-25 the owner selected bounded replay during the job
 and after completion, with an indication of truncation, then selected a

@@ -1079,7 +1079,8 @@ finished versus known items for the aggregate and, if simple, using actual
 item-level progress between steps. For items without reported progress, the
 owner selected an estimate paced by recent timing history grouped by work type,
 with a 5-10% item-share buffer until completion. The owner selected sharing
-the approach across supported queued actions, not just Update.
+the approach across supported queued actions, not just Update, and selected
+holding the last progress value with a Failed status when an action fails.
 
 **Source provenance:** Direct standalone owner decision. This refines the
 presentation of the approved manual Update workflow, not its execution effects.
