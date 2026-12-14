@@ -126,6 +126,9 @@ test('dev image workflow requires confirmed, validated current-main source', asy
   assert.ok(workflowErrors(unsafe, 'container.yml').some(error => error.includes('explicit confirmation')));
   assert.ok(workflowErrors(unsafe, 'container.yml').some(error => error.includes('trusted main events')));
   assert.ok(workflowErrors(unsafe, 'container.yml').some(error => error.includes('successful exact-source CI')));
+  const negated = structuredClone(image);
+  negated.jobs.source.if = negated.jobs.source.if.replace('inputs.confirm_publication', '!inputs.confirm_publication');
+  assert.ok(workflowErrors(negated, 'container.yml').some(error => error.includes('trusted main events')));
 });
 
 test('repository setup preserves existing template status', () => {

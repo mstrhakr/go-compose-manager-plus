@@ -15,16 +15,13 @@ export function workflowErrors(workflow, filename = '') {
     const confirmation = workflow.on?.workflow_dispatch?.inputs?.confirm_publication;
     if (confirmation?.type !== 'boolean' || confirmation.required !== true || confirmation.default !== false) errors.push('manual dev publication requires explicit confirmation');
     const source = workflow.jobs?.source;
-    const condition = source?.if ?? '';
-    if (!condition.includes("vars.PUBLISH_CONTAINER == 'true'") ||
-        !condition.includes("github.event_name == 'workflow_dispatch'") ||
-        !condition.includes('inputs.confirm_publication') ||
-        !condition.includes("github.ref == 'refs/heads/main'") ||
-        !condition.includes("github.event_name == 'workflow_run'") ||
-        !condition.includes("github.event.workflow_run.conclusion == 'success'") ||
-        !condition.includes("github.event.workflow_run.event == 'push'") ||
-        !condition.includes("github.event.workflow_run.head_branch == 'main'") ||
-        !condition.includes('github.event.workflow_run.head_repository.full_name == github.repository')) {
+    const condition = (source?.if ?? '').replace(/\s+/g, ' ').trim();
+    const trustedCondition = "vars.PUBLISH_CONTAINER == 'true' && " +
+      "((github.event_name == 'workflow_dispatch' && inputs.confirm_publication && github.ref == 'refs/heads/main') || " +
+      "(github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && " +
+      "github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && " +
+      'github.event.workflow_run.head_repository.full_name == github.repository))';
+    if (condition !== trustedCondition) {
       errors.push('dev image publication must be opt-in and limited to trusted main events');
     }
     const script = source?.steps?.find(step => step.id === 'source')?.run ?? '';
