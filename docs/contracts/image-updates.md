@@ -1034,8 +1034,13 @@ versus known work items, not elapsed time or bytes. Show indeterminate progress
 until the item count is known; if additional work becomes known, adjust the
 total even if the percentage moves backward. Where simple to implement, use
 actual available progress within an item to advance between completed-item
-steps. Missing item-progress handling and the precise item boundaries remain
-to be refined. Do not equate 100% with a successful outcome.
+steps. When an active item has no reported progress, estimate its partial
+progress using recent durations grouped by work type, with a fallback for
+groups without history. Hold back the final 5-10% of that item's share until
+it finishes and identify estimated progress as such. Actual reported progress
+takes precedence over the estimate. The precise item boundaries, history size,
+fallback pace and buffer within that range remain to be refined. Do not equate
+100% with a successful outcome.
 
 The result shows detailed per-service outcomes and reasons, including image
 preparation and services applied or skipped, based on evidence actually
@@ -1071,7 +1076,9 @@ and clarified that queued work must not wait for another confirmation when it
 becomes eligible to run. The owner selected overall progress in Queue and the
 stack Overview, with a detailed breakdown in Updates. The owner selected
 finished versus known items for the aggregate and, if simple, using actual
-item-level progress between steps.
+item-level progress between steps. For items without reported progress, the
+owner selected an estimate paced by recent timing history grouped by work type,
+with a 5-10% item-share buffer until completion.
 
 **Source provenance:** Direct standalone owner decision. This refines the
 presentation of the approved manual Update workflow, not its execution effects.
