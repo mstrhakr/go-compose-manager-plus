@@ -245,7 +245,7 @@ func newActionOutputView(output actions.JobOutput, job actions.Job, hasJob bool)
 		if output.Unavailable {
 			view.WorkNotice = "Update work breakdown is unavailable."
 		} else {
-			view.Work, err = parseWorkProgress(output.Data, output.Truncated)
+			view.Work, err = actions.DecodeWorkProgress(output.Data, output.Truncated)
 			if err != nil {
 				return actionOutputView{}, err
 			}
@@ -280,35 +280,6 @@ func newActionOutputView(output actions.JobOutput, job actions.Job, hasJob bool)
 		view.Refreshing = false
 	}
 	return view, nil
-}
-
-func parseWorkProgress(data []byte, truncated bool) (*actions.WorkProgress, error) {
-	scanner := bufio.NewScanner(bytes.NewReader(data))
-	scanner.Buffer(make([]byte, 4096), 1<<20+1)
-	var latest *actions.WorkProgress
-	for scanner.Scan() {
-		var record actions.ProgressRecord
-		if err := json.Unmarshal(scanner.Bytes(), &record); err != nil {
-			if truncated {
-				continue
-			}
-			return nil, fmt.Errorf("decode work progress: %w", err)
-		}
-		if record.Kind != "work" {
-			continue
-		}
-		work := record.Work
-		if work == nil || work.Known < 0 || work.Completed < 0 || work.Failed < 0 ||
-			work.Failed > work.Known || work.Completed > work.Known-work.Failed ||
-			(work.Active != "" && work.Active != "image_local" && work.Active != "image_pull" && work.Active != "compose_apply") {
-			return nil, errors.New("invalid retained work progress")
-		}
-		latest = work
-	}
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("scan work progress: %w", err)
-	}
-	return latest, nil
 }
 
 func actionStateLabel(state actions.State) string {

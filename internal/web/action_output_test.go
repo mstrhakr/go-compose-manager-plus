@@ -168,7 +168,7 @@ func TestParseWorkProgressRejectsInvalidCounts(t *testing.T) {
 		`{"kind":"work","work":{"known":1,"completed":1,"failed":1}}`,
 		`{"kind":"work","work":{"known":1,"active":"unexpected"}}`,
 	} {
-		if _, err := parseWorkProgress([]byte(data), false); err == nil {
+		if _, err := actions.DecodeWorkProgress([]byte(data), false); err == nil {
 			t.Errorf("accepted invalid work record %s", data)
 		}
 	}

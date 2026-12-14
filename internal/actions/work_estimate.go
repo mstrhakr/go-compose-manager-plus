@@ -18,24 +18,23 @@ type WorkEstimate struct {
 // EstimateUpdateWork calculates progress from a retained work snapshot. The
 // job's state remains the authority for its outcome.
 func EstimateUpdateWork(work *WorkProgress, state State, now time.Time) (WorkEstimate, error) {
-	if work == nil || work.Known == 0 && work.Completed == 0 && work.Failed == 0 && work.Active == "" {
-		return WorkEstimate{}, nil
-	}
 	if state == Failed || state == Unknown {
 		return WorkEstimate{}, ErrWorkEstimateUnavailable
 	}
-	if work.Known < 1 || work.Completed < 0 || work.Failed < 0 ||
-		work.Failed > work.Known || work.Completed > work.Known-work.Failed {
-		return WorkEstimate{}, errors.New("invalid Update work counts")
+	if work == nil {
+		return WorkEstimate{}, nil
+	}
+	if err := validateWorkProgress(work); err != nil {
+		return WorkEstimate{}, err
+	}
+	if work.Known == 0 {
+		return WorkEstimate{}, nil
 	}
 	finished := work.Completed + work.Failed
 	fraction := 0.0
 	estimated := false
 	switch {
 	case work.Active != "":
-		if !validWorkKind(work.Active) || finished >= work.Known {
-			return WorkEstimate{}, errors.New("invalid active Update work")
-		}
 		if state != Running || work.ActiveSince.IsZero() || now.Before(work.ActiveSince) || work.EstimateNS <= 0 {
 			return WorkEstimate{}, ErrWorkEstimateUnavailable
 		}
