@@ -1029,9 +1029,13 @@ existing comparison before queueing.
 
 Show Update progress in Queue and in the stack drawer. Queue and the drawer's
 Overview tab show an overall percentage; the drawer's Updates tab shows a
-more detailed breakdown. The meaning and calculation of the overall
-percentage require further review: OPS-005 prohibits implying an overall
-percentage by combining independent resource totals.
+more detailed breakdown. Calculate overall progress from finished work items
+versus known work items, not elapsed time or bytes. Show indeterminate progress
+until the item count is known; if additional work becomes known, adjust the
+total even if the percentage moves backward. Where simple to implement, use
+actual available progress within an item to advance between completed-item
+steps. Missing item-progress handling and the precise item boundaries remain
+to be refined. Do not equate 100% with a successful outcome.
 
 The result shows detailed per-service outcomes and reasons, including image
 preparation and services applied or skipped, based on evidence actually
@@ -1065,7 +1069,9 @@ retaining a safe per-service Activity summary after detailed job expiry.
 On 2026-12-14 the owner selected a scope summary in the pre-queue confirmation
 and clarified that queued work must not wait for another confirmation when it
 becomes eligible to run. The owner selected overall progress in Queue and the
-stack Overview, with a detailed breakdown in Updates.
+stack Overview, with a detailed breakdown in Updates. The owner selected
+finished versus known items for the aggregate and, if simple, using actual
+item-level progress between steps.
 
 **Source provenance:** Direct standalone owner decision. This refines the
 presentation of the approved manual Update workflow, not its execution effects.

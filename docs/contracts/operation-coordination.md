@@ -272,9 +272,9 @@ repeated redraws as separate output. Do not remove genuine repeated messages
 or meaningful failure information merely because their text is repeated.
 Present progress independently for each reported resource; do not imply one
 stack-wide percentage from independent resource totals. Exact progress framing
-and storage remain to refine. UPD-034 records the owner's later request for an
-overall Update percentage; its calculation must be reviewed separately rather
-than assuming independent resource totals can be combined.
+and storage remain to refine. UPD-034's later overall Update percentage counts
+finished versus known work items rather than averaging independent resource
+totals; exact item boundaries and partial-progress handling remain to refine.
 
 **Approval:** On 2026-11-25 the owner selected bounded replay during the job
 and after completion, with an indication of truncation, then selected a
