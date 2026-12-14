@@ -1042,6 +1042,10 @@ takes precedence over the estimate. The precise item boundaries, history size,
 fallback pace and buffer within that range remain to be refined. Do not equate
 100% with a successful outcome.
 
+When an Update finishes with some services updated and others skipped or
+failed, retain a partial-result indicator in the stack Overview until the
+result is opened rather than immediately returning to a neutral state.
+
 The result shows detailed per-service outcomes and reasons, including image
 preparation and services applied or skipped, based on evidence actually
 available to the manager. Do not claim a container was recreated unless that
@@ -1081,6 +1085,8 @@ owner selected an estimate paced by recent timing history grouped by work type,
 with a 5-10% item-share buffer until completion. The owner selected sharing
 the approach across supported queued actions, not just Update, and selected
 holding the last progress value with a Failed status when an action fails.
+The owner selected retaining a stack Overview indicator for a partially
+applied Update until its result is opened.
 
 **Source provenance:** Direct standalone owner decision. This refines the
 presentation of the approved manual Update workflow, not its execution effects.
