@@ -1,5 +1,12 @@
 # Product Staging Verification
 
+## Browser Regression Follow-up
+
+Date: 2026-12-14. Updated the stale refresh-error assertion to match the
+existing message. The previously excluded action-output regression passed in
+Chromium and mobile Chromium using synthetic fixtures. This does not add
+live-Docker or SQLite-backed Go test evidence.
+
 ## Queue Update Progress
 
 Date: 2026-12-14. Scope: UPD-034 Update percentages in the existing viewable

@@ -819,7 +819,7 @@ test('stack output displays independent progress and stops polling after complet
   failOutput = true;
   await dialog.getByRole('link', { name: 'Refresh details' }).click();
   const feedback = page.locator('#action-output [data-action-output-feedback]');
-  await expect(feedback).toContainText('Refresh details to try again');
+  await expect(feedback).toContainText('Refresh the page to try again');
   await expect(page.locator('#action-output')).toHaveAttribute('aria-busy', 'false');
   expect(outputRequests).toBe(3);
   expect(errors).toEqual([]);
