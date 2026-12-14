@@ -1027,6 +1027,12 @@ queued, the job starts when eligible without another user confirmation.
 Configuration changes during the initial confirmation still require the
 existing comparison before queueing.
 
+Show Update progress in Queue and in the stack drawer. Queue and the drawer's
+Overview tab show an overall percentage; the drawer's Updates tab shows a
+more detailed breakdown. The meaning and calculation of the overall
+percentage require further review: OPS-005 prohibits implying an overall
+percentage by combining independent resource totals.
+
 The result shows detailed per-service outcomes and reasons, including image
 preparation and services applied or skipped, based on evidence actually
 available to the manager. Do not claim a container was recreated unless that
@@ -1058,7 +1064,8 @@ persistence across browser and app restarts until dismissal, and selected
 retaining a safe per-service Activity summary after detailed job expiry.
 On 2026-12-14 the owner selected a scope summary in the pre-queue confirmation
 and clarified that queued work must not wait for another confirmation when it
-becomes eligible to run.
+becomes eligible to run. The owner selected overall progress in Queue and the
+stack Overview, with a detailed breakdown in Updates.
 
 **Source provenance:** Direct standalone owner decision. This refines the
 presentation of the approved manual Update workflow, not its execution effects.
