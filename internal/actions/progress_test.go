@@ -20,6 +20,8 @@ type progressStoreFixture struct {
 	writeGate   <-chan struct{}
 	writeErr    error
 	samples     []WorkProgress
+	durations   map[string][]time.Duration
+	timingErr   error
 }
 
 func (s *progressStoreFixture) WriteProgress(_ context.Context, _ string, key string, data []byte, final bool) error {
@@ -61,12 +63,22 @@ func (s *progressStoreFixture) WriteWorkProgress(ctx context.Context, id string,
 	if sample {
 		s.mu.Lock()
 		s.samples = append(s.samples, *work)
+		if s.durations == nil {
+			s.durations = make(map[string][]time.Duration)
+		}
+		s.durations[work.LastFinished] = append(s.durations[work.LastFinished], time.Duration(work.DurationNS))
 		s.mu.Unlock()
 	}
 	return nil
 }
 
 func (s *progressStoreFixture) Complete(context.Context, string, time.Time) error { return nil }
+
+func (s *progressStoreFixture) RecentWorkDurations(_ context.Context, kind string) ([]time.Duration, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]time.Duration(nil), s.durations[kind]...), s.timingErr
+}
 
 func TestWorkTimingSamplesAreRecordedOnlyOnceOnSuccess(t *testing.T) {
 	store := &progressStoreFixture{}

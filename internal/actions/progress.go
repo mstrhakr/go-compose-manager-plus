@@ -26,6 +26,7 @@ const (
 type progressWriter interface {
 	WriteProgress(context.Context, string, string, []byte, bool) error
 	WriteWorkProgress(context.Context, string, []byte, *WorkProgress, bool) error
+	RecentWorkDurations(context.Context, string) ([]time.Duration, error)
 	MarkUnavailable(context.Context, string) error
 	Complete(context.Context, string, time.Time) error
 }
@@ -51,6 +52,7 @@ type WorkProgress struct {
 	LastFinished string    `json:"last_finished,omitempty"`
 	DurationNS   int64     `json:"duration_ns,omitempty"`
 	Succeeded    bool      `json:"succeeded,omitempty"`
+	EstimateNS   int64     `json:"estimate_ns,omitempty"`
 }
 
 var _ api.EventProcessor = (*ProgressProcessor)(nil)
@@ -73,6 +75,10 @@ type ProgressProcessor struct {
 	completed *time.Time
 	work      WorkProgress
 	closeOnce sync.Once
+
+	estimateKind  string
+	estimateStart time.Time
+	estimate      time.Duration
 }
 
 type progressContextKey struct{}
@@ -398,6 +404,25 @@ func (p *ProgressProcessor) run() {
 }
 
 func (p *ProgressProcessor) write(key string, record ProgressRecord, final bool) error {
+	if record.Work != nil {
+		work := *record.Work
+		if work.Active != "" && (work.Active != p.estimateKind || !work.ActiveSince.Equal(p.estimateStart)) {
+			durations, err := p.store.RecentWorkDurations(p.ctx, work.Active)
+			if err != nil {
+				return fmt.Errorf("read Update work timing history: %w", err)
+			}
+			estimate, err := workDurationEstimate(work.Active, durations)
+			if err != nil {
+				return err
+			}
+			p.estimateKind, p.estimateStart, p.estimate = work.Active, work.ActiveSince, estimate
+		}
+		if work.Active == p.estimateKind && work.Active != "" ||
+			work.Active == "" && work.LastFinished != "" && work.LastFinished == p.estimateKind {
+			work.EstimateNS = int64(p.estimate)
+		}
+		record.Work = &work
+	}
 	data, err := json.Marshal(record)
 	if err != nil {
 		return fmt.Errorf("encode action progress: %w", err)

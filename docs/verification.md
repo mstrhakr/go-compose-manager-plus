@@ -17,6 +17,12 @@ Update jobs through the existing asynchronous progress processor.
   sample selection passed a focused race test. Migration, database retention
   and restart regressions were added but not run locally under the SQLite test
   restriction; estimates have not yet been connected to these samples.
+- The asynchronous progress writer now persists a fixed timing estimate for
+  each active work phase, using the median of its recent successful samples.
+  With no samples it uses provisional per-type paces of 2 seconds for local
+  image checks, 1 minute for pulls and 30 seconds for Compose application.
+  Focused non-SQLite race tests cover stable estimates and history-read
+  failures; these estimates are not yet displayed as overall percentages.
 - The Updates detail view now displays the latest retained work counts and
   phase, distinguishing an interrupted job's last recorded work and reporting
   unavailable work data. Focused non-SQLite web race tests and synthetic
