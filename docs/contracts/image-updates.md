@@ -1127,9 +1127,11 @@ the stack and intended scope. Update execution records bounded work-item
 milestones through the existing asynchronous output processor when recording
 is available; terminal job state remains authoritative. The Updates detail view
 shows a work-item-based percentage when its evidence is available. The shared
-Queue view shows job states, but Queue percentages, the failure-freeze lifecycle and
-Overview indicators remain unimplemented. The owner's reported update outcome
-has not been established.
+Queue view shows job states. A staged Overview backend records actual Update start order,
+returns a waiting count and retains the last-served aggregate for failure or
+unknown-outcome freezing. It is not yet connected to the views; Queue
+percentages, result-open acknowledgement and Overview indicators remain
+unimplemented. The owner's reported update outcome has not been established.
 
 ## Dependencies
 

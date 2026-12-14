@@ -1,5 +1,32 @@
 # Product Staging Verification
 
+## Overview Update Aggregate Backend
+
+Date: 2026-12-14. Scope: backend preparation for UPD-034, not UI integration.
+Update reservation now records durable start ordering in application schema
+v18. The backend selects the most recently started Update for an exact stack
+path plus its pending count; an unstarted successor does not replace a result.
+Historical ordering unavailable on upgrade is explicit rather than inferred.
+
+The shared work decoder bounds input and distinguishes an evicted first-line
+prefix from later corruption. The aggregate backend distinguishes
+indeterminate and unavailable data, uses fixed per-type timing paces with a
+10% active-item holdback, and retains the last-served aggregate for failed or
+unknown outcomes. Publication is guarded by running state and observation
+time, without modifying recovery pauses. Missing/failed recording is not
+replaced with fabricated progress.
+
+SQLite-backed migration, reservation atomicity, start-order selection,
+overlapping publication, completion-race, interrupted recovery and reopen
+regressions were added for CI; they have not been run locally under the
+owner's SQLite-test restriction. Focused non-SQLite aggregate, decoder,
+progress-processor and web tests passed under the race detector. Targeted
+`go vet`, `go build ./...`, contract checks and the isolated opt-in developer
+documentation build passed. Full `make check` was not run. No visual UI
+changes were made in this backend slice. Overview integration, result-open
+acknowledgement, Queue percentages and live-Docker verification remain
+outstanding.
+
 ## Update Work-Item Recording
 
 Date: 2026-12-14. Environment: Linux development container. Scope: record

@@ -69,6 +69,31 @@ The drawer follows the
 accepted job's progress without treating queue acceptance as success. Run
 <code>go test -race ./internal/updates ./internal/runtime -run 'TestRegistry|TestMetadataTransport|TestCheck|TestImageCheck|TestSnapshot'</code>
 for focused fixture checks. These do not establish live Docker pull parity.</p>
+<p>The staged Overview aggregate backend lives in <code>internal/actions</code>.
+<code>Store.UpdateOverview</code> returns the most recently started Update for
+an exact folder path and its pending Update count from one database snapshot.
+Start order is recorded in the same transaction as reservation, independent of
+output recording. Pending jobs do not replace an older started result.
+Upgrades retain current running jobs but explicitly report missing historical
+ordering rather than infer it from admission timestamps.
+<code>Store.UpdateProgress</code> reads only the selected job's retained work,
+distinguishes indeterminate from unavailable progress, and serializes the
+last-served aggregate with action completion. Failed/unknown outcomes freeze
+that value without acknowledging uncertainty or resuming a queue. Missing or
+failed output recording remains unavailable. Overlapping older observations
+cannot replace newer ones; an accepted running observation persists a compact
+value and observation timestamp on the FULL-synchronous action connection.
+This backend is not yet wired to Overview or the Queue; callers must retain
+the existing authentication and project-access checks.</p>
+<p>Work timing uses the median of at most 20 successful samples for each supported
+type. With no history, the current fallback pace is 2 seconds for local image
+checks, 60 seconds for pulls and 30 seconds for Compose application. The pace
+is fixed when each phase starts and the final 10 percent of an active item's
+share is withheld until it finishes. These are progress estimates, not action
+timeouts; layer progress is not assumed to describe a whole image. History
+read failures do not silently select a fallback. Build work remains unsupported.
+Result-open acknowledgement and the Overview indicator's dismissal lifecycle
+are separate integration work.</p>
 <p>The internal Compose SDK execution boundary supports native Up and a separate,
 service-scoped Update operation. Both use the configured Unix socket and check
 the expected Engine identity before and after execution. Native Up accepts only

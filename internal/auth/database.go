@@ -14,7 +14,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 17
+const schemaVersion = 18
 
 var (
 	ErrBootstrapComplete = errors.New("initial administrator is already provisioned")
@@ -293,9 +293,38 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version) VALUES (17)`); err != nil {
 			return fmt.Errorf("record database schema version: %w", err)
 		}
+		currentVersion = 17
+	}
+	if currentVersion == 17 {
+		if err := migrateV18(ctx, tx); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version) VALUES (18)`); err != nil {
+			return fmt.Errorf("record database schema version: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit application database migration: %w", err)
+	}
+	return nil
+}
+
+func migrateV18(ctx context.Context, tx *sql.Tx) error {
+	for _, statement := range []string{
+		`CREATE TABLE update_overview (
+			sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+			job_id TEXT NOT NULL UNIQUE REFERENCES action_jobs(id) ON DELETE CASCADE,
+			path TEXT NOT NULL,
+			displayed_at_ns INTEGER NOT NULL DEFAULT 0,
+			progress BLOB CHECK (length(progress) <= 256)
+		)`,
+		`CREATE INDEX update_overview_path ON update_overview(path, sequence DESC)`,
+		`INSERT INTO update_overview(job_id, path)
+			SELECT id, path FROM action_jobs WHERE action = 'update' AND state = 'running' ORDER BY id`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("apply database migration v18: %w", err)
+		}
 	}
 	return nil
 }

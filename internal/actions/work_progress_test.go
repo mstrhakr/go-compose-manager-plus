@@ -64,6 +64,12 @@ func TestAggregateUpdateProgressEvidenceAndFallbacks(t *testing.T) {
 	if _, err := aggregateUpdateProgress(job, &mismatched, nil, now); err == nil {
 		t.Fatal("another job's output was accepted")
 	}
+	job.State = Failed
+	if _, err := aggregateUpdateProgress(job, &output, &UpdateProgress{
+		Estimate: WorkEstimate{Determinate: true, Percent: 101},
+	}, now); err == nil {
+		t.Fatal("corrupt retained aggregate was accepted")
+	}
 }
 
 func TestDecodeWorkProgressBoundsCorruptionAndLatestMilestone(t *testing.T) {
