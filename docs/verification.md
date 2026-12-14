@@ -7,6 +7,12 @@ existing message. The previously excluded action-output regression passed in
 Chromium and mobile Chromium using synthetic fixtures. This does not add
 live-Docker or SQLite-backed Go test evidence.
 
+## Migration Fixture Follow-up
+
+PR CI found two migration fixtures that retained the v19 result-view table
+while replaying older migrations. Both fixtures now remove it before replay.
+The fixes compile locally; their SQLite-backed tests require CI verification.
+
 ## Queue Update Progress
 
 Date: 2026-12-14. Scope: UPD-034 Update percentages in the existing viewable
