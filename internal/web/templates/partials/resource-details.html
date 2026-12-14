@@ -45,12 +45,14 @@
   {{if eq .Stage "ready"}}
     <form action="/projects/update/prepare" method="post" hx-post="/projects/update/prepare" hx-target="#manual-update" hx-swap="outerHTML" hx-sync="#resource-details-host:replace" hx-disabled-elt="find button">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="path" value="{{.Path}}">
-      <button class="quiet-button" type="submit" {{if .Reason}}disabled{{end}}>Prepare Update</button>
+      <button class="quiet-button" type="submit" {{if .Reason}}disabled{{end}}>Update</button>
     </form>
     {{if .Reason}}<p class="resource-details-notice">{{.Reason}}</p>{{end}}
-    <p class="resource-details-notice">Review the prepared action before it is queued. Queueing does not mean the Update has run or succeeded.</p>
+    <p class="resource-details-notice">Review the Update before it is queued. Queueing does not mean it has run or succeeded.</p>
   {{else if eq .Stage "confirm"}}
-    <p>Review the Update options, then choose whether to queue this action. The confirmation expires after one hour.</p>
+    <p>Update stack: <strong>{{.Path}}</strong></p>
+    <p>Images will be prepared, and eligible running services may be updated. Stopped services remain stopped. Eligibility is determined when the Update starts.</p>
+    <p>Confirm to queue this Update. It will start when eligible without another confirmation. This confirmation expires after one hour.</p>
     <p class="resource-details-notice">Rebuild images: {{if .Rebuild}}On{{else}}Off{{end}}</p>
     <form action="/projects/update/confirm" method="post" hx-post="/projects/update/confirm" hx-target="#manual-update" hx-swap="outerHTML" hx-sync="#resource-details-host:replace" hx-disabled-elt="find button">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="confirmation_id" value="{{.ConfirmationID}}"><input type="hidden" name="fingerprint" value="{{.Fingerprint}}"><input type="hidden" name="path" value="{{.Path}}">
@@ -104,14 +106,14 @@
     {{if .ConfirmationID}}{{template "manual-update-cancel" .}}{{else if .Path}}
       <form action="/projects/update/prepare" method="post" hx-post="/projects/update/prepare" hx-target="#manual-update" hx-swap="outerHTML" hx-sync="#resource-details-host:replace">
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="path" value="{{.Path}}">
-        <button class="quiet-button" type="submit">Prepare a new confirmation</button>
+        <button class="quiet-button" type="submit">Update</button>
       </form>
     {{end}}
   {{end}}
   {{if and (eq .Stage "canceled") .Path}}
     <form action="/projects/update/prepare" method="post" hx-post="/projects/update/prepare" hx-target="#manual-update" hx-swap="outerHTML" hx-sync="#resource-details-host:replace">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="path" value="{{.Path}}">
-      <button class="quiet-button" type="submit">Prepare another Update</button>
+      <button class="quiet-button" type="submit">Update</button>
     </form>
   {{end}}
   {{if .Notice}}<p {{if .Error}}role="alert"{{else}}role="status"{{end}}>{{.Notice}}</p>{{end}}

@@ -1117,9 +1117,10 @@ ordering does not revoke their approvals.
 **Source provenance:** Direct standalone owner decision. This refines the
 presentation of the approved manual Update workflow, not its execution effects.
 
-**Enforcement:** Not yet implemented or verified. The current drawer exposes
-Prepare Update and Queue Update as separate steps and has a separate output
-section. The owner's reported update outcome has not been established.
+**Enforcement:** The drawer's Update entry opens a pre-queue confirmation with
+the stack and intended scope. Overall progress, Overview indicators and the
+shared Queue view remain to be implemented and verified. The owner's reported
+update outcome has not been established.
 
 ## Dependencies
 

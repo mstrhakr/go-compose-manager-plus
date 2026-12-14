@@ -20,7 +20,7 @@ test.beforeAll(() => {
       'stack', 'container-a', 'container-b', 'container-long',
       'image-check-initial', 'image-check-queued', 'image-check-failed', 'image-check-results',
       'action-output-active', 'action-output-done',
-      'manual-update-reconfirm',
+      'manual-update-confirm', 'manual-update-reconfirm',
     ].map(name => [name, readFileSync(join(directory, `${name}.html`), 'utf8')]));
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -54,6 +54,55 @@ async function routeInventory(page) {
   await page.route('**/containers*', route => serve(route));
 }
 
+test('synthetic Update entry and confirmation', async ({ page }, testInfo) => {
+  await routeInventory(page);
+  let confirmations = 0;
+  await page.route('**/projects/update/prepare', route => route.fulfill({
+    contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+    body: fixtures['manual-update-confirm'],
+  }));
+  await page.route('**/projects/update/confirm', route => {
+    confirmations++;
+    const form = new URLSearchParams(route.request().postData());
+    expect(form.get('confirmation_id')).toBe('a'.repeat(32));
+    expect(form.get('fingerprint')).toBe('synthetic-fingerprint');
+    return route.fulfill({ contentType: 'text/html', body: '<div id="manual-update">Synthetic Update queued.</div>' });
+  });
+  await page.route('**/projects/update/cancel', route =>
+    route.fulfill({ contentType: 'text/html', body: '<div id="manual-update">Synthetic confirmation canceled.</div>' }));
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  const drawer = page.locator('[data-resource-details]');
+  await drawer.getByRole('tab', { name: 'Updates' }).click();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    if (testInfo.project.name === 'chromium' && process.env.CMP_SCREENSHOT_PHASE) {
+      await page.screenshot({ path: `test-results/update-entry-${process.env.CMP_SCREENSHOT_PHASE}-${width}.png` });
+    }
+  }
+  await drawer.getByRole('button', { name: 'Update', exact: true }).click();
+  await expect(drawer.locator('#manual-update')).toContainText('Rebuild images');
+  await expect(drawer.locator('#manual-update')).toContainText('/projects/media-services');
+  await expect(drawer.locator('#manual-update')).toContainText('Stopped services remain stopped');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    if (testInfo.project.name === 'chromium' && process.env.CMP_SCREENSHOT_PHASE) {
+      await page.screenshot({ path: `test-results/update-confirm-${process.env.CMP_SCREENSHOT_PHASE}-${width}.png` });
+    }
+  }
+  expect(confirmations).toBe(0);
+  await drawer.getByRole('button', { name: 'Cancel preparation' }).click();
+  await expect(drawer.locator('#manual-update')).toHaveText('Synthetic confirmation canceled.');
+  expect(confirmations).toBe(0);
+  await page.reload();
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  await drawer.getByRole('tab', { name: 'Updates' }).click();
+  await drawer.getByRole('button', { name: 'Update', exact: true }).click();
+  await drawer.getByRole('button', { name: 'Queue Update' }).click();
+  await expect(drawer.locator('#manual-update')).toHaveText('Synthetic Update queued.');
+  expect(confirmations).toBe(1);
+});
+
 test('manual Update reconfirmation loads a read-only diff under the production CSP', async ({ page }, testInfo) => {
   const errors = [];
   let failConfirmation = false;
@@ -76,7 +125,7 @@ test('manual Update reconfirmation loads a read-only diff under the production C
   await page.getByRole('link', { name: 'media-services', exact: true }).click();
   const dialog = page.locator('[data-resource-details]');
   await dialog.getByRole('tab', { name: 'Updates' }).click();
-  await dialog.getByRole('button', { name: 'Prepare Update' }).click();
+  await dialog.getByRole('button', { name: 'Update', exact: true }).click();
   const modal = page.getByRole('dialog', { name: 'Review configuration changes' });
   await expect(modal).toBeVisible();
   await expect(modal.getByRole('heading', { name: 'Review configuration changes' })).toBeFocused();
@@ -166,7 +215,7 @@ test('canceling from the comparison modal does not confirm the Update', async ({
   await page.getByRole('link', { name: 'media-services', exact: true }).click();
   const drawer = page.locator('[data-resource-details]');
   await drawer.getByRole('tab', { name: 'Updates' }).click();
-  await drawer.getByRole('button', { name: 'Prepare Update' }).click();
+  await drawer.getByRole('button', { name: 'Update', exact: true }).click();
   const modal = page.getByRole('dialog', { name: 'Review configuration changes' });
   await expect(modal).toBeVisible();
   await modal.getByRole('button', { name: 'Cancel preparation' }).click();
@@ -201,7 +250,7 @@ test('dark configuration diffs keep highlighted text readable', async ({ page },
   await page.getByRole('link', { name: 'media-services', exact: true }).click();
   const dialog = page.locator('[data-resource-details]');
   await dialog.getByRole('tab', { name: 'Updates' }).click();
-  await dialog.getByRole('button', { name: 'Prepare Update' }).click();
+  await dialog.getByRole('button', { name: 'Update', exact: true }).click();
   const modal = page.getByRole('dialog', { name: 'Review configuration changes' });
   const diff = modal.locator('[data-configuration-diff]');
   await expect(diff).toHaveAttribute('data-initialized', 'true');

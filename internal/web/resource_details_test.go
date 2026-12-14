@@ -180,6 +180,10 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 	failed.State, failed.Notice = "Failed", "The check did not complete. Retry to check all services."
 	failed.Revision = "synthetic-failed"
 	save("image-check-failed", "image-check", &failed)
+	save("manual-update-confirm", "manual-update", &manualUpdateView{
+		Path: project.Path, CSRFToken: "synthetic-csrf-token", Stage: "confirm",
+		ConfirmationID: strings.Repeat("a", 32), Fingerprint: "synthetic-fingerprint",
+	})
 	save("manual-update-reconfirm", "manual-update", &manualUpdateView{
 		Path: project.Path, CSRFToken: "synthetic-csrf-token", Stage: "reconfirm",
 		ConfirmationID: strings.Repeat("a", 32), Fingerprint: "synthetic-fingerprint",

@@ -138,10 +138,12 @@ Job outcomes are retained separately.</p>
 ## Apply a manual Update
 
 <p>On an active, available stack with Docker configured, open
-<strong>Updates</strong> and choose <strong>Prepare Update</strong>. Review the
-captured rebuild option, then choose <strong>Queue Update</strong>. The initial
-rebuild default is Off. Queueing confirms acceptance only; it does not mean the
-action has started or succeeded.</p>
+<strong>Updates</strong> and choose <strong>Update</strong>. Review the stack,
+the Update scope and captured rebuild option, then choose
+<strong>Queue Update</strong>. Images are prepared and eligible running services
+may be updated; stopped services stay stopped. Eligibility is determined when
+the Update starts. The initial rebuild default is Off. Queueing confirms
+acceptance only; it does not mean the action has started or succeeded.</p>
 <p>If the resolved Compose configuration changes during confirmation, the app
 shows a larger read-only comparison that can include sensitive values. Closing
 the comparison does not confirm or cancel the preparation; use

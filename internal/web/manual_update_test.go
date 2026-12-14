@@ -46,9 +46,28 @@ func TestManualUpdateIsDisabledWhenDockerMutationGateIsClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	rendered := output.String()
-	if view.Reason == "" || !strings.Contains(rendered, `disabled>Prepare Update</button>`) ||
+	if view.Reason == "" || !strings.Contains(rendered, `disabled>Update</button>`) ||
 		!strings.Contains(rendered, "Docker mutations are disabled") {
 		t.Fatalf("read-only Update control was not visibly disabled: %s", rendered)
+	}
+}
+
+func TestManualUpdateConfirmationExplainsScopeAndEscapesStackPath(t *testing.T) {
+	pages := template.Must(template.ParseFS(content, "templates/partials/*.html"))
+	view := &manualUpdateView{Path: "/projects/<example>", Stage: "confirm", ConfirmationID: "confirmation", Fingerprint: "fingerprint"}
+	var output bytes.Buffer
+	if err := pages.ExecuteTemplate(&output, "manual-update", view); err != nil {
+		t.Fatal(err)
+	}
+	rendered := output.String()
+	for _, want := range []string{
+		"/projects/&lt;example&gt;", "Images will be prepared", "eligible running services",
+		"Stopped services remain stopped", "Eligibility is determined when the Update starts",
+		"without another confirmation", `name="confirmation_id" value="confirmation"`,
+	} {
+		if !strings.Contains(rendered, want) {
+			t.Errorf("confirmation missing %q: %s", want, rendered)
+		}
 	}
 }
 
