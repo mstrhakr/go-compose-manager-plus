@@ -43,6 +43,7 @@ type ProgressRecord struct {
 type WorkProgress struct {
 	Known        int       `json:"known"`
 	Completed    int       `json:"completed"`
+	Failed       int       `json:"failed"`
 	Active       string    `json:"active,omitempty"`
 	ActiveSince  time.Time `json:"active_since,omitempty"`
 	LastFinished string    `json:"last_finished,omitempty"`
@@ -130,7 +131,7 @@ func (p *ProgressProcessor) workStart(kind string) {
 	p.recordWorkLocked(now)
 }
 
-func (p *ProgressProcessor) workFinish(success bool) {
+func (p *ProgressProcessor) workFinish(success, finished bool) {
 	now := time.Now().UTC()
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -139,6 +140,8 @@ func (p *ProgressProcessor) workFinish(success bool) {
 	p.work.Succeeded = success
 	if success {
 		p.work.Completed++
+	} else if finished {
+		p.work.Failed++
 	}
 	p.work.Active, p.work.ActiveSince = "", time.Time{}
 	p.recordWorkLocked(now)

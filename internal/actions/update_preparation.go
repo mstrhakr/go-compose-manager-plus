@@ -267,14 +267,14 @@ func PrepareUpdate(ctx context.Context, job Job, project *types.Project, docker 
 				available, lookupErr := docker.LocalImageAvailable(ctx, service.Image, platforms[serviceName])
 				if err := verifiedUpdateEngine(ctx, docker, job.EngineID); err != nil {
 					if tracking {
-						progress.workFinish(false)
+						progress.workFinish(false, true)
 					}
 					report.Services = append(report.Services, UpdateServicePreparation{Service: serviceName, Status: ImageFailed})
 					return report, err
 				}
 				if lookupErr != nil || policy == types.PullPolicyNever && !available {
 					if tracking {
-						progress.workFinish(false)
+						progress.workFinish(false, true)
 					}
 					statuses[serviceName] = ImageFailed
 					problem := "local_image_unavailable"
@@ -288,7 +288,7 @@ func PrepareUpdate(ctx context.Context, job Job, project *types.Project, docker 
 				}
 				if available {
 					if tracking {
-						progress.workFinish(true)
+						progress.workFinish(true, true)
 					}
 					statuses[serviceName] = ImagePrepared
 					prepared[key] = UpdateServicePreparation{Status: ImagePrepared}
@@ -302,13 +302,14 @@ func PrepareUpdate(ctx context.Context, job Job, project *types.Project, docker 
 			err := docker.PullImage(ctx, service.Image, platforms[serviceName])
 			if identityErr := verifiedUpdateEngine(ctx, docker, job.EngineID); identityErr != nil {
 				if tracking {
-					progress.workFinish(false)
+					progress.workFinish(false, false)
 				}
 				report.Services = append(report.Services, UpdateServicePreparation{Service: serviceName, Status: ImageUncertain})
 				return report, ErrUpdateUncertain
 			}
 			if tracking {
-				progress.workFinish(err == nil)
+				progress.workFinish(err == nil, err == nil || errors.Is(err, runtime.ErrImagePullFailed) ||
+					errors.Is(err, runtime.ErrDockerMutationsDisabled) || errors.Is(err, runtime.ErrDockerPathUnverified))
 			}
 			switch {
 			case err == nil:

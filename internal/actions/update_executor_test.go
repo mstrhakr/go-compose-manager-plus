@@ -71,9 +71,9 @@ func TestUpdateProgressTracksDistinctPreparationAndApplication(t *testing.T) {
 	}
 	if len(records) != 8 || records[0].Known != 2 || records[0].Completed != 0 ||
 		records[1].Active != "image_pull" || records[2].Completed != 1 || !records[2].Succeeded ||
-		records[3].Active != "image_pull" || records[4].Completed != 1 || records[4].Succeeded ||
+		records[3].Active != "image_pull" || records[4].Completed != 1 || records[4].Failed != 1 || records[4].Succeeded ||
 		records[5].Known != 3 || records[6].Active != "compose_apply" ||
-		records[7].Completed != 2 || !records[7].Succeeded {
+		records[7].Completed != 2 || records[7].Failed != 1 || !records[7].Succeeded {
 		t.Fatalf("unexpected Update work records: %+v", records)
 	}
 	if len(docker.pulls) != 2 {
@@ -106,7 +106,7 @@ func TestUpdateProgressDoesNotCompleteUncertainApplication(t *testing.T) {
 	if err := json.Unmarshal(output.history[len(output.history)-1], &last); err != nil {
 		t.Fatal(err)
 	}
-	if last.Work == nil || last.Work.Known != 2 || last.Work.Completed != 1 ||
+	if last.Work == nil || last.Work.Known != 2 || last.Work.Completed != 1 || last.Work.Failed != 0 ||
 		last.Work.LastFinished != "compose_apply" || last.Work.Succeeded {
 		t.Fatalf("uncertain work was reported complete: %+v", last.Work)
 	}

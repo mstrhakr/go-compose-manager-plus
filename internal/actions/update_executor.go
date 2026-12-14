@@ -68,7 +68,9 @@ func ComposeUpdateExecutor(docker UpdateRuntime, applier UpdateApplier) UpdateEx
 		}
 		err = applier.ApplyUpdate(ctx, job.EngineID, project, targets)
 		if tracking {
-			progress.workFinish(err == nil)
+			progress.workFinish(err == nil, err == nil || errors.Is(err, runtime.ErrComposeUnsupported) ||
+				errors.Is(err, runtime.ErrComposeEngineUnverified) || errors.Is(err, runtime.ErrDockerMutationsDisabled) ||
+				errors.Is(err, runtime.ErrDockerPathUnverified))
 		}
 		if err != nil {
 			if errors.Is(err, runtime.ErrComposeOutcomeUncertain) {
