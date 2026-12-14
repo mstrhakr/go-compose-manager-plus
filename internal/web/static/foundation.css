@@ -95,6 +95,8 @@ tr[data-resource-row] { cursor: pointer; }
 .action-output-progress { display: flex; align-items: center; gap: 10px; }
 .action-output-progress progress { flex: 1 1 100%; width: 100%; min-width: 0; height: 8px; accent-color: var(--blue); }
 .action-output-progress span { flex: 0 0 auto; white-space: nowrap; }
+.action-output .update-overview-link { display: inline-flex; align-items: center; min-height: 44px; margin: 10px 0; }
+.action-output > [role="alert"] { color: var(--danger); }
 .resource-details-request { position: fixed; z-index: 25; right: 16px; bottom: 16px; max-width: calc(100vw - 32px); margin: 0; padding: 12px 16px; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 20px #0003; font-size: 12px; }
 .resource-details-request button { margin-left: 12px; padding: 4px 8px; color: var(--blue); background: var(--raised); border: 1px solid var(--border); border-radius: 3px; }
 .resource-details-feedback { margin: 0 0 16px; padding: 10px; background: var(--danger-bg); color: var(--danger); border-radius: 4px; line-height: 1.5; }
@@ -695,3 +697,21 @@ circle.chart-line { fill: currentColor; stroke: none; }
   .timeline-event-container { grid-column: 2; grid-row: 1 / span 2; text-align: right; overflow-wrap: anywhere; }
   .timeline-status { max-width: 100%; overflow-wrap: anywhere; }
 }
+/* Shared action queue */
+.activity-tabs, .queue-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; margin: 1rem 0; }
+.activity-tabs { padding-bottom: .6rem; border-bottom: 1px solid var(--border); }
+.activity-tabs a[aria-current="page"] { color: var(--blue); font-weight: 650; }
+.activity-tabs [aria-disabled="true"] { opacity: .7; }
+.queue-filters > div { display: grid; gap: .35rem; max-width: 100%; }
+.queue-filters input, .queue-filters select { max-width: 100%; padding: .5rem; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 4px; }
+.queue-filters a { color: var(--blue); }
+.queue-jobs { list-style: none; padding: 0; }
+.queue-jobs li { margin-bottom: .5rem; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; }
+.queue-jobs a { display: flex; flex-wrap: wrap; gap: .6rem 1rem; padding: .9rem; overflow-wrap: anywhere; }
+.queue-jobs a:hover, .queue-jobs a:focus-visible { background: var(--blue-soft); }
+.queue-jobs .queue-job-link { color: var(--blue); }
+.queue-progress { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; color: var(--muted); }
+.queue-progress-value { display: flex; align-items: center; gap: .6rem; width: min(100%, 22rem); }
+.queue-progress-value progress { flex: 1; width: 100%; min-width: 0; height: 8px; accent-color: var(--blue); }
+.queue-progress-value span { white-space: nowrap; }
+.queue-selected { padding: 1rem; overflow-wrap: anywhere; }

@@ -272,7 +272,14 @@ repeated redraws as separate output. Do not remove genuine repeated messages
 or meaningful failure information merely because their text is repeated.
 Present progress independently for each reported resource; do not imply one
 stack-wide percentage from independent resource totals. Exact progress framing
-and storage remain to refine.
+and storage remain to refine. UPD-034's later overall Update percentage counts
+finished versus known work items rather than averaging independent resource
+totals, and includes a labeled historical-timing estimate for items without
+reported progress. The owner selected the same overall-progress approach for
+other supported queued actions as they are added. This does not authorize
+those actions. If an action fails, retain its last progress value and show
+Failed rather than advancing to 100% just because the attempt ended. Exact
+item boundaries and timing details remain to refine.
 
 **Approval:** On 2026-11-25 the owner selected bounded replay during the job
 and after completion, with an indication of truncation, then selected a
@@ -1213,6 +1220,8 @@ retry and user-visible failure reporting remain unimplemented.
   container events. Operation-history persistence and container linking remain
   unresolved; no executor or history implementation is approved by that UI scope.
   LIVE-010 consumes OPS-017's snapshots for read-only reconfirmation diffs.
+  LIVE-013 places a future shared queue view in the Activity page, including
+  recent job outcomes and action-type filtering; controls remain to refine.
 - Consumed by [ACT](stack-actions.md) and [UPD](image-updates.md) for OPS-017's
   initial manual job configuration snapshots; action effects and Update runtime
   eligibility remain with those contracts.

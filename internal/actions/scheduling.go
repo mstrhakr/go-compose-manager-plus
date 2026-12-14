@@ -166,6 +166,11 @@ func (s *Store) claimManual(ctx context.Context) (Job, *types.Project, []QueueNo
 	if err := requireUpdated(result, "pending action is no longer available"); err != nil {
 		return Job{}, nil, blocked, err
 	}
+	if job.Action == Update {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO update_overview(job_id, path) VALUES (?, ?)`, job.ID, job.Path); err != nil {
+			return Job{}, nil, blocked, fmt.Errorf("record Update start order: %w", err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return Job{}, nil, blocked, fmt.Errorf("commit action reservation: %w", err)
 	}

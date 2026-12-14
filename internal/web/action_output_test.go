@@ -124,3 +124,94 @@ func TestActionOutputViewShowsQueuedJobBeforeOutputExists(t *testing.T) {
 		t.Fatalf("queued action without output = %+v, %v", view, err)
 	}
 }
+
+func TestActionOutputShowsLatestUpdateWorkAndUnavailableState(t *testing.T) {
+	output := actions.JobOutput{
+		JobID: "job", UserID: "user", Path: "/projects/stack",
+		EngineID: "engine", ProjectName: "stack", Action: actions.Update,
+	}
+	job := actions.Job{
+		ID: output.JobID, UserID: output.UserID, Path: output.Path,
+		EngineID: output.EngineID, ProjectName: output.ProjectName,
+		Action: output.Action, State: actions.Running,
+	}
+	for _, work := range []actions.WorkProgress{
+		{Known: 200, Active: "image_local"},
+		{Known: 200, Completed: 1, Failed: 1, Active: "image_pull"},
+	} {
+		data, err := json.Marshal(actions.ProgressRecord{Kind: "work", Work: &work})
+		if err != nil {
+			t.Fatal(err)
+		}
+		output.Data = append(append(output.Data, data...), '\n')
+	}
+	view, err := newActionOutputView(output, job, true)
+	if err != nil || view.Work == nil || view.Work.Known != 200 || view.Work.Completed != 1 ||
+		view.Work.Failed != 1 || view.Work.Active != "image_pull" || !view.WorkActive {
+		t.Fatalf("running Update work = %+v, %v", view, err)
+	}
+	job.State = actions.Unknown
+	view, err = newActionOutputView(output, job, true)
+	if err != nil || view.Work == nil || view.WorkActive {
+		t.Fatalf("interrupted Update work = %+v, %v", view, err)
+	}
+	output.Unavailable = true
+	view, err = newActionOutputView(output, job, true)
+	if err != nil || view.Work != nil || !strings.Contains(view.WorkNotice, "unavailable") {
+		t.Fatalf("unavailable Update work = %+v, %v", view, err)
+	}
+}
+
+func TestParseWorkProgressRejectsInvalidCounts(t *testing.T) {
+	for _, data := range []string{
+		`{"kind":"work"}`,
+		`{"kind":"work","work":{"known":1,"completed":1,"failed":1}}`,
+		`{"kind":"work","work":{"known":1,"active":"unexpected"}}`,
+	} {
+		if _, err := actions.DecodeWorkProgress([]byte(data), false); err == nil {
+			t.Errorf("accepted invalid work record %s", data)
+		}
+	}
+}
+
+func TestUpdateWorkRendersLastRecordedPhaseForInterruptedJob(t *testing.T) {
+	pages := template.Must(template.ParseFS(content, "templates/partials/*.html"))
+	var output bytes.Buffer
+	if err := pages.ExecuteTemplate(&output, "action-output", actionOutputView{
+		JobID: "job", State: "Outcome unknown",
+		Work: &actions.WorkProgress{Known: 2, Failed: 1, Active: "compose_apply"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{"0 succeeded, 1 failed of 2", "Last recorded work: applying eligible services"} {
+		if !strings.Contains(output.String(), expected) {
+			t.Errorf("rendered Update work omitted %q", expected)
+		}
+	}
+	if strings.Contains(output.String(), "Current work:") {
+		t.Fatal("interrupted work was presented as current")
+	}
+}
+
+func TestActionOutputShowsUnavailableEstimateWithoutGuessing(t *testing.T) {
+	pages := template.Must(template.ParseFS(content, "templates/partials/*.html"))
+	for _, progress := range []actions.UpdateProgress{
+		{Unavailable: true},
+		{Estimate: actions.WorkEstimate{Determinate: true, Percent: 42, Estimated: true}, Frozen: true},
+	} {
+		view := actionOutputView{JobID: "job", State: "Failed"}
+		view.setUpdateProgress(progress)
+		var output bytes.Buffer
+		if err := pages.ExecuteTemplate(&output, "action-output", view); err != nil {
+			t.Fatal(err)
+		}
+		if progress.Unavailable {
+			if view.WorkEstimate != nil || !strings.Contains(output.String(), "Overall Update progress is unavailable") {
+				t.Fatalf("unavailable progress was guessed: %s", output.String())
+			}
+		} else if !strings.Contains(output.String(), "42% estimated") ||
+			!strings.Contains(output.String(), "held at the last served value") {
+			t.Fatalf("frozen aggregate omitted without a work breakdown: %s", output.String())
+		}
+	}
+}

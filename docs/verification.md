@@ -1,5 +1,179 @@
 # Product Staging Verification
 
+## Browser Regression Follow-up
+
+Date: 2026-12-14. Updated the stale refresh-error assertion to match the
+existing message. The previously excluded action-output regression passed in
+Chromium and mobile Chromium using synthetic fixtures. This does not add
+live-Docker or SQLite-backed Go test evidence.
+
+WebKit CI later exposed CSP warnings caused by Playwright's own screenshot
+stylesheet injection. Captures are now limited to Chromium, while WebKit still
+checks the same interactions, geometry and CSP errors. The two affected tests
+passed locally in both WebKit and Chromium with synthetic fixtures.
+
+## Migration Fixture Follow-up
+
+PR CI found two migration fixtures that retained the v19 result-view table
+while replaying older migrations. Both fixtures now remove it before replay.
+The fixes compile locally; their SQLite-backed tests require CI verification.
+
+## Windows CI Follow-up
+
+Windows CI exposed timing tests dependent on clock resolution and a Queue test
+using a Unix-only absolute path. Work-item estimate selection now distinguishes
+consecutive items even if their start timestamps match. Deterministic
+non-SQLite regressions and the portable-path test passed locally with `-race`;
+native Windows verification remains for CI.
+
+## Queue Update Progress
+
+Date: 2026-12-14. Scope: UPD-034 Update percentages in the existing viewable
+Queue on `docs/refine-update-queue-flow`, based on `d299d38`. Queue controls,
+notifications and non-Update work percentages remain outside this slice.
+
+- Each Update row reads the same exact-job aggregate as Overview and Updates.
+  Queued work is indeterminate without reading output; failed/unknown jobs show
+  their last-served frozen value where available. Missing recording, denied
+  project access and per-job read errors are explicit, not guessed. Progress
+  failures are logged and do not hide the rest of the Queue.
+- A completion racing with a Queue refresh uses the returned authoritative job
+  state for grouping and filtering. The recent list remains limited to 100;
+  Queue polling does not acknowledge results or change recovery pauses.
+  Terminal aggregate reads omit the running-only publication write. Each
+  refresh can read the retained output of up to 100 recent and 16 running
+  Updates, at most 1 MiB per job; the separate store has a best-effort 32 MiB
+  total target. Throughput on a heavily populated real queue is not measured.
+- Non-SQLite Queue rendering, per-job access, failure, race/grouping,
+  bounded-history, aggregate and progress-processor regressions passed with
+  `-race`; `go test ./... -run '^$'`, focused `go vet`, `go build ./...`,
+  Node unit tests, contract checks, documentation/link checks, public Hugo
+  build, embedded-asset verification and whitespace checks passed.
+- Six synthetic Chromium/mobile-Chromium tests passed with actual templates and
+  production CSP, covering running/estimated, waiting/indeterminate,
+  failed/unknown frozen or unavailable states, focus across refresh and
+  regrouping, refresh errors, exact-job keyboard navigation, filters and
+  server-rendered no-JavaScript output. Desktop and compact light/dark
+  screenshots were compared with the pre-change Queue and preserved outside
+  version control. The Playwright server initialized a fresh SQLite database;
+  synthetic route fixtures do not verify real queue persistence.
+
+The new SQLite-backed Queue integration regression and existing persistence,
+publication and route-authentication regressions were compiled but not run
+locally under the owner's restriction. Full `make check`, Firefox/WebKit and
+live-Docker Update verification were not run. The previously documented
+unrelated stale-wording browser test was not included in this targeted run.
+
+## Overview Update Integration
+
+Date: 2026-12-14. Scope: UPD-034 stack Overview integration on
+`docs/refine-update-queue-flow`, based on `6288401`, with explicit owner selection
+of per-account result-open tracking. This is not Queue-percentage integration
+or live Update execution evidence.
+
+- Overview polls the latest-started Update, shows known/estimated, indeterminate,
+  unavailable and frozen progress, retains distinct terminal outcomes and shows
+  the waiting count. Its link opens the exact job in Updates; refresh preserves
+  that job and the selected tab.
+- Updates uses the same durable aggregate. A snapshot API returns authoritative
+  job state with progress, including completion racing with output reads.
+  Detail rendering reuses one retained-output read, preserving missing-record
+  semantics and recording the observation time before that read.
+- Schema v19 stores account/job result-open markers. Only a visibly opened
+  terminal result sends the CSRF-protected presentation-state POST. Hidden-tab
+  preloading does not count. Failed saves are explicit and retryable; opening
+  unknown results does not acknowledge uncertainty or resume safety pauses.
+- Focused non-SQLite web/aggregate/processor regressions passed with `-race`.
+  Full compile-only `go test ./... -run '^$'`, focused `go vet`, `go build ./...`,
+  contract checks, documentation/link checks, public and isolated developer Hugo
+  builds, embedded-asset verification and whitespace checks passed.
+- Synthetic actual-template Chromium and mobile-Chromium drawer coverage:
+  **41 passed, 1 skipped** (the existing mobile-inapplicable modified-link case).
+  Exact-job navigation, hidden versus visible result reads, save failure/retry,
+  refresh/tab preservation, later-job replacement, missing history, unavailable
+  data, refresh failure/recovery, keyboard/focus, touch and no-JavaScript
+  regressions were exercised. New polling/navigation runs used the production
+  CSP with no CSP errors. Desktop/compact light/dark screenshots were compared
+  against the pre-change desktop captures and retained outside version control.
+  Iteration corrected the new link's 44px target and initialized its htmx
+  result-open trigger before dispatch.
+- The pre-existing `stack output displays independent progress...` browser test
+  remains excluded from this run because it expects stale refresh-error wording;
+  its unchanged message mismatch is not counted as a pass.
+
+SQLite-backed per-account persistence/isolation, restart, job-deletion cleanup,
+reservation/publication and route-authentication regressions were compiled but
+not executed locally under the owner's restriction. Playwright's server did
+initialize a fresh SQLite database; synthetic route fixtures do not verify
+real aggregate publication or result-open persistence. Full `make check`,
+Firefox/WebKit and live-Docker verification were not run. Queue percentages
+subsequently advanced in the slice above; notifications and Queue controls
+remain separate work.
+
+## Overview Update Aggregate Backend
+
+Date: 2026-12-14. Scope: backend preparation for UPD-034, not UI integration.
+Update reservation now records durable start ordering in application schema
+v18. The backend selects the most recently started Update for an exact stack
+path plus its pending count; an unstarted successor does not replace a result.
+Historical ordering unavailable on upgrade is explicit rather than inferred.
+
+The shared work decoder bounds input and distinguishes an evicted first-line
+prefix from later corruption. The aggregate backend distinguishes
+indeterminate and unavailable data, uses fixed per-type timing paces with a
+10% active-item holdback, and retains the last-served aggregate for failed or
+unknown outcomes. Publication is guarded by running state and observation
+time, without modifying recovery pauses. Missing/failed recording is not
+replaced with fabricated progress.
+
+SQLite-backed migration, reservation atomicity, start-order selection,
+overlapping publication, completion-race, interrupted recovery and reopen
+regressions were added for CI; they have not been run locally under the
+owner's SQLite-test restriction. Focused non-SQLite aggregate, decoder,
+progress-processor and web tests passed under the race detector. Targeted
+`go vet`, `go build ./...`, contract checks and the isolated opt-in developer
+documentation build passed. Full `make check` was not run. No visual UI
+changes were made in this backend slice. Overview integration and result-open
+tracking subsequently advanced in the integration slice above; Queue
+percentages and live-Docker verification remain outstanding.
+
+## Update Work-Item Recording
+
+Date: 2026-12-14. Environment: Linux development container. Scope: record
+distinct image preparation and eligible Compose application milestones for
+Update jobs through the existing asynchronous progress processor.
+
+- Focused non-SQLite tests exercised shared image deduplication, failed
+  preparation, discovery of application work and an uncertain application.
+  The progress processor and these cases also passed under `go test -race`.
+- A follow-up added bounded timing-history persistence: successful samples are
+  grouped by work type and limited to 20 per type. The asynchronous producer's
+  sample selection passed a focused race test. Migration, database retention
+  and restart regressions were added but not run locally under the SQLite test
+  restriction.
+- The asynchronous progress writer now persists a fixed timing estimate for
+  each active work phase, using the median of its recent successful samples.
+  With no samples it uses provisional per-type paces of 2 seconds for local
+  image checks, 1 minute for pulls and 30 seconds for Compose application.
+  Focused non-SQLite race tests cover stable estimates and history-read
+  failures.
+- The Updates detail view now displays the latest retained work counts and
+  phase, distinguishing an interrupted job's last recorded work and reporting
+  unavailable work data. It also shows an estimated aggregate percentage with
+  a 10% active-item holdback. Failed and unknown outcomes show progress as
+  unavailable because the last displayed value is not yet retained; the
+  approved failure-freeze behavior remains outstanding. Per-resource layer
+  progress is not assumed to be progress for a whole work item.
+  Focused non-SQLite race tests covered
+  estimates, failure, uncertainty and discovery; synthetic desktop/mobile
+  Chromium checks passed. The browser test server initialized SQLite; synthetic
+  browser data does not verify live Docker or persistence. A pre-change browser
+  regression test failed on an existing mismatch in its refresh-error text
+  assertion. Queue percentages and Overview indicators remain unimplemented.
+  A SQLite reopen regression for failed estimates was added but not run locally.
+  Contract checks and an isolated Hugo build passed. Full `make check` and
+  live-Docker verification were not run.
+
 ## RES-010 Same-Path Manual Update Gate
 
 Date: 2026-12-11. Environment: Linux development container. Scope: verify the

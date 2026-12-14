@@ -1081,6 +1081,88 @@ and browser tests cover saving, scanning, failure preservation, navigation and
 responsive interaction; see [verification](../verification.md) for checks and
 limits. This does not implement automatic discovery or update-check scheduling.
 
+### LIVE-013: Activity Navigation Includes A Queue Tab
+
+Make the sidebar Activity section available and provide a Queue tab as the
+second tab of that page so users can view the shared queue across action types,
+not just updates. Show waiting, running and recently completed jobs, with
+filtering by action type such as Up, Down and Update, as well as status and
+stack. Completed history remains
+subject to OPS-012's retention and explicit availability limits. Show actual
+job states rather than inferring completion from queue acceptance.
+
+The owner subsequently selected Activity's main view as the notification log:
+events that belong there should generate notifications. Dismissing a
+notification clears it without removing its Activity history entry. Event
+taxonomy remains to be refined. UPD-034 separately owns the approved
+persistent Update-completion notification.
+
+Keep Activity entries after notification dismissal for up to 30 days by
+default, with an application-wide configurable retention duration and a limit
+of 10,000 entries. The duration's bounds, whether the entry limit is
+configurable, any additional byte limit, and behavior under pressure remain to
+be refined. This does not shorten UPD-034's until-dismissed notification
+protection or extend the separate job/result retention window.
+
+While using the app, present a brief popup for a new notification and an unread
+badge on Activity. Provide a small top-right unread-notification button
+available throughout the authenticated app; it lets users view unread
+notifications and open them from anywhere. Opening an unread notification
+marks it read, while retaining its Activity history entry. Exact visual design
+and other read/dismissal interactions remain to refine.
+
+For future routine background image checks, add Activity entries and
+notifications for meaningful changes or failures, such as a newly available
+update or a failed check, rather than every unchanged successful check. This
+does not enable scheduled checks or settle repeat-notification frequency,
+deduplication or other event categories.
+
+This does not implement or authorize execution of action types that are not
+otherwise supported. Permit users to cancel a waiting job from Queue without
+stopping running work or undoing completed effects, after a confirmation.
+Recheck that the job is still waiting when cancellation is applied; if it has
+started, report that it was not canceled instead of implying it stopped.
+Expose Pause and Resume controls for the shared queue under OPS-007: pausing
+prevents new starts but lets running actions finish; resuming permits eligible
+waiting work to start. Offer Move to top for waiting jobs under OPS-009,
+without bypassing queue pause, the worker limit or earlier work on the same
+stack. Expose Force stop for a running job under OPS-010, with confirmation,
+a warning that partial changes may remain, and truthful stopping/uncertain
+status. Defer Force start from the first Queue version; this does not remove
+OPS-009's separately approved future direction. Other queue controls, further
+filtering and the relationship with the rest of Activity remain to be refined.
+
+**Approval:** On 2026-12-11 the owner requested a viewable queue and selected
+Activity in the sidebar, with Queue as the page's second tab. The owner then
+confirmed that the queue is shared across actions and requested the full queue
+with action-type filtering, in response to a proposal to include waiting,
+running and recently completed jobs.
+The owner then described Activity's main view as the notification log and
+requested notifications for events belonging there, and selected retaining
+the history entry when its notification is dismissed. For routine background
+checks the owner chose meaningful changes or failures over every completion.
+The owner selected a brief popup and Activity unread badge, and requested a
+top-right button for viewing and opening unread notifications from anywhere.
+The owner selected marking an unread notification read when it is opened.
+The owner selected a 30-day starting Activity-history window with a storage
+limit and requested that the duration be configurable application-wide.
+On 2026-12-14 the owner selected a 10,000-entry limit.
+The owner also selected cancellation of waiting jobs from Queue with
+confirmation, Pause and Resume controls for the shared queue, and Move to top
+for waiting jobs. The owner selected the already-approved warned Force stop
+direction for running jobs in the Queue view, and deferred Force start from
+the first version. On 2026-12-14 the owner selected status and stack filters
+in addition to action-type filtering.
+
+**Source provenance:** Direct standalone owner decision; no plugin queue
+implementation or history policy is adopted.
+
+**Enforcement:** The authenticated Activity Queue view lists matching active
+jobs and up to 100 recent outcomes, links to individual job details and exposes
+action, status and stack-path filters. Notifications and Queue controls remain
+unimplemented. Aggregate progress is not yet available in Queue. Storage-backed
+and live-Docker verification remain outstanding.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -1100,6 +1182,8 @@ limits. This does not implement automatic discovery or update-check scheduling.
 - Consumes [UPD-001](image-updates.md) for update-check evidence and UPD-020 for
   interval configuration in Settings; a check or prepared image is not an
   applied container update.
+- Consumes [UPD-034](image-updates.md#upd-034-clear-manual-check-and-update-entry-points)
+  for clear manual Update entry points and truthful status and outcome tracking.
 - Consumes [ACT](stack-actions.md) for stack-action effects; presentation
   does not alter action scope or execution policy.
 - Consumed by the [prototype plan](../planning/README.md#local-prototype-contract-triage).

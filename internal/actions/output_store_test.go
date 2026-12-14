@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -91,6 +92,94 @@ func TestOutputStoreReplacesActiveProgressAndSealsPhaseHistory(t *testing.T) {
 	}
 }
 
+func TestOutputStoreBoundsAndPersistsWorkDurations(t *testing.T) {
+	dir := t.TempDir()
+	store := openTestOutputStore(t, dir)
+	job := outputJob("timings")
+	if err := store.Start(t.Context(), job); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 25; i++ {
+		work := &WorkProgress{LastFinished: "image_pull", DurationNS: int64(i) * int64(time.Second), Succeeded: true}
+		if err := store.WriteWorkProgress(t.Context(), job.ID, []byte("{}\n"), work, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	local := &WorkProgress{LastFinished: "image_local", DurationNS: int64(time.Second), Succeeded: true}
+	if err := store.WriteWorkProgress(t.Context(), job.ID, []byte("{}\n"), local, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.WriteWorkProgress(t.Context(), job.ID, []byte("{}\n"), local, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened := openTestOutputStore(t, dir)
+	durations, err := reopened.RecentWorkDurations(t.Context(), "image_pull")
+	if err != nil || len(durations) != 20 || durations[0] != 25*time.Second || durations[19] != 6*time.Second {
+		t.Fatalf("pull timings = %v, %v", durations, err)
+	}
+	durations, err = reopened.RecentWorkDurations(t.Context(), "image_local")
+	if err != nil || len(durations) != 1 || durations[0] != time.Second {
+		t.Fatalf("local timings = %v, %v", durations, err)
+	}
+	if _, err := reopened.RecentWorkDurations(t.Context(), "unknown"); err == nil {
+		t.Fatal("invalid work kind accepted")
+	}
+}
+
+func TestOutputStoreRetainsFailedWorkEstimateAcrossReopen(t *testing.T) {
+	dir := t.TempDir()
+	store := openTestOutputStore(t, dir)
+	job := outputJob("estimate")
+	if err := store.Start(t.Context(), job); err != nil {
+		t.Fatal(err)
+	}
+	sample := &WorkProgress{LastFinished: "image_pull", DurationNS: int64(20 * time.Second), Succeeded: true}
+	if err := store.WriteWorkProgress(t.Context(), job.ID, []byte("{}\n"), sample, true); err != nil {
+		t.Fatal(err)
+	}
+	processor, err := NewProgressProcessor(t.Context(), store, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	processor.workPlan(1)
+	processor.workStart("image_pull")
+	processor.workFinish(false, true)
+	if err := processor.Finish(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := processor.Wait(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened := openTestOutputStore(t, dir)
+	output, err := reopened.Read(t.Context(), job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var last ProgressRecord
+	for _, line := range bytes.Split(bytes.TrimSpace(output.Data), []byte("\n")) {
+		var record ProgressRecord
+		if err := json.Unmarshal(line, &record); err != nil {
+			t.Fatal(err)
+		}
+		if record.Work != nil {
+			last = record
+		}
+	}
+	if last.Work == nil || last.Work.FinishedKnown == nil || !*last.Work.FinishedKnown ||
+		last.Work.EstimateNS != int64(20*time.Second) {
+		t.Fatalf("reopened work estimate = %+v", last.Work)
+	}
+	if _, err := EstimateUpdateWork(last.Work, Failed, time.Now()); !errors.Is(err, ErrWorkEstimateUnavailable) {
+		t.Fatalf("missing last displayed value after reopen was not reported: %v", err)
+	}
+}
+
 func TestOutputStoreMigratesExistingOutputSchemaForProgressAndLatestLookup(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "action-output.db")
@@ -129,7 +218,7 @@ func TestOutputStoreMigratesExistingOutputSchemaForProgressAndLatestLookup(t *te
 	}
 	store := openTestOutputStore(t, dir)
 	var version int
-	if err := store.db.QueryRowContext(t.Context(), `PRAGMA user_version`).Scan(&version); err != nil || version != 3 {
+	if err := store.db.QueryRowContext(t.Context(), `PRAGMA user_version`).Scan(&version); err != nil || version != 4 {
 		t.Fatalf("output schema version = %d, err=%v", version, err)
 	}
 	output, err := store.Read(t.Context(), "legacy")

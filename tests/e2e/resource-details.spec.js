@@ -20,7 +20,12 @@ test.beforeAll(() => {
       'stack', 'container-a', 'container-b', 'container-long',
       'image-check-initial', 'image-check-queued', 'image-check-failed', 'image-check-results',
       'action-output-active', 'action-output-done',
-      'manual-update-reconfirm',
+      'action-output-unknown', 'stack-update-job', 'projects-update-job', 'update-result-opened',
+      'update-overview-active', 'update-overview-failed', 'update-overview-unknown',
+      'update-overview-unavailable', 'update-overview-viewed', 'update-overview-empty', 'update-overview-legacy',
+      'update-overview-successor',
+      'manual-update-confirm', 'manual-update-reconfirm', 'activity', 'activity-selected', 'activity-list',
+      'activity-list-unavailable', 'activity-list-failed', 'activity-list-unknown', 'activity-list-unknown-unavailable', 'activity-list-queued',
     ].map(name => [name, readFileSync(join(directory, `${name}.html`), 'utf8')]));
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -30,6 +35,12 @@ test.beforeAll(() => {
 function serve(route, override) {
   const request = route.request();
   const url = new URL(request.url());
+  if (url.pathname === '/projects/update/overview' || url.pathname === '/projects/update/viewed') {
+    return route.fulfill({
+      contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+      body: fixtures[url.pathname.endsWith('/viewed') ? 'update-result-opened' : 'update-overview-empty'],
+    });
+  }
   if (url.pathname === '/projects/action-output') {
     return route.fulfill({
       contentType: 'text/html',
@@ -40,7 +51,8 @@ function serve(route, override) {
   const selected = url.searchParams.get('details');
   const fragment = request.headers()['hx-request'] === 'true';
   const projects = url.pathname === '/projects';
-  const key = override || (selected ?
+  const key = override || (selected && url.searchParams.get('tab') === 'updates' && url.searchParams.has('job_id')
+    ? fragment ? 'stack-update-job' : 'projects-update-job' : selected ?
     fragment ? projects ? 'stack' : selected === firstID ? 'container-a' : 'container-b' :
       `${projects ? 'projects' : 'containers'}-selected` : projects ? 'projects' : 'containers');
   return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': csp }, body: fixtures[key] });
@@ -49,10 +61,316 @@ function serve(route, override) {
 async function routeInventory(page) {
   await page.route('**/projects*', route => serve(route));
   await page.route('**/projects/action-output*', route => serve(route));
+  await page.route('**/projects/update/overview*', route => serve(route));
+  await page.route('**/projects/update/viewed', route => serve(route));
   await page.route('**/projects/check-updates*', route =>
     route.request().method() === 'GET' ? route.fulfill({ status: 204 }) : route.abort());
   await page.route('**/containers*', route => serve(route));
 }
+
+test('Overview Update progress opens the exact result and records only a visible result', async ({ page }, testInfo) => {
+  await routeInventory(page);
+  let state = 'active';
+  let opened = 0;
+  let failSave = true;
+  const cspErrors = [];
+  page.on('console', message => { if (/content.security.policy|refused to execute/i.test(message.text())) cspErrors.push(message.text()); });
+  await page.route('**/projects/update/overview*', route => route.fulfill({
+    contentType: 'text/html', headers: { 'Content-Security-Policy': csp }, body: fixtures[`update-overview-${state}`],
+  }));
+  await page.route('**/projects/action-output*', route => route.fulfill({
+    contentType: 'text/html', body: fixtures['action-output-unknown'],
+  }));
+  await page.route('**/projects/update/viewed', route => {
+    const form = new URLSearchParams(route.request().postData());
+    expect(form.get('job_id')).toBe('a'.repeat(32));
+    expect(form.get('path')).toBe('/projects/media-services');
+    expect(form.get('csrf_token')).toBe('synthetic-csrf-token');
+    opened++;
+    if (failSave) return route.fulfill({ status: 503, body: 'Synthetic view-recording failure' });
+    state = 'viewed';
+    return route.fulfill({ contentType: 'text/html', body: fixtures['update-result-opened'] });
+  });
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  const overview = page.locator('#update-overview');
+  await expect(overview).toContainText('48% estimated');
+  await expect(overview).toContainText('1 Update waiting');
+  await expect(page.locator('#action-output')).toContainText('Synthetic interrupted preview only.');
+  expect(opened).toBe(0);
+  const openResult = overview.getByRole('link', { name: 'Open Update details', exact: true });
+  await openResult.focus();
+  await page.waitForResponse(response => response.url().includes('/projects/update/overview'));
+  await expect(overview.getByRole('link', { name: 'Open Update details', exact: true })).toBeFocused();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: theme });
+      expect(await overview.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+      expect((await overview.getByRole('link').boundingBox()).height).toBeGreaterThanOrEqual(44);
+      if (testInfo.project.name === 'chromium') {
+        await page.screenshot({ path: `test-results/overview-update-${testInfo.project.name}-${width}-${theme}.png` });
+      }
+    }
+  }
+  state = 'failed';
+  await expect(overview).toContainText('Failed');
+  await expect(overview).toContainText('48% estimated');
+  await expect(overview).toContainText('held at the last served value');
+  state = 'unknown';
+  await expect(overview).toContainText('Outcome unknown');
+  expect(opened).toBe(0);
+  if (testInfo.project.name === 'chromium') {
+    await page.screenshot({ path: `test-results/overview-update-${testInfo.project.name}-unknown.png` });
+  }
+  const [request] = await Promise.all([
+    page.waitForRequest(request => {
+      const url = new URL(request.url());
+      return url.pathname === '/projects' && url.searchParams.get('tab') === 'updates';
+    }),
+    overview.getByRole('link', { name: 'Open Update details', exact: true }).click(),
+  ]);
+  expect(new URL(request.url()).searchParams.get('job_id')).toBe('a'.repeat(32));
+  await expect(page.getByRole('tab', { name: 'Updates', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#action-output')).toHaveAttribute('data-output-job', 'a'.repeat(32));
+  await expect(page.locator('[data-update-result-feedback]')).toContainText('could not be saved');
+  expect(opened).toBe(1);
+  failSave = false;
+  await page.getByRole('button', { name: 'Retry saving result-open status' }).click();
+  await expect(page.locator('#update-result-opened')).toContainText('Recovery pauses are unchanged');
+  await expect(page.locator('#update-result-opened [role="status"]')).toBeFocused();
+  expect(opened).toBe(2);
+  const [refresh] = await Promise.all([
+    page.waitForRequest(request => new URL(request.url()).pathname === '/projects'),
+    page.getByRole('link', { name: 'Refresh details', exact: true }).click(),
+  ]);
+  expect(new URL(refresh.url()).searchParams.get('job_id')).toBe('a'.repeat(32));
+  expect(new URL(refresh.url()).searchParams.get('tab')).toBe('updates');
+  await expect(page.getByRole('tab', { name: 'Updates', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'Updates', exact: true }).focus();
+  await page.keyboard.press('Home');
+  await expect(page.getByRole('tab', { name: 'Overview', exact: true })).toBeFocused();
+  await expect(overview).toContainText('opened for your account');
+  await expect(overview).not.toContainText('Outcome unknown');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#resource-details')).toHaveCount(0);
+  expect(cspErrors).toEqual([]);
+});
+
+test('Overview Update status keeps unavailable, legacy and failed refresh states explicit', async ({ page }) => {
+  await routeInventory(page);
+  let state = 'empty';
+  let failed = false;
+  await page.route('**/projects/update/overview*', route => failed
+    ? route.fulfill({ status: 503, body: 'Synthetic status failure' })
+    : route.fulfill({ contentType: 'text/html', body: fixtures[`update-overview-${state}`] }));
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  const overview = page.locator('#update-overview');
+  await expect(overview).toContainText('No retained Update has started');
+  state = 'legacy';
+  await expect(overview).toContainText('cannot be identified from older history');
+  await expect(overview.getByRole('link')).toHaveCount(0);
+  state = 'unavailable';
+  await expect(overview).toContainText('Outcome unknown');
+  await expect(overview).toContainText('progress is unavailable');
+  await expect(overview.locator('progress')).toHaveCount(0);
+  failed = true;
+  await expect(overview.locator('[data-update-overview-feedback]')).toContainText('may be out of date');
+  await expect(overview).toContainText('Outcome unknown');
+  failed = false;
+  state = 'active';
+  await expect(overview).toContainText('48% estimated');
+  await expect(overview.locator('[data-update-overview-feedback]')).toBeHidden();
+  await overview.getByRole('link').focus();
+  state = 'successor';
+  await expect(overview.getByRole('link')).toHaveAttribute('data-update-overview-job', 'c'.repeat(32));
+  await expect(overview.getByRole('link')).toHaveAttribute('href', new RegExp(`job_id=${'c'.repeat(32)}`));
+  await expect(overview.getByRole('link')).toBeFocused();
+  state = 'empty';
+  await expect(overview).toContainText('No retained Update has started');
+  await expect(overview.getByRole('heading', { name: 'Update status' })).toBeFocused();
+});
+
+test('Queue Update progress follows exact jobs and preserves outcome semantics', async ({ page }, testInfo) => {
+  test.setTimeout(75_000);
+  let state = 'activity-list';
+  let failRefresh = false;
+  const cspErrors = [];
+  page.on('console', message => { if (/content.security.policy|refused to execute/i.test(message.text())) cspErrors.push(message.text()); });
+  await page.route('**/activity/queue*', route => failRefresh
+    ? route.fulfill({ status: 503, body: 'Synthetic status failure' })
+    : route.fulfill({ contentType: 'text/html', body: fixtures[state] }));
+  await page.route('**/activity*', route => route.fulfill({
+    contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+    body: fixtures[new URL(route.request().url()).searchParams.has('job') ? 'activity-selected' : 'activity'],
+  }));
+  await page.route('**/projects/action-output*', route => serve(route));
+  await page.route('**/projects/update/viewed', route => serve(route));
+  await page.goto('/activity');
+  const queue = page.locator('#queue-list');
+  const update = queue.locator(`[data-queue-job="${'a'.repeat(32)}"]`);
+  const check = queue.locator(`[data-queue-job="${'b'.repeat(32)}"]`);
+  await expect(update).toContainText('Running');
+  await expect(update).toContainText('48% estimated');
+  await expect(update.getByRole('progressbar')).toHaveAttribute('value', '48');
+  await expect(check.locator('progress')).toHaveCount(0);
+  await update.focus();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: theme });
+      expect(await queue.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+      expect(await update.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+      if (testInfo.project.name === 'chromium') {
+        await page.screenshot({ path: `test-results/queue-progress-${testInfo.project.name}-${width}-${theme}.png` });
+      }
+    }
+  }
+  state = 'activity-list-unavailable';
+  await expect(update).toContainText('Update progress unavailable', { timeout: 8000 });
+  await expect(update.locator('progress')).toHaveCount(0);
+  await expect(update).toBeFocused();
+  state = 'activity-list-failed';
+  await expect(update).toContainText('Failed', { timeout: 8000 });
+  await expect(update).toContainText('48% estimated');
+  await expect(update).toContainText('Held at last served value');
+  await expect(update).toBeFocused();
+  state = 'activity-list-unknown';
+  await expect(update).toContainText('Outcome unknown', { timeout: 8000 });
+  await expect(update).toContainText('Held at last served value');
+  state = 'activity-list-unknown-unavailable';
+  await expect(update).toContainText('Update progress unavailable', { timeout: 8000 });
+  await expect(update.locator('progress')).toHaveCount(0);
+  state = 'activity-list-queued';
+  const waiting = queue.locator(`[data-queue-job="${'c'.repeat(32)}"]`);
+  await expect(waiting).toContainText('Update progress indeterminate', { timeout: 8000 });
+  await expect(waiting).toContainText('Queued');
+  failRefresh = true;
+  await expect(queue.locator('[data-queue-feedback]')).toContainText('may be out of date', { timeout: 8000 });
+  await expect(waiting).toContainText('Queued');
+  await update.focus();
+  const [selectedRequest] = await Promise.all([
+    page.waitForRequest(request => request.isNavigationRequest() && new URL(request.url()).searchParams.has('job')),
+    update.press('Enter'),
+  ]);
+  expect(new URL(selectedRequest.url()).searchParams.get('job')).toBe('a'.repeat(32));
+  await expect(page.getByRole('heading', { name: 'Selected job' })).toBeVisible();
+  expect(cspErrors).toEqual([]);
+});
+
+test.describe('Queue progress without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+  test('shows the server-rendered percentage and exact job link', async ({ page }) => {
+    await page.route('**/activity*', route => route.fulfill({
+      contentType: 'text/html', headers: { 'Content-Security-Policy': csp }, body: fixtures.activity,
+    }));
+    await page.goto('/activity');
+    const update = page.locator(`[data-queue-job="${'a'.repeat(32)}"]`);
+    await expect(update).toContainText('48% estimated');
+    await expect(update.getByRole('progressbar')).toHaveAttribute('value', '48');
+    await expect(update).toHaveAttribute('href', new RegExp(`job=${'a'.repeat(32)}`));
+  });
+});
+
+test('synthetic shared queue exposes filters and job details', async ({ page }, testInfo) => {
+  let failRefresh = false;
+  await page.route('**/projects/action-output*', route => serve(route));
+  await page.route('**/activity/queue*', route => failRefresh
+    ? route.fulfill({ status: 503, body: 'synthetic failure' })
+    : route.fulfill({ contentType: 'text/html', body: fixtures['activity-list'] }));
+  await page.route('**/activity*', route => route.fulfill({
+    contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+    body: fixtures[new URL(route.request().url()).searchParams.has('job') ? 'activity-selected' : 'activity'],
+  }));
+  await page.goto('/activity');
+  await expect(page.getByRole('heading', { name: 'Queue' })).toBeVisible();
+  await expect(page.locator('#queue-list').getByText('Running', { exact: true })).toBeVisible();
+  await expect(page.locator('#queue-list').getByText('Succeeded', { exact: true })).toBeVisible();
+  const firstJob = page.locator('[data-queue-job]').first();
+  await firstJob.focus();
+  await expect(firstJob).toBeFocused();
+  await page.waitForResponse(response => response.url().includes('/activity/queue'));
+  await expect(page.locator('[data-queue-job]').first()).toBeFocused();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.locator('.console-main').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    if (testInfo.project.name === 'chromium') {
+      await page.screenshot({ path: `test-results/queue-synthetic-${width}.png` });
+    }
+  }
+  await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  if (testInfo.project.name === 'chromium') {
+    await page.screenshot({ path: 'test-results/queue-synthetic-dark-390.png' });
+  }
+  await page.getByRole('button', { name: 'Switch to light theme' }).click();
+  await page.getByLabel('Action', { exact: true }).selectOption('update');
+  await page.getByLabel('Status', { exact: true }).selectOption('running');
+  await page.getByLabel('Stack path').fill('/projects/media-services');
+  const [request] = await Promise.all([
+    page.waitForRequest(request => request.url().includes('/activity?') && request.isNavigationRequest()),
+    page.getByRole('button', { name: 'Apply filters' }).click(),
+  ]);
+  const query = new URL(request.url()).searchParams;
+  expect(query.get('action')).toBe('update');
+  expect(query.get('state')).toBe('running');
+  expect(query.get('stack')).toBe('/projects/media-services');
+  await page.getByRole('link', { name: /Update.*Running.*View job/ }).click();
+  await expect(page.getByRole('heading', { name: 'Selected job' })).toBeVisible();
+  await expect(page.locator('#action-output')).toContainText('Synthetic completed preview only.');
+  failRefresh = true;
+  await expect(page.locator('[data-queue-feedback]')).toContainText('may be out of date', { timeout: 10000 });
+});
+
+test('synthetic Update entry and confirmation', async ({ page }, testInfo) => {
+  await routeInventory(page);
+  let confirmations = 0;
+  await page.route('**/projects/update/prepare', route => route.fulfill({
+    contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+    body: fixtures['manual-update-confirm'],
+  }));
+  await page.route('**/projects/update/confirm', route => {
+    confirmations++;
+    const form = new URLSearchParams(route.request().postData());
+    expect(form.get('confirmation_id')).toBe('a'.repeat(32));
+    expect(form.get('fingerprint')).toBe('synthetic-fingerprint');
+    return route.fulfill({ contentType: 'text/html', body: '<div id="manual-update">Synthetic Update queued.</div>' });
+  });
+  await page.route('**/projects/update/cancel', route =>
+    route.fulfill({ contentType: 'text/html', body: '<div id="manual-update">Synthetic confirmation canceled.</div>' }));
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  const drawer = page.locator('[data-resource-details]');
+  await drawer.getByRole('tab', { name: 'Updates' }).click();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    if (testInfo.project.name === 'chromium' && process.env.CMP_SCREENSHOT_PHASE) {
+      await page.screenshot({ path: `test-results/update-entry-${process.env.CMP_SCREENSHOT_PHASE}-${width}.png` });
+    }
+  }
+  await drawer.getByRole('button', { name: 'Update', exact: true }).click();
+  await expect(drawer.locator('#manual-update')).toContainText('Rebuild images');
+  await expect(drawer.locator('#manual-update')).toContainText('/projects/media-services');
+  await expect(drawer.locator('#manual-update')).toContainText('Stopped services remain stopped');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    if (testInfo.project.name === 'chromium' && process.env.CMP_SCREENSHOT_PHASE) {
+      await page.screenshot({ path: `test-results/update-confirm-${process.env.CMP_SCREENSHOT_PHASE}-${width}.png` });
+    }
+  }
+  expect(confirmations).toBe(0);
+  await drawer.getByRole('button', { name: 'Cancel preparation' }).click();
+  await expect(drawer.locator('#manual-update')).toHaveText('Synthetic confirmation canceled.');
+  expect(confirmations).toBe(0);
+  await page.reload();
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  await drawer.getByRole('tab', { name: 'Updates' }).click();
+  await drawer.getByRole('button', { name: 'Update', exact: true }).click();
+  await drawer.getByRole('button', { name: 'Queue Update' }).click();
+  await expect(drawer.locator('#manual-update')).toHaveText('Synthetic Update queued.');
+  expect(confirmations).toBe(1);
+});
 
 test('manual Update reconfirmation loads a read-only diff under the production CSP', async ({ page }, testInfo) => {
   const errors = [];
@@ -76,7 +394,7 @@ test('manual Update reconfirmation loads a read-only diff under the production C
   await page.getByRole('link', { name: 'media-services', exact: true }).click();
   const dialog = page.locator('[data-resource-details]');
   await dialog.getByRole('tab', { name: 'Updates' }).click();
-  await dialog.getByRole('button', { name: 'Prepare Update' }).click();
+  await dialog.getByRole('button', { name: 'Update', exact: true }).click();
   const modal = page.getByRole('dialog', { name: 'Review configuration changes' });
   await expect(modal).toBeVisible();
   await expect(modal.getByRole('heading', { name: 'Review configuration changes' })).toBeFocused();
@@ -166,7 +484,7 @@ test('canceling from the comparison modal does not confirm the Update', async ({
   await page.getByRole('link', { name: 'media-services', exact: true }).click();
   const drawer = page.locator('[data-resource-details]');
   await drawer.getByRole('tab', { name: 'Updates' }).click();
-  await drawer.getByRole('button', { name: 'Prepare Update' }).click();
+  await drawer.getByRole('button', { name: 'Update', exact: true }).click();
   const modal = page.getByRole('dialog', { name: 'Review configuration changes' });
   await expect(modal).toBeVisible();
   await modal.getByRole('button', { name: 'Cancel preparation' }).click();
@@ -201,7 +519,7 @@ test('dark configuration diffs keep highlighted text readable', async ({ page },
   await page.getByRole('link', { name: 'media-services', exact: true }).click();
   const dialog = page.locator('[data-resource-details]');
   await dialog.getByRole('tab', { name: 'Updates' }).click();
-  await dialog.getByRole('button', { name: 'Prepare Update' }).click();
+  await dialog.getByRole('button', { name: 'Update', exact: true }).click();
   const modal = page.getByRole('dialog', { name: 'Review configuration changes' });
   const diff = modal.locator('[data-configuration-diff]');
   await expect(diff).toHaveAttribute('data-initialized', 'true');
@@ -405,6 +723,38 @@ test('a stale status poll cannot overwrite a newly queued check', async ({ page 
   await expect(check.getByRole('button', { name: 'Check for updates' })).toBeDisabled();
 });
 
+test('Update work breakdown remains readable across viewports', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await routeInventory(page);
+  await page.route('**/projects/action-output*', route => route.fulfill({
+    contentType: 'text/html',
+    headers: { 'Content-Security-Policy': csp },
+    body: fixtures['action-output-active'],
+  }));
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('tab', { name: 'Updates', exact: true }).click();
+  const output = page.locator('#action-output');
+  await expect(output).toContainText('1 succeeded of 3 currently known work items');
+  await expect(output).toContainText('Current work: preparing an image.');
+  await expect(output.getByLabel('Overall Update progress')).toHaveAttribute('value', '48');
+  await expect(output).toContainText('48% estimated');
+  for (const [name, size] of [
+    ['desktop', { width: 1440, height: 900 }],
+    ['compact', { width: 390, height: 844 }],
+  ]) {
+    await page.setViewportSize(size);
+    expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    if (testInfo.project.name === 'chromium') {
+      for (const theme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: theme });
+        await page.screenshot({ path: `test-results/update-work-${name}-${theme}.png` });
+      }
+    }
+  }
+});
+
 test('stack output displays independent progress and stops polling after completion', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await routeInventory(page);
@@ -433,8 +783,8 @@ test('stack output displays independent progress and stops polling after complet
   await dialog.getByRole('tab', { name: 'Updates', exact: true }).click();
   const output = page.locator('#action-output');
   await expect(output).toContainText('Synthetic progress preview only.');
-  await expect(output.locator('progress')).toHaveAttribute('value', '42');
-  await expect(output.locator('.action-output-progress span')).toHaveCSS('white-space', 'nowrap');
+  await expect(output.locator('.action-output-resource progress')).toHaveAttribute('value', '42');
+  await expect(output.locator('.action-output-resource .action-output-progress span')).toHaveCSS('white-space', 'nowrap');
   await expect(output).toHaveAttribute('hx-trigger', 'every 2s');
   expect(outputRequests).toBe(1);
   if (testInfo.project.name === 'chromium') {
@@ -451,7 +801,7 @@ test('stack output displays independent progress and stops polling after complet
   await expect(output).toContainText('Succeeded');
   await expect(output).toContainText('Applied services: web');
   await expect(output).toContainText('worker: mixed replicas');
-  await expect(output.locator('progress')).toHaveAttribute('value', '100');
+  await expect(output.locator('.action-output-resource progress')).toHaveAttribute('value', '100');
   const completedResource = output.locator('[data-output-resource]');
   await expect(completedResource).not.toHaveAttribute('open');
   await expect(completedResource.locator('summary')).toBeFocused();
@@ -465,7 +815,7 @@ test('stack output displays independent progress and stops polling after complet
   expect(outputRequests).toBe(2);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-  await expect(output.locator('progress')).toBeVisible();
+  await expect(output.locator('.action-output-resource progress')).toBeVisible();
   if (testInfo.project.name === 'chromium') {
     for (const theme of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme: theme });
@@ -475,7 +825,7 @@ test('stack output displays independent progress and stops polling after complet
   failOutput = true;
   await dialog.getByRole('link', { name: 'Refresh details' }).click();
   const feedback = page.locator('#action-output [data-action-output-feedback]');
-  await expect(feedback).toContainText('Refresh details to try again');
+  await expect(feedback).toContainText('Refresh the page to try again');
   await expect(page.locator('#action-output')).toHaveAttribute('aria-busy', 'false');
   expect(outputRequests).toBe(3);
   expect(errors).toEqual([]);

@@ -1,0 +1,83 @@
+{{define "activity-page"}}
+<div class="workspace-toolbar"><div><h1>Activity</h1><p>Shared action queue</p></div></div>
+<nav class="activity-tabs" aria-label="Activity views">
+  <span aria-disabled="true">Notifications (not available yet)</span>
+  <a href="/activity" aria-current="page">Queue</a>
+</nav>
+<form class="queue-filters" action="/activity" method="get">
+  <div><label for="queue-action">Action</label>
+    <select id="queue-action" name="action">
+      <option value="">All actions</option>
+      <option value="check" {{if eq .Filter.Action "check"}}selected{{end}}>Check for updates</option>
+      <option value="update" {{if eq .Filter.Action "update"}}selected{{end}}>Update</option>
+      <option value="up" {{if eq .Filter.Action "up"}}selected{{end}}>Up</option>
+      <option value="down" {{if eq .Filter.Action "down"}}selected{{end}}>Down</option>
+    </select></div>
+  <div><label for="queue-state">Status</label>
+    <select id="queue-state" name="state">
+      <option value="">All statuses</option>
+      <option value="pending" {{if eq .Filter.State "pending"}}selected{{end}}>Queued</option>
+      <option value="running" {{if eq .Filter.State "running"}}selected{{end}}>Running</option>
+      <option value="succeeded" {{if eq .Filter.State "succeeded"}}selected{{end}}>Succeeded</option>
+      <option value="partial" {{if eq .Filter.State "partial"}}selected{{end}}>Partially completed</option>
+      <option value="failed" {{if eq .Filter.State "failed"}}selected{{end}}>Failed</option>
+      <option value="canceled" {{if eq .Filter.State "canceled"}}selected{{end}}>Canceled</option>
+      <option value="unknown" {{if eq .Filter.State "unknown"}}selected{{end}}>Outcome unknown</option>
+    </select></div>
+  <div><label for="queue-stack">Stack path</label><input id="queue-stack" type="text" name="stack" value="{{.Filter.Path}}" placeholder="All stacks"></div>
+  <button class="quiet-button" type="submit">Apply filters</button>
+  <a href="/activity">Clear filters</a>
+</form>
+{{if .Selected}}
+<section class="queue-selected resource-details-card" id="queue-job" aria-labelledby="queue-job-title">
+  <h2 id="queue-job-title">Selected job</h2>
+  <p>{{.Selected.ActionLabel}} · {{.Selected.State}}</p>
+  <p>Stack: {{.Selected.Path}}</p>
+  <p>Queued: {{.Selected.Created}}{{if .Selected.Completed}} · Completed: {{.Selected.Completed}}{{end}}</p>
+  <p>Job: {{.Selected.ID}}. Refresh this page for the latest job status.</p>
+  {{if .OutputHref}}
+    <div id="action-output" hx-get="{{.OutputHref}}" hx-trigger="load" hx-target="this" hx-swap="outerHTML" hx-sync="this:drop" aria-busy="true">
+      <p>Loading this job's progress and result.</p><p data-action-output-feedback role="alert" hidden></p>
+    </div>
+    <noscript><p><a href="{{.OutputHref}}">Open this job's progress and result</a></p></noscript>
+  {{else if eq .Selected.Action "check"}}
+    {{if .CheckNote}}<p>{{.CheckNote}}</p>{{else}}
+      <p>Observations recorded {{.CheckAt}}; these are historical, not proof of the current image state.</p>
+      <ul>{{range .CheckRows}}<li>{{.Service}}{{if .Container}} · {{.Container}}{{end}}: {{.Status}}{{if .Problem}} ({{.Problem}}){{end}}</li>{{else}}<li>No observations were recorded.</li>{{end}}</ul>
+    {{end}}
+  {{else}}
+    <p>Detailed output is unavailable because this stack is no longer registered.</p>
+  {{end}}
+</section>
+{{end}}
+{{template "queue-list" .}}
+{{end}}
+
+{{define "queue-list"}}
+<section id="queue-list" hx-get="{{.RefreshURL}}" hx-trigger="every 5s" hx-target="this" hx-swap="outerHTML" hx-sync="this:drop" aria-labelledby="queue-title">
+  <h2 id="queue-title" tabindex="-1">Queue</h2>
+  <p data-queue-feedback role="alert" hidden></p>
+  {{if .Notice}}<p role="alert">{{.Notice}}</p>{{else}}
+  <p>Waiting and running jobs, followed by up to 100 recent outcomes. Results are subject to their own retention limits.</p>
+  <h3>Waiting and running</h3>
+  {{template "queue-jobs" .Active}}
+  <h3>Recent outcomes</h3>
+  {{template "queue-jobs" .Recent}}
+  {{if .Truncated}}<p>More outcomes exist; use the filters to narrow this list.</p>{{end}}
+  <p>Queue status refreshes while this page is open. Refresh the page if automatic updates are unavailable.</p>
+  {{end}}
+</section>
+{{end}}
+
+{{define "queue-jobs"}}
+{{if .}}<ul class="queue-jobs">{{range .}}{{$job := .}}
+  <li><a href="{{.Href}}" data-queue-job="{{.ID}}"><strong>{{.ActionLabel}}</strong><span>{{.State}}</span><span>{{.Path}}</span><time>{{.Created}}</time><span class="queue-job-link">View job</span>
+    {{with .Progress}}<span class="queue-progress">
+      {{if .Unavailable}}Update progress unavailable
+      {{else if .Estimate.Determinate}}<span class="queue-progress-value"><progress max="100" value="{{.Estimate.Percent}}" aria-label="Overall Update progress for {{$job.Path}} (job {{$job.ID}})">{{.Estimate.Percent}}%</progress><span>{{.Estimate.Percent}}%{{if .Estimate.Estimated}} estimated{{end}}</span></span>
+      {{else}}Update progress indeterminate{{end}}
+      {{if .Frozen}}<span>Held at last served value</span>{{end}}
+    </span>{{end}}
+  </a></li>
+{{end}}</ul>{{else}}<p>No matching jobs.</p>{{end}}
+{{end}}

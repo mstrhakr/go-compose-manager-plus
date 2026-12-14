@@ -46,9 +46,28 @@ func TestManualUpdateIsDisabledWhenDockerMutationGateIsClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	rendered := output.String()
-	if view.Reason == "" || !strings.Contains(rendered, `disabled>Prepare Update</button>`) ||
+	if view.Reason == "" || !strings.Contains(rendered, `disabled>Update</button>`) ||
 		!strings.Contains(rendered, "Docker mutations are disabled") {
 		t.Fatalf("read-only Update control was not visibly disabled: %s", rendered)
+	}
+}
+
+func TestManualUpdateConfirmationExplainsScopeAndEscapesStackPath(t *testing.T) {
+	pages := template.Must(template.ParseFS(content, "templates/partials/*.html"))
+	view := &manualUpdateView{Path: "/projects/<example>", Stage: "confirm", ConfirmationID: "confirmation", Fingerprint: "fingerprint"}
+	var output bytes.Buffer
+	if err := pages.ExecuteTemplate(&output, "manual-update", view); err != nil {
+		t.Fatal(err)
+	}
+	rendered := output.String()
+	for _, want := range []string{
+		"/projects/&lt;example&gt;", "Images will be prepared", "eligible running services",
+		"Stopped services remain stopped", "Eligibility is determined when the Update starts",
+		"without another confirmation", `name="confirmation_id" value="confirmation"`,
+	} {
+		if !strings.Contains(rendered, want) {
+			t.Errorf("confirmation missing %q: %s", want, rendered)
+		}
 	}
 }
 
@@ -72,10 +91,16 @@ func TestManualUpdateRoutesRequireAuthenticationAndCSRF(t *testing.T) {
 	cookies := make(map[string]*http.Cookie)
 	response := perform(handler, http.MethodGet, "/login", nil, cookies, "")
 	token := tokenFromBody(t, response.Body.String())
+	response = perform(handler, http.MethodGet, "/projects/update/overview?path=%2Fprojects%2Fexample", nil, cookies, "")
+	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/login" ||
+		response.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("anonymous Overview request = %d, %v", response.Code, response.Header())
+	}
 	for _, path := range []string{
 		"/projects/update/prepare",
 		"/projects/update/confirm",
 		"/projects/update/cancel",
+		"/projects/update/viewed",
 	} {
 		response = perform(handler, http.MethodPost, path, url.Values{"path": {"/projects/example"}}, cookies, token)
 		if got := response.Header().Get("Cache-Control"); got != "no-store" {
@@ -92,6 +117,7 @@ func TestManualUpdateRoutesRequireAuthenticationAndCSRF(t *testing.T) {
 		"/projects/update/prepare",
 		"/projects/update/confirm",
 		"/projects/update/cancel",
+		"/projects/update/viewed",
 	} {
 		response = perform(handler, http.MethodPost, path, url.Values{"path": {"/projects/example"}}, cookies, "")
 		if response.Code != http.StatusForbidden {

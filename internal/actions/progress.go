@@ -25,16 +25,36 @@ const (
 
 type progressWriter interface {
 	WriteProgress(context.Context, string, string, []byte, bool) error
+	WriteWorkProgress(context.Context, string, []byte, *WorkProgress, bool) error
+	RecentWorkDurations(context.Context, string) ([]time.Duration, error)
 	MarkUnavailable(context.Context, string) error
 	Complete(context.Context, string, time.Time) error
 }
 
 type ProgressRecord struct {
-	Kind      string        `json:"kind"`
-	Operation string        `json:"operation,omitempty"`
-	Resource  *api.Resource `json:"resource,omitempty"`
-	Success   *bool         `json:"success,omitempty"`
-	At        time.Time     `json:"at"`
+	Kind       string        `json:"kind"`
+	Operation  string        `json:"operation,omitempty"`
+	Resource   *api.Resource `json:"resource,omitempty"`
+	Work       *WorkProgress `json:"work,omitempty"`
+	WorkSample bool          `json:"work_sample,omitempty"`
+	Success    *bool         `json:"success,omitempty"`
+	At         time.Time     `json:"at"`
+	workID     uint64
+}
+
+// WorkProgress describes the known Update work without identifying images or
+// exposing Compose configuration. Terminal job state remains authoritative.
+type WorkProgress struct {
+	Known         int       `json:"known"`
+	Completed     int       `json:"completed"`
+	Failed        int       `json:"failed"`
+	Active        string    `json:"active,omitempty"`
+	ActiveSince   time.Time `json:"active_since,omitempty"`
+	LastFinished  string    `json:"last_finished,omitempty"`
+	FinishedKnown *bool     `json:"finished_known,omitempty"`
+	DurationNS    int64     `json:"duration_ns,omitempty"`
+	Succeeded     bool      `json:"succeeded,omitempty"`
+	EstimateNS    int64     `json:"estimate_ns,omitempty"`
 }
 
 var _ api.EventProcessor = (*ProgressProcessor)(nil)
@@ -55,7 +75,14 @@ type ProgressProcessor struct {
 	current   map[string]ProgressRecord
 	result    error
 	completed *time.Time
+	work      WorkProgress
+	workID    uint64
+	now       func() time.Time
 	closeOnce sync.Once
+
+	estimateKind string
+	estimateID   uint64
+	estimate     time.Duration
 }
 
 type progressContextKey struct{}
@@ -67,7 +94,7 @@ func NewProgressProcessor(ctx context.Context, store progressWriter, jobID strin
 	processor := &ProgressProcessor{
 		store: store, jobID: jobID, ctx: context.WithoutCancel(ctx),
 		queue: make(chan ProgressRecord, progressQueueSize), done: make(chan struct{}),
-		notify: make(chan struct{}, 1), current: make(map[string]ProgressRecord),
+		notify: make(chan struct{}, 1), current: make(map[string]ProgressRecord), now: time.Now,
 	}
 	go processor.run()
 	return processor, nil
@@ -91,6 +118,61 @@ func (p *ProgressProcessor) Context(ctx context.Context) (context.Context, error
 func progressFromContext(ctx context.Context) (*ProgressProcessor, bool) {
 	processor, ok := ctx.Value(progressContextKey{}).(*ProgressProcessor)
 	return processor, ok
+}
+
+func (p *ProgressProcessor) workPlan(known int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.work.Known = known
+	p.recordWorkLocked(time.Now().UTC(), false)
+}
+
+func (p *ProgressProcessor) workDiscover() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.work.Known++
+	p.work.LastFinished, p.work.FinishedKnown, p.work.DurationNS, p.work.Succeeded = "", nil, 0, false
+	p.recordWorkLocked(time.Now().UTC(), false)
+}
+
+func (p *ProgressProcessor) workStart(kind string) {
+	now := p.now().UTC()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.workID++
+	p.work.Active, p.work.ActiveSince = kind, now
+	p.work.LastFinished, p.work.FinishedKnown, p.work.DurationNS, p.work.Succeeded = "", nil, 0, false
+	p.recordWorkLocked(now, false)
+}
+
+func (p *ProgressProcessor) workFinish(success, finished bool) {
+	now := p.now().UTC()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.work.LastFinished = p.work.Active
+	p.work.FinishedKnown = &finished
+	p.work.DurationNS = now.Sub(p.work.ActiveSince).Nanoseconds()
+	p.work.Succeeded = success
+	if success {
+		p.work.Completed++
+	} else if finished {
+		p.work.Failed++
+	}
+	p.work.Active, p.work.ActiveSince = "", time.Time{}
+	p.recordWorkLocked(now, success && p.work.DurationNS > 0)
+}
+
+func (p *ProgressProcessor) recordWorkLocked(now time.Time, sample bool) {
+	if p.closed || p.failed {
+		return
+	}
+	work := p.work
+	select {
+	case p.queue <- ProgressRecord{Kind: "work", Work: &work, WorkSample: sample, At: now, workID: p.workID}:
+	default:
+		p.failed = true
+		p.result = errors.Join(p.result, fmt.Errorf("%w: progress queue is full", ErrOutputUnavailable))
+	}
 }
 
 func (p *ProgressProcessor) Start(_ context.Context, operation string) {
@@ -329,6 +411,25 @@ func (p *ProgressProcessor) run() {
 }
 
 func (p *ProgressProcessor) write(key string, record ProgressRecord, final bool) error {
+	if record.Work != nil {
+		work := *record.Work
+		if work.Active != "" && record.workID != p.estimateID {
+			durations, err := p.store.RecentWorkDurations(p.ctx, work.Active)
+			if err != nil {
+				return fmt.Errorf("read Update work timing history: %w", err)
+			}
+			estimate, err := workDurationEstimate(work.Active, durations)
+			if err != nil {
+				return err
+			}
+			p.estimateKind, p.estimateID, p.estimate = work.Active, record.workID, estimate
+		}
+		if work.Active == p.estimateKind && work.Active != "" ||
+			work.Active == "" && work.LastFinished != "" && work.LastFinished == p.estimateKind {
+			work.EstimateNS = int64(p.estimate)
+		}
+		record.Work = &work
+	}
 	data, err := json.Marshal(record)
 	if err != nil {
 		return fmt.Errorf("encode action progress: %w", err)
@@ -336,6 +437,9 @@ func (p *ProgressProcessor) write(key string, record ProgressRecord, final bool)
 	data = append(data, '\n')
 	if len(data) > maxJobOutputBytes {
 		return errors.New("action progress record exceeds the per-job output limit")
+	}
+	if record.Work != nil {
+		return p.store.WriteWorkProgress(p.ctx, p.jobID, data, record.Work, record.WorkSample)
 	}
 	return p.store.WriteProgress(p.ctx, p.jobID, key, data, final)
 }

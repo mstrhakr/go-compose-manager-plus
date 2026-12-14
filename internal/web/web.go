@@ -59,6 +59,7 @@ type pageData struct {
 	CollectionWarning    string
 	ResourceDetails      *resourceDetails
 	SettingsCategory     string
+	Queue                *queuePageView
 }
 
 type projectView struct {

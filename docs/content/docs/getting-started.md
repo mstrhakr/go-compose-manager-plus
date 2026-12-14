@@ -138,10 +138,12 @@ Job outcomes are retained separately.</p>
 ## Apply a manual Update
 
 <p>On an active, available stack with Docker configured, open
-<strong>Updates</strong> and choose <strong>Prepare Update</strong>. Review the
-captured rebuild option, then choose <strong>Queue Update</strong>. The initial
-rebuild default is Off. Queueing confirms acceptance only; it does not mean the
-action has started or succeeded.</p>
+<strong>Updates</strong> and choose <strong>Update</strong>. Review the stack,
+the Update scope and captured rebuild option, then choose
+<strong>Queue Update</strong>. Images are prepared and eligible running services
+may be updated; stopped services stay stopped. Eligibility is determined when
+the Update starts. The initial rebuild default is Off. Queueing confirms
+acceptance only; it does not mean the action has started or succeeded.</p>
 <p>If the resolved Compose configuration changes during confirmation, the app
 shows a larger read-only comparison that can include sensitive values. Closing
 the comparison does not confirm or cancel the preparation; use
@@ -157,6 +159,12 @@ the service stops instead of continuing to accept work. Check its logs, resolve
 the cause and review action status after restarting.</p>
 <p>After acceptance, the Updates tab follows that specific job and displays
 per-resource progress and its final outcome while the drawer remains open.
+When retained, the Update work breakdown also shows how many currently known
+work items succeeded or failed and which work was last recorded. The total
+can grow as work is discovered. The overall percentage may include a labeled
+timing estimate for the current work item; it can decrease when more work is
+discovered and does not guarantee success. If a reliable estimate is not
+available, the view says so.
 When available, the result lists applied and skipped services and image
 preparation status; older details may be removed under storage pressure.
 Progress snapshots are not terminal logs. Only eligible running copies are
@@ -164,6 +172,38 @@ updated: stopped copies are not started, and a service with mixed running and
 stopped replicas is skipped as a whole. A failed application may leave partial
 changes; the app does not automatically roll them back. Review the reported
 applied and skipped services before taking further action.</p>
+<p>The stack's <strong>Overview</strong> tab follows its most recently started
+Update, showing overall progress and how many Updates are waiting for that
+stack. A waiting successor does not hide an earlier result. Success, partial
+completion, failure and unknown outcomes remain visible until you open that
+job's result; a later Update starting replaces the older Overview indicator.
+Choose <strong>Open Update details</strong> to open that exact job in
+<strong>Updates</strong>. Refreshing details preserves the selected job and tab.
+Progress held after failure or interruption is labeled; missing progress or
+older start-order history is explicitly unavailable rather than guessed.</p>
+<p>Opening a completed result clears its Overview indicator only for your
+signed-in account, including after a restart. A result loaded in a hidden
+Updates tab is not marked opened. If saving this status fails, use the displayed
+retry control. Opening an unknown result does not acknowledge the uncertainty
+for recovery, resume a paused queue or remove its Activity history.</p>
+
+## View the shared queue
+
+<p>Open <strong>Activity &gt; Queue</strong> to see waiting and running actions
+and up to 100 recent outcomes. Filter by action, status, or exact stack path.
+Select a job to view its own status and, when retained and accessible, its
+progress and result. Historical check observations are not proof of the current
+image state. Queue status refreshes while the page is open; if refresh fails,
+the displayed status may be out of date.</p>
+<p>Each Update has its own overall work percentage when available. Queued or
+not-yet-discovered work is indeterminate; estimated progress is labeled and
+may decrease as more work becomes known. Failed or interrupted jobs retain
+their last served value when available. If progress or access to the stack is
+unavailable, the Queue says so instead of guessing. A percentage of 100% is
+not a success indicator; read the job's status and result. Other action types
+do not yet show a percentage.</p>
+<p>Job details can expire independently of queue outcomes. Notifications and
+queue controls are not yet available on this page.</p>
 
 ## Metrics and container observability
 

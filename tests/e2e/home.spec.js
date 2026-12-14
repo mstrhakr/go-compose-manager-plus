@@ -106,9 +106,8 @@ test('first login forces password setup before protected dashboard and works on 
     }
     await expect(page.getByRole('heading', { name: 'System status' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Overview views' }).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
-    for (const name of ['Resources unavailable', 'Activity unavailable']) {
-      await expect(page.getByRole('button', { name })).toBeDisabled();
-    }
+    await expect(page.getByRole('button', { name: 'Resources unavailable' })).toBeDisabled();
+    await expect(page.getByRole('link', { name: 'Activity', exact: true })).toHaveAttribute('href', '/activity');
     for (const [metric, name] of [['CPU', 'CPU across collected containers'], ['Memory', 'Raw memory across collected containers'], ['Network', 'Network throughput across collected containers']]) {
       await page.locator('.dashboard-chart-options').getByText(metric, { exact: true }).click();
       await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();

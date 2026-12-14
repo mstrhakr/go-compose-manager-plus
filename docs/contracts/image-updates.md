@@ -1011,6 +1011,139 @@ history regression passed in hosted CI run `48626314369` on `ecc9c0c`; the
 lookup and polling regressions passed in hosted CI run `48634781079` on
 `94ffa55`.
 
+### UPD-034: Clear Manual Check And Update Entry Points
+
+Offer Check for updates and Update as the two main update actions. Choosing
+Update opens a clear confirmation rather than immediately executing it. After
+confirmation, show the job's queued or running status and its actual final
+outcome; accepting a job is not completion. Preserve the existing
+configuration-change reconfirmation and other approved safety boundaries.
+
+Before queueing, the confirmation identifies the stack and explains that
+images will be prepared, eligible running services may be updated and stopped
+services remain stopped. Actual eligible copies are determined when the job
+starts; do not promise an exact target list in advance. Once confirmed and
+queued, the job starts when eligible without another user confirmation.
+Configuration changes during the initial confirmation still require the
+existing comparison before queueing.
+
+Show Update progress in Queue and in the stack drawer. Queue and the drawer's
+Overview tab show an overall percentage; the drawer's Updates tab shows a
+more detailed breakdown. Calculate overall progress from finished work items
+versus known work items, not elapsed time or bytes. Show indeterminate progress
+until the item count is known; if additional work becomes known, adjust the
+total even if the percentage moves backward. Where simple to implement, use
+actual available progress within an item to advance between completed-item
+steps. Count each distinct image preparation once, plus one Compose
+application item when eligible targets are known; safety checks are part of
+the active phase rather than separate items. When an active item has no
+reported progress, estimate its partial progress using up to the last 20
+successful durations for its work type. For a type without history, use a
+fallback appropriate to that type rather than one duration for all work.
+Hold back the final 10% of that item's share until it finishes and identify
+estimated progress as such. Actual reported progress takes precedence over the
+estimate. If progress data becomes unavailable, report it as unavailable
+rather than guessing. Specific fallback durations remain to be selected.
+Do not equate 100% with a successful outcome.
+
+When an Update finishes with some services updated and others skipped or
+failed, retain a partial-result indicator in the stack Overview until the
+result is opened rather than immediately returning to a neutral state. Also
+retain distinct succeeded, failed or unknown outcome indicators until their
+results are opened; an unknown outcome is not success or failure. Opening a
+result does not itself resume a safety-paused queue or acknowledge an uncertain
+outcome for recovery purposes. Selecting an Update progress or result indicator
+in Overview opens the relevant job details in the stack's Updates tab.
+Result-open tracking belongs to the signed-in account and survives restarts:
+opening a result clears only that account's Overview indicator, not another
+account's unread result. Loading results in a hidden tab does not count as opening.
+When an Update is running and another is waiting for the same stack, Overview
+shows the running Update's progress and a waiting count; Queue shows the jobs
+separately. If a later Update starts while an earlier failure remains
+unviewed, replace that failure indicator in Overview with the later Update's
+status. This does not dismiss the earlier notification or remove its Activity
+history.
+
+The result shows detailed per-service outcomes and reasons, including image
+preparation and services applied or skipped, based on evidence actually
+available to the manager. Do not claim a container was recreated unless that
+is known. Show unavailable or uncertain details as such rather than presenting
+them as successful or silently omitting them.
+
+Retain a safe per-service outcome summary in Activity after detailed job
+results expire, subject to Activity's separately configured retention and
+storage policy. Do not copy resolved configuration values or raw command
+output into that summary. If details were not available, say so rather than
+reconstructing them from unrelated observations.
+
+When an Update finishes, notify the user in the app even if they have left the
+stack drawer. The notification links to that job's result and distinguishes
+success, partial failure, failure and unknown outcomes rather than guessing
+success. Keep the notification across browser and app restarts until dismissed;
+opening it marks it read without dismissing it under LIVE-013. The linked
+job/result remains subject to its own retention and availability
+limits. Dismissal effects on Activity history and the treatment of other
+action types remain to be refined; external push and email are not selected
+by this decision.
+
+**Approval:** On 2026-12-11 the owner requested only Check for updates and
+Update as the main choices, reported that completion and effects were unclear,
+selected confirmation followed by status and outcome tracking, selected
+an in-app completion notification linking to the Update's result, and chose
+detailed per-service outcomes and reasons. The owner selected notification
+persistence across browser and app restarts until dismissal, and selected
+retaining a safe per-service Activity summary after detailed job expiry.
+On 2026-12-14 the owner selected a scope summary in the pre-queue confirmation
+and clarified that queued work must not wait for another confirmation when it
+becomes eligible to run. The owner selected overall progress in Queue and the
+stack Overview, with a detailed breakdown in Updates. The owner selected
+finished versus known items for the aggregate and, if simple, using actual
+item-level progress between steps. For items without reported progress, the
+owner selected an estimate paced by recent timing history grouped by work type,
+with a 5-10% item-share buffer until completion. The owner selected sharing
+the approach across supported queued actions, not just Update, and selected
+holding the last progress value with a Failed status when an action fails.
+The owner selected one work item per distinct image preparation plus one
+Compose application item when eligible targets are known.
+The owner subsequently selected up to 20 successful durations per work type,
+a 10% holdback, explicit unavailable progress, and type-specific fallback
+durations rather than a single 60-second default. Pull and build work should
+have different fallbacks; this does not approve build support in manual Update.
+The owner selected retaining a stack Overview indicator for a partially
+applied Update until its result is opened, and the same persistence for
+distinct succeeded, failed and unknown outcomes. The owner selected opening
+the relevant job in the stack's Updates tab from the Overview indicator, and
+showing running progress plus a waiting count when Updates overlap in the queue.
+The owner selected replacing an earlier unviewed failure indicator in Overview
+when a later Update starts.
+During Overview integration, the owner explicitly selected per-account
+result-open tracking rather than clearing the indicator for everyone.
+
+**Delivery direction:** On 2026-12-14 the owner selected the two-action Update
+flow, progress/results and a viewable shared Queue as the first implementation
+slice. Persistent notifications and Queue controls follow separately; this
+ordering does not revoke their approvals.
+
+**Source provenance:** Direct standalone owner decision. This refines the
+presentation of the approved manual Update workflow, not its execution effects.
+
+**Enforcement:** The drawer's Update entry opens a pre-queue confirmation with
+the stack and intended scope. Update execution records bounded work-item
+milestones through the existing asynchronous output processor when recording
+is available; terminal job state remains authoritative. The Updates detail
+and Overview views consume the shared aggregate, including explicit unavailable
+data and last-served progress freezing after failure or interruption. Overview
+records actual Update start order, shows a waiting count and links the exact
+job into Updates. Per-account, durable result-open markers clear only that
+account's terminal indicator after a visible result is opened; a hidden panel
+load does not count. These markers do not acknowledge recovery uncertainty or
+resume a queue. The shared Queue view shows the same job-specific Update
+aggregate with waiting and terminal states, explicit unavailable data and
+last-served freezing; other action types have no percentage yet. Browser
+previews use synthetic jobs and are not evidence
+of live Update execution. The owner's reported update outcome has not been
+established.
+
 ## Dependencies
 
 - Depends on [RES](project-resolution.md) for accepted identity and Compose
