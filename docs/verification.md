@@ -12,6 +12,11 @@ stylesheet injection. Captures are now limited to Chromium, while WebKit still
 checks the same interactions, geometry and CSP errors. The two affected tests
 passed locally in both WebKit and Chromium with synthetic fixtures.
 
+After merge, main CI exposed a race in the synthetic drawer test: it could
+interact with the old drawer before a refresh replaced it. The test now waits
+for that replacement before checking keyboard navigation. Five repeated runs
+each passed in Chromium and mobile Chromium using synthetic fixtures.
+
 ## Migration Fixture Follow-up
 
 PR CI found two migration fixtures that retained the v19 result-view table
