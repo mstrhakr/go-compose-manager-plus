@@ -90,8 +90,15 @@ read cannot pair terminal progress with a stale running label. The detail view
 reuses its retained output read rather than fetching it twice. Overview polls
 independently, keeps an exact-job Updates link and reports refresh failures
 without clearing the previous status. Both endpoints retain authentication,
-registered-project access checks and no-store responses. Queue percentages
-remain separate integration work.</p>
+registered-project access checks and no-store responses. Queue rows use the
+same job-specific snapshot owner, after one registered-project access lookup.
+They show indeterminate pending work without reading output and show
+unavailable progress for unregistered projects or failed reads. Running jobs
+that finish while loading are grouped and filtered using the returned state;
+terminal reads do not write progress. Queue refresh reads up to the existing
+100 recent results plus running Updates, with each output bounded to 1 MiB and
+the output store's best-effort total target at 32 MiB. Check/Up/Down jobs do not
+receive a speculative percentage.</p>
 <p>Work timing uses the median of at most 20 successful samples for each supported
 type. With no history, the current fallback pace is 2 seconds for local image
 checks, 60 seconds for pulls and 30 seconds for Compose application. The pace

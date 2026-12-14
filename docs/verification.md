@@ -1,5 +1,43 @@
 # Product Staging Verification
 
+## Queue Update Progress
+
+Date: 2026-12-14. Scope: UPD-034 Update percentages in the existing viewable
+Queue on `docs/refine-update-queue-flow`, based on `d299d38`. Queue controls,
+notifications and non-Update work percentages remain outside this slice.
+
+- Each Update row reads the same exact-job aggregate as Overview and Updates.
+  Queued work is indeterminate without reading output; failed/unknown jobs show
+  their last-served frozen value where available. Missing recording, denied
+  project access and per-job read errors are explicit, not guessed. Progress
+  failures are logged and do not hide the rest of the Queue.
+- A completion racing with a Queue refresh uses the returned authoritative job
+  state for grouping and filtering. The recent list remains limited to 100;
+  Queue polling does not acknowledge results or change recovery pauses.
+  Terminal aggregate reads omit the running-only publication write. Each
+  refresh can read the retained output of up to 100 recent and 16 running
+  Updates, at most 1 MiB per job; the separate store has a best-effort 32 MiB
+  total target. Throughput on a heavily populated real queue is not measured.
+- Non-SQLite Queue rendering, per-job access, failure, race/grouping,
+  bounded-history, aggregate and progress-processor regressions passed with
+  `-race`; `go test ./... -run '^$'`, focused `go vet`, `go build ./...`,
+  Node unit tests, contract checks, documentation/link checks, public Hugo
+  build, embedded-asset verification and whitespace checks passed.
+- Six synthetic Chromium/mobile-Chromium tests passed with actual templates and
+  production CSP, covering running/estimated, waiting/indeterminate,
+  failed/unknown frozen or unavailable states, focus across refresh and
+  regrouping, refresh errors, exact-job keyboard navigation, filters and
+  server-rendered no-JavaScript output. Desktop and compact light/dark
+  screenshots were compared with the pre-change Queue and preserved outside
+  version control. The Playwright server initialized a fresh SQLite database;
+  synthetic route fixtures do not verify real queue persistence.
+
+The new SQLite-backed Queue integration regression and existing persistence,
+publication and route-authentication regressions were compiled but not run
+locally under the owner's restriction. Full `make check`, Firefox/WebKit and
+live-Docker Update verification were not run. The previously documented
+unrelated stale-wording browser test was not included in this targeted run.
+
 ## Overview Update Integration
 
 Date: 2026-12-14. Scope: UPD-034 stack Overview integration on
@@ -42,8 +80,9 @@ reservation/publication and route-authentication regressions were compiled but
 not executed locally under the owner's restriction. Playwright's server did
 initialize a fresh SQLite database; synthetic route fixtures do not verify
 real aggregate publication or result-open persistence. Full `make check`,
-Firefox/WebKit and live-Docker verification were not run. Queue percentages,
-notifications and Queue controls remain separate work.
+Firefox/WebKit and live-Docker verification were not run. Queue percentages
+subsequently advanced in the slice above; notifications and Queue controls
+remain separate work.
 
 ## Overview Update Aggregate Backend
 

@@ -1137,8 +1137,10 @@ records actual Update start order, shows a waiting count and links the exact
 job into Updates. Per-account, durable result-open markers clear only that
 account's terminal indicator after a visible result is opened; a hidden panel
 load does not count. These markers do not acknowledge recovery uncertainty or
-resume a queue. The shared Queue view shows job states; Queue percentages
-remain unimplemented. Browser previews use synthetic jobs and are not evidence
+resume a queue. The shared Queue view shows the same job-specific Update
+aggregate with waiting and terminal states, explicit unavailable data and
+last-served freezing; other action types have no percentage yet. Browser
+previews use synthetic jobs and are not evidence
 of live Update execution. The owner's reported update outcome has not been
 established.
 

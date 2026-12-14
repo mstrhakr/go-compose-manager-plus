@@ -1,11 +1,14 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/justinas/nosurf"
 	"github.com/mstrhakr/go-compose-manager-plus/internal/actions"
@@ -13,6 +16,7 @@ import (
 
 type queueJobView struct {
 	ID, Path, Action, ActionLabel, State, Created, Completed, Href string
+	Progress                                                       *actions.UpdateProgress
 }
 
 type queuePageView struct {
@@ -85,6 +89,29 @@ func queueJob(job actions.Job, values url.Values) queueJobView {
 	return view
 }
 
+type queueProgressReader interface {
+	Read(context.Context, string) (actions.JobOutput, error)
+}
+
+func queueUpdateProgress(ctx context.Context, job actions.Job, registered bool, reader queueProgressReader,
+	snapshot func(context.Context, string, queueProgressReader, time.Time) (actions.Job, actions.UpdateProgress, error),
+	now time.Time) (actions.Job, *actions.UpdateProgress, error) {
+	if job.Action != actions.Update || job.State == actions.Canceled {
+		return job, nil, nil
+	}
+	if job.State == actions.Pending {
+		return job, &actions.UpdateProgress{}, nil
+	}
+	if !registered {
+		return job, &actions.UpdateProgress{Unavailable: true}, nil
+	}
+	current, progress, err := snapshot(ctx, job.ID, reader, now)
+	if err != nil {
+		return job, nil, err
+	}
+	return current, &progress, nil
+}
+
 func (server *authServer) loadQueue(w http.ResponseWriter, r *http.Request) *queuePageView {
 	filter, err := queueFilter(r.URL.Query())
 	if err != nil {
@@ -109,14 +136,89 @@ func (server *authServer) loadQueue(w http.ResponseWriter, r *http.Request) *que
 		http.Error(w, "The action queue is temporarily unavailable.", http.StatusServiceUnavailable)
 		return nil
 	}
-	for _, job := range queue.Active {
-		view.Active = append(view.Active, queueJob(job, r.URL.Query()))
+	var reader queueProgressReader
+	if server.output != nil {
+		reader = server.output
 	}
-	for _, job := range queue.Recent {
-		view.Recent = append(view.Recent, queueJob(job, r.URL.Query()))
+	registered := make(map[string]bool)
+	needsProjects := false
+	jobs := append(append(make([]actions.Job, 0, len(queue.Active)+len(queue.Recent)), queue.Active...), queue.Recent...)
+	for _, job := range jobs {
+		if job.Action == actions.Update && job.State != actions.Pending && job.State != actions.Canceled {
+			needsProjects = true
+			break
+		}
 	}
-	view.Truncated = queue.Truncated
+	if needsProjects {
+		projects, err := server.discovery.Projects(r.Context())
+		if err != nil {
+			server.logger.WarnContext(r.Context(), "check queue progress project access", "error", err)
+			http.Error(w, "Unable to verify project access.", http.StatusServiceUnavailable)
+			return nil
+		}
+		for _, project := range projects {
+			registered[project.Path] = true
+		}
+	}
+	snapshot := func(ctx context.Context, id string, reader queueProgressReader, now time.Time) (actions.Job, actions.UpdateProgress, error) {
+		return server.actions.UpdateProgressSnapshot(ctx, id, reader, now)
+	}
+	view.Active, view.Recent, view.Truncated = queueRows(jobs, queue.Truncated, filter, r.URL.Query(), func(job actions.Job) (actions.Job, *actions.UpdateProgress) {
+		current, progress, progressErr := queueUpdateProgress(r.Context(), job, registered[job.Path], reader, snapshot, time.Now())
+		if progressErr != nil {
+			server.logger.WarnContext(r.Context(), "read queued Update progress", "job_id", job.ID, "error", progressErr)
+			progress = &actions.UpdateProgress{Unavailable: true}
+		}
+		return current, progress
+	})
 	return view
+}
+
+func queueRows(jobs []actions.Job, truncated bool, filter actions.QueueFilter, values url.Values,
+	resolve func(actions.Job) (actions.Job, *actions.UpdateProgress)) ([]queueJobView, []queueJobView, bool) {
+	var active, recent []actions.Job
+	progressByID := make(map[string]*actions.UpdateProgress)
+	for _, job := range jobs {
+		current, progress := resolve(job)
+		if filter.State != "" && current.State != filter.State {
+			continue
+		}
+		progressByID[current.ID] = progress
+		if current.State == actions.Pending || current.State == actions.Running {
+			active = append(active, current)
+		} else {
+			recent = append(recent, current)
+		}
+	}
+	sort.SliceStable(recent, func(i, j int) bool {
+		end := func(job actions.Job) time.Time {
+			if job.CompletedAt != nil {
+				return *job.CompletedAt
+			}
+			return job.CreatedAt
+		}
+		left, right := end(recent[i]), end(recent[j])
+		if left.Equal(right) {
+			return recent[i].ID > recent[j].ID
+		}
+		return left.After(right)
+	})
+	truncated = truncated || len(recent) > actions.QueueRecentLimit
+	if len(recent) > actions.QueueRecentLimit {
+		recent = recent[:actions.QueueRecentLimit]
+	}
+	var activeRows, recentRows []queueJobView
+	for _, job := range active {
+		row := queueJob(job, values)
+		row.Progress = progressByID[job.ID]
+		activeRows = append(activeRows, row)
+	}
+	for _, job := range recent {
+		row := queueJob(job, values)
+		row.Progress = progressByID[job.ID]
+		recentRows = append(recentRows, row)
+	}
+	return activeRows, recentRows, truncated
 }
 
 func (server *authServer) activityPage(w http.ResponseWriter, r *http.Request) {

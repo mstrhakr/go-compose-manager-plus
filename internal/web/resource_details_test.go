@@ -256,6 +256,7 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 	firstJob := queueJobView{
 		ID: strings.Repeat("a", 32), Path: project.Path, Action: "update", ActionLabel: "Update", State: "Running",
 		Created: "Dec 14, 2026 10:00:00 UTC", Href: "/activity?job=" + strings.Repeat("a", 32) + "#queue-job",
+		Progress: &actions.UpdateProgress{Estimate: actions.WorkEstimate{Determinate: true, Percent: 48, Estimated: true}},
 	}
 	secondJob := queueJobView{
 		ID: strings.Repeat("b", 32), Path: project.Path, Action: "check", ActionLabel: "Check for updates", State: "Succeeded",
@@ -267,4 +268,18 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 	queue.Selected, queue.OutputHref = &firstJob, actionOutputJobURL(firstJob.Path, firstJob.ID)
 	save("activity-selected", "page", base)
 	save("activity-list", "queue-list", queue)
+	queue.Active[0].Progress = &actions.UpdateProgress{Unavailable: true}
+	save("activity-list-unavailable", "queue-list", queue)
+	queue.Active[0].State = "Failed"
+	queue.Active[0].Progress = &actions.UpdateProgress{Estimate: actions.WorkEstimate{Determinate: true, Percent: 48, Estimated: true}, Frozen: true}
+	queue.Recent = append([]queueJobView{queue.Active[0]}, queue.Recent...)
+	queue.Active = nil
+	save("activity-list-failed", "queue-list", queue)
+	queue.Recent[0].State = "Outcome unknown"
+	save("activity-list-unknown", "queue-list", queue)
+	queue.Recent[0].Progress = &actions.UpdateProgress{Unavailable: true}
+	save("activity-list-unknown-unavailable", "queue-list", queue)
+	queue.Active = []queueJobView{{ID: strings.Repeat("c", 32), Action: "update", ActionLabel: "Update", State: "Queued",
+		Path: project.Path, Href: "/activity?job=" + strings.Repeat("c", 32) + "#queue-job", Progress: &actions.UpdateProgress{}}}
+	save("activity-list-queued", "queue-list", queue)
 }

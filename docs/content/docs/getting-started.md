@@ -195,6 +195,13 @@ Select a job to view its own status and, when retained and accessible, its
 progress and result. Historical check observations are not proof of the current
 image state. Queue status refreshes while the page is open; if refresh fails,
 the displayed status may be out of date.</p>
+<p>Each Update has its own overall work percentage when available. Queued or
+not-yet-discovered work is indeterminate; estimated progress is labeled and
+may decrease as more work becomes known. Failed or interrupted jobs retain
+their last served value when available. If progress or access to the stack is
+unavailable, the Queue says so instead of guessing. A percentage of 100% is
+not a success indicator; read the job's status and result. Other action types
+do not yet show a percentage.</p>
 <p>Job details can expire independently of queue outcomes. Notifications and
 queue controls are not yet available on this page.</p>
 

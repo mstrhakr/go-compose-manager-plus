@@ -25,6 +25,7 @@ test.beforeAll(() => {
       'update-overview-unavailable', 'update-overview-viewed', 'update-overview-empty', 'update-overview-legacy',
       'update-overview-successor',
       'manual-update-confirm', 'manual-update-reconfirm', 'activity', 'activity-selected', 'activity-list',
+      'activity-list-unavailable', 'activity-list-failed', 'activity-list-unknown', 'activity-list-unknown-unavailable', 'activity-list-queued',
     ].map(name => [name, readFileSync(join(directory, `${name}.html`), 'utf8')]));
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -185,6 +186,85 @@ test('Overview Update status keeps unavailable, legacy and failed refresh states
   state = 'empty';
   await expect(overview).toContainText('No retained Update has started');
   await expect(overview.getByRole('heading', { name: 'Update status' })).toBeFocused();
+});
+
+test('Queue Update progress follows exact jobs and preserves outcome semantics', async ({ page }, testInfo) => {
+  test.setTimeout(75_000);
+  let state = 'activity-list';
+  let failRefresh = false;
+  const cspErrors = [];
+  page.on('console', message => { if (/content.security.policy|refused to execute/i.test(message.text())) cspErrors.push(message.text()); });
+  await page.route('**/activity/queue*', route => failRefresh
+    ? route.fulfill({ status: 503, body: 'Synthetic status failure' })
+    : route.fulfill({ contentType: 'text/html', body: fixtures[state] }));
+  await page.route('**/activity*', route => route.fulfill({
+    contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+    body: fixtures[new URL(route.request().url()).searchParams.has('job') ? 'activity-selected' : 'activity'],
+  }));
+  await page.route('**/projects/action-output*', route => serve(route));
+  await page.route('**/projects/update/viewed', route => serve(route));
+  await page.goto('/activity');
+  const queue = page.locator('#queue-list');
+  const update = queue.locator(`[data-queue-job="${'a'.repeat(32)}"]`);
+  const check = queue.locator(`[data-queue-job="${'b'.repeat(32)}"]`);
+  await expect(update).toContainText('Running');
+  await expect(update).toContainText('48% estimated');
+  await expect(update.getByRole('progressbar')).toHaveAttribute('value', '48');
+  await expect(check.locator('progress')).toHaveCount(0);
+  await update.focus();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: theme });
+      expect(await queue.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+      expect(await update.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+      await page.screenshot({ path: `test-results/queue-progress-${testInfo.project.name}-${width}-${theme}.png` });
+    }
+  }
+  state = 'activity-list-unavailable';
+  await expect(update).toContainText('Update progress unavailable', { timeout: 8000 });
+  await expect(update.locator('progress')).toHaveCount(0);
+  await expect(update).toBeFocused();
+  state = 'activity-list-failed';
+  await expect(update).toContainText('Failed', { timeout: 8000 });
+  await expect(update).toContainText('48% estimated');
+  await expect(update).toContainText('Held at last served value');
+  await expect(update).toBeFocused();
+  state = 'activity-list-unknown';
+  await expect(update).toContainText('Outcome unknown', { timeout: 8000 });
+  await expect(update).toContainText('Held at last served value');
+  state = 'activity-list-unknown-unavailable';
+  await expect(update).toContainText('Update progress unavailable', { timeout: 8000 });
+  await expect(update.locator('progress')).toHaveCount(0);
+  state = 'activity-list-queued';
+  const waiting = queue.locator(`[data-queue-job="${'c'.repeat(32)}"]`);
+  await expect(waiting).toContainText('Update progress indeterminate', { timeout: 8000 });
+  await expect(waiting).toContainText('Queued');
+  failRefresh = true;
+  await expect(queue.locator('[data-queue-feedback]')).toContainText('may be out of date', { timeout: 8000 });
+  await expect(waiting).toContainText('Queued');
+  await update.focus();
+  const [selectedRequest] = await Promise.all([
+    page.waitForRequest(request => request.isNavigationRequest() && new URL(request.url()).searchParams.has('job')),
+    update.press('Enter'),
+  ]);
+  expect(new URL(selectedRequest.url()).searchParams.get('job')).toBe('a'.repeat(32));
+  await expect(page.getByRole('heading', { name: 'Selected job' })).toBeVisible();
+  expect(cspErrors).toEqual([]);
+});
+
+test.describe('Queue progress without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+  test('shows the server-rendered percentage and exact job link', async ({ page }) => {
+    await page.route('**/activity*', route => route.fulfill({
+      contentType: 'text/html', headers: { 'Content-Security-Policy': csp }, body: fixtures.activity,
+    }));
+    await page.goto('/activity');
+    const update = page.locator(`[data-queue-job="${'a'.repeat(32)}"]`);
+    await expect(update).toContainText('48% estimated');
+    await expect(update.getByRole('progressbar')).toHaveAttribute('value', '48');
+    await expect(update).toHaveAttribute('href', new RegExp(`job=${'a'.repeat(32)}`));
+  });
 });
 
 test('synthetic shared queue exposes filters and job details', async ({ page }, testInfo) => {

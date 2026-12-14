@@ -39,7 +39,7 @@ Activity queue-tab placement and shared-job/action-filter direction. The bounded
 two-action confirmation flow, viewable shared Queue and stack Overview
 progress/exact-result navigation are implemented, including per-account
 result-open tracking. Local SQLite-backed and live-Docker verification remain
-outstanding; Queue percentages are not implemented and queue controls need
+outstanding; Queue Update percentages are implemented and queue controls need
 further refinement. See the [verification record](../verification.md).
 
 The owner also authorized bounded [LIVE-011 replacement numeric history](live-state.md#live-011-numeric-history-across-proven-container-replacements)

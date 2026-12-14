@@ -709,5 +709,9 @@ circle.chart-line { fill: currentColor; stroke: none; }
 .queue-jobs li { margin-bottom: .5rem; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; }
 .queue-jobs a { display: flex; flex-wrap: wrap; gap: .6rem 1rem; padding: .9rem; overflow-wrap: anywhere; }
 .queue-jobs a:hover, .queue-jobs a:focus-visible { background: var(--blue-soft); }
-.queue-jobs a span:last-child { color: var(--blue); }
+.queue-jobs .queue-job-link { color: var(--blue); }
+.queue-progress { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; color: var(--muted); }
+.queue-progress-value { display: flex; align-items: center; gap: .6rem; width: min(100%, 22rem); }
+.queue-progress-value progress { flex: 1; width: 100%; min-width: 0; height: 8px; accent-color: var(--blue); }
+.queue-progress-value span { white-space: nowrap; }
 .queue-selected { padding: 1rem; overflow-wrap: anywhere; }

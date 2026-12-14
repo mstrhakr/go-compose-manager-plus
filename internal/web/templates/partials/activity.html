@@ -70,7 +70,14 @@
 {{end}}
 
 {{define "queue-jobs"}}
-{{if .}}<ul class="queue-jobs">{{range .}}
-  <li><a href="{{.Href}}" data-queue-job="{{.ID}}"><strong>{{.ActionLabel}}</strong><span>{{.State}}</span><span>{{.Path}}</span><time>{{.Created}}</time><span>View job</span></a></li>
+{{if .}}<ul class="queue-jobs">{{range .}}{{$job := .}}
+  <li><a href="{{.Href}}" data-queue-job="{{.ID}}"><strong>{{.ActionLabel}}</strong><span>{{.State}}</span><span>{{.Path}}</span><time>{{.Created}}</time><span class="queue-job-link">View job</span>
+    {{with .Progress}}<span class="queue-progress">
+      {{if .Unavailable}}Update progress unavailable
+      {{else if .Estimate.Determinate}}<span class="queue-progress-value"><progress max="100" value="{{.Estimate.Percent}}" aria-label="Overall Update progress for {{$job.Path}} (job {{$job.ID}})">{{.Estimate.Percent}}%</progress><span>{{.Estimate.Percent}}%{{if .Estimate.Estimated}} estimated{{end}}</span></span>
+      {{else}}Update progress indeterminate{{end}}
+      {{if .Frozen}}<span>Held at last served value</span>{{end}}
+    </span>{{end}}
+  </a></li>
 {{end}}</ul>{{else}}<p>No matching jobs.</p>{{end}}
 {{end}}
