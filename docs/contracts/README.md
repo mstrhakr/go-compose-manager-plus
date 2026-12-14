@@ -42,6 +42,10 @@ result-open tracking. Local SQLite-backed and live-Docker verification remain
 outstanding; Queue Update percentages are implemented and queue controls need
 further refinement. See the [verification record](../verification.md).
 
+The owner approved app-wide dynamic signed-in interactions and navigation under
+[LIVE-014](live-state.md#live-014-dynamic-signed-in-interactions-and-navigation)
+on 2026-12-14. This is not yet implemented app-wide.
+
 The owner also authorized bounded [LIVE-011 replacement numeric history](live-state.md#live-011-numeric-history-across-proven-container-replacements)
 and [granular Observability loading](live-state.md#granular-loading-amendment-2026-12-04)
 on 2026-12-04. Implementation and verification remain separate from approval.
