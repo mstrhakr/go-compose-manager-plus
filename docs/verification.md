@@ -13,6 +13,14 @@ PR CI found two migration fixtures that retained the v19 result-view table
 while replaying older migrations. Both fixtures now remove it before replay.
 The fixes compile locally; their SQLite-backed tests require CI verification.
 
+## Windows CI Follow-up
+
+Windows CI exposed timing tests dependent on clock resolution and a Queue test
+using a Unix-only absolute path. Work-item estimate selection now distinguishes
+consecutive items even if their start timestamps match. Deterministic
+non-SQLite regressions and the portable-path test passed locally with `-race`;
+native Windows verification remains for CI.
+
 ## Queue Update Progress
 
 Date: 2026-12-14. Scope: UPD-034 Update percentages in the existing viewable

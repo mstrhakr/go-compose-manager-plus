@@ -86,6 +86,11 @@ func TestWorkTimingSamplesAreRecordedOnlyOnceOnSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	processor.now = func() time.Time {
+		now = now.Add(time.Second)
+		return now
+	}
 	processor.workPlan(2)
 	processor.workStart("image_pull")
 	processor.workFinish(true, true)

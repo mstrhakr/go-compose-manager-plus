@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -16,9 +17,13 @@ import (
 )
 
 func TestQueueFiltersAndJobIdentityLinks(t *testing.T) {
-	values := url.Values{"action": {"update"}, "state": {"running"}, "stack": {"/projects/one & two"}}
+	path, err := filepath.Abs(filepath.Join("projects", "one & two"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := url.Values{"action": {"update"}, "state": {"running"}, "stack": {path}}
 	filter, err := queueFilter(values)
-	if err != nil || filter.Action != actions.Update || filter.State != actions.Running || filter.Path != "/projects/one & two" {
+	if err != nil || filter.Action != actions.Update || filter.State != actions.Running || filter.Path != path {
 		t.Fatalf("queue filter = %+v, %v", filter, err)
 	}
 	for _, invalid := range []url.Values{

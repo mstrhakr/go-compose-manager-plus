@@ -115,6 +115,13 @@ func TestWorkEstimateStaysFixedForEachWorkItem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	times := []time.Time{start, start.Add(10 * time.Second), start, start.Add(time.Second)}
+	processor.now = func() time.Time {
+		now := times[0]
+		times = times[1:]
+		return now
+	}
 	processor.workPlan(2)
 	processor.workStart("image_pull")
 	processor.workFinish(true, true)
