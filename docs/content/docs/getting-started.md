@@ -167,6 +167,17 @@ stopped replicas is skipped as a whole. A failed application may leave partial
 changes; the app does not automatically roll them back. Review the reported
 applied and skipped services before taking further action.</p>
 
+## View the shared queue
+
+<p>Open <strong>Activity &gt; Queue</strong> to see waiting and running actions
+and up to 100 recent outcomes. Filter by action, status, or exact stack path.
+Select a job to view its own status and, when retained and accessible, its
+progress and result. Historical check observations are not proof of the current
+image state. Queue status refreshes while the page is open; if refresh fails,
+the displayed status may be out of date.</p>
+<p>Job details can expire independently of queue outcomes. Notifications and
+queue controls are not yet available on this page.</p>
+
 ## Metrics and container observability
 
 <p>After configuring Docker access, open

@@ -20,7 +20,7 @@ test.beforeAll(() => {
       'stack', 'container-a', 'container-b', 'container-long',
       'image-check-initial', 'image-check-queued', 'image-check-failed', 'image-check-results',
       'action-output-active', 'action-output-done',
-      'manual-update-confirm', 'manual-update-reconfirm',
+      'manual-update-confirm', 'manual-update-reconfirm', 'activity', 'activity-selected', 'activity-list',
     ].map(name => [name, readFileSync(join(directory, `${name}.html`), 'utf8')]));
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -53,6 +53,56 @@ async function routeInventory(page) {
     route.request().method() === 'GET' ? route.fulfill({ status: 204 }) : route.abort());
   await page.route('**/containers*', route => serve(route));
 }
+
+test('synthetic shared queue exposes filters and job details', async ({ page }, testInfo) => {
+  let failRefresh = false;
+  await page.route('**/projects/action-output*', route => serve(route));
+  await page.route('**/activity/queue*', route => failRefresh
+    ? route.fulfill({ status: 503, body: 'synthetic failure' })
+    : route.fulfill({ contentType: 'text/html', body: fixtures['activity-list'] }));
+  await page.route('**/activity*', route => route.fulfill({
+    contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+    body: fixtures[new URL(route.request().url()).searchParams.has('job') ? 'activity-selected' : 'activity'],
+  }));
+  await page.goto('/activity');
+  await expect(page.getByRole('heading', { name: 'Queue' })).toBeVisible();
+  await expect(page.locator('#queue-list').getByText('Running', { exact: true })).toBeVisible();
+  await expect(page.locator('#queue-list').getByText('Succeeded', { exact: true })).toBeVisible();
+  const firstJob = page.locator('[data-queue-job]').first();
+  await firstJob.focus();
+  await expect(firstJob).toBeFocused();
+  await page.waitForResponse(response => response.url().includes('/activity/queue'));
+  await expect(page.locator('[data-queue-job]').first()).toBeFocused();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.locator('.console-main').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    if (testInfo.project.name === 'chromium') {
+      await page.screenshot({ path: `test-results/queue-synthetic-${width}.png` });
+    }
+  }
+  await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  if (testInfo.project.name === 'chromium') {
+    await page.screenshot({ path: 'test-results/queue-synthetic-dark-390.png' });
+  }
+  await page.getByRole('button', { name: 'Switch to light theme' }).click();
+  await page.getByLabel('Action', { exact: true }).selectOption('update');
+  await page.getByLabel('Status', { exact: true }).selectOption('running');
+  await page.getByLabel('Stack path').fill('/projects/media-services');
+  const [request] = await Promise.all([
+    page.waitForRequest(request => request.url().includes('/activity?') && request.isNavigationRequest()),
+    page.getByRole('button', { name: 'Apply filters' }).click(),
+  ]);
+  const query = new URL(request.url()).searchParams;
+  expect(query.get('action')).toBe('update');
+  expect(query.get('state')).toBe('running');
+  expect(query.get('stack')).toBe('/projects/media-services');
+  await page.getByRole('link', { name: /Update.*Running.*View job/ }).click();
+  await expect(page.getByRole('heading', { name: 'Selected job' })).toBeVisible();
+  await expect(page.locator('#action-output')).toContainText('Synthetic completed preview only.');
+  failRefresh = true;
+  await expect(page.locator('[data-queue-feedback]')).toContainText('may be out of date', { timeout: 10000 });
+});
 
 test('synthetic Update entry and confirmation', async ({ page }, testInfo) => {
   await routeInventory(page);

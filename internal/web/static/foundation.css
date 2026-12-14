@@ -695,3 +695,17 @@ circle.chart-line { fill: currentColor; stroke: none; }
   .timeline-event-container { grid-column: 2; grid-row: 1 / span 2; text-align: right; overflow-wrap: anywhere; }
   .timeline-status { max-width: 100%; overflow-wrap: anywhere; }
 }
+/* Shared action queue */
+.activity-tabs, .queue-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; margin: 1rem 0; }
+.activity-tabs { padding-bottom: .6rem; border-bottom: 1px solid var(--border); }
+.activity-tabs a[aria-current="page"] { color: var(--blue); font-weight: 650; }
+.activity-tabs [aria-disabled="true"] { opacity: .7; }
+.queue-filters > div { display: grid; gap: .35rem; max-width: 100%; }
+.queue-filters input, .queue-filters select { max-width: 100%; padding: .5rem; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 4px; }
+.queue-filters a { color: var(--blue); }
+.queue-jobs { list-style: none; padding: 0; }
+.queue-jobs li { margin-bottom: .5rem; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; }
+.queue-jobs a { display: flex; flex-wrap: wrap; gap: .6rem 1rem; padding: .9rem; overflow-wrap: anywhere; }
+.queue-jobs a:hover, .queue-jobs a:focus-visible { background: var(--blue-soft); }
+.queue-jobs a span:last-child { color: var(--blue); }
+.queue-selected { padding: 1rem; overflow-wrap: anywhere; }

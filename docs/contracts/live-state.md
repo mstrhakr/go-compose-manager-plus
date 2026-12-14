@@ -1157,8 +1157,11 @@ in addition to action-type filtering.
 **Source provenance:** Direct standalone owner decision; no plugin queue
 implementation or history policy is adopted.
 
-**Enforcement:** Not implemented or verified. The current Activity sidebar
-entry is disabled.
+**Enforcement:** The authenticated Activity Queue view lists matching active
+jobs and up to 100 recent outcomes, links to individual job details and exposes
+action, status and stack-path filters. Notifications and Queue controls remain
+unimplemented. Aggregate progress is not yet available in Queue. Storage-backed
+and live-Docker verification remain outstanding.
 
 ## Dependencies
 

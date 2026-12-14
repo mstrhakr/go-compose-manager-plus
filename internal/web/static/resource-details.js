@@ -1,6 +1,7 @@
 (() => {
   let opener = null;
   let actionOutputState = null;
+  let queueFocusedJob = null;
   let manualUpdateRestoreFocus = false;
   const narrow = window.matchMedia('(max-width: 620px)');
   const host = () => document.getElementById('resource-details-host');
@@ -140,6 +141,10 @@
   });
   document.addEventListener('htmx:beforeSwap', event => {
     const target = event.detail.target;
+    if (target?.id === 'queue-list') {
+      queueFocusedJob = target.contains(document.activeElement) ? document.activeElement.dataset.queueJob : null;
+      return;
+    }
     if (target?.id === 'manual-update') return;
     if (target?.id !== 'action-output') return;
     const active = document.activeElement;
@@ -154,6 +159,15 @@
     };
   });
   document.addEventListener('htmx:afterSwap', event => {
+    if (event.detail.target?.id === 'queue-list') {
+      if (queueFocusedJob) {
+        const list = document.getElementById('queue-list');
+        const link = [...list.querySelectorAll('[data-queue-job]')].find(item => item.dataset.queueJob === queueFocusedJob);
+        (link || list.querySelector('#queue-title')).focus({ preventScroll: true });
+        queueFocusedJob = null;
+      }
+      return;
+    }
     if (event.detail.target?.id === 'manual-update') {
       const target = document.getElementById('manual-update');
       if (target && manualUpdateRestoreFocus && document.activeElement === document.body) {
@@ -215,6 +229,14 @@
   });
   for (const name of ['htmx:responseError', 'htmx:sendError', 'htmx:timeout']) {
     document.addEventListener(name, event => {
+      if (event.detail.target?.id === 'queue-list') {
+        const feedback = event.detail.target.querySelector('[data-queue-feedback]');
+        if (feedback) {
+          feedback.textContent = 'Queue status could not be refreshed. The displayed status may be out of date; refresh will retry.';
+          feedback.hidden = false;
+        }
+        return;
+      }
       if (event.detail.target?.id === 'manual-update') {
         for (const feedback of event.detail.target.querySelectorAll('[data-manual-update-feedback]')) {
           feedback.textContent = 'Update request failed. Refresh details and retry; no new success is implied.';
@@ -226,7 +248,7 @@
       if (event.detail.target?.id === 'action-output') {
         const feedback = event.detail.target.querySelector('[data-action-output-feedback]');
         if (feedback) {
-          feedback.textContent = 'Command output could not be refreshed. Refresh details to try again; active progress will retry while this stack drawer remains open.';
+          feedback.textContent = 'Command output could not be refreshed. Refresh the page to try again; active progress will retry while this view remains open.';
           feedback.hidden = false;
         }
         event.detail.target.setAttribute('aria-busy', 'false');

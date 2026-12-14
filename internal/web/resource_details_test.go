@@ -218,4 +218,18 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 	save("containers", "page", base)
 	base.ResourceDetails = first
 	save("containers-selected", "page", base)
+	firstJob := queueJobView{
+		ID: strings.Repeat("a", 32), Path: project.Path, Action: "update", ActionLabel: "Update", State: "Running",
+		Created: "Dec 14, 2026 10:00:00 UTC", Href: "/activity?job=" + strings.Repeat("a", 32) + "#queue-job",
+	}
+	secondJob := queueJobView{
+		ID: strings.Repeat("b", 32), Path: project.Path, Action: "check", ActionLabel: "Check for updates", State: "Succeeded",
+		Created: "Dec 14, 2026 09:00:00 UTC", Href: "/activity?job=" + strings.Repeat("b", 32) + "#queue-job",
+	}
+	queue := &queuePageView{RefreshURL: "/activity/queue?", Active: []queueJobView{firstJob}, Recent: []queueJobView{secondJob}}
+	base.View, base.ResourceDetails, base.Queue = "activity", nil, queue
+	save("activity", "page", base)
+	queue.Selected, queue.OutputHref = &firstJob, actionOutputJobURL(firstJob.Path, firstJob.ID)
+	save("activity-selected", "page", base)
+	save("activity-list", "queue-list", queue)
 }
