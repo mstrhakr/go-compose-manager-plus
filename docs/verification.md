@@ -3592,6 +3592,8 @@ and mobile Chromium; Firefox and WebKit exercised the success/refusal flow and
 both interruption races. Screenshots
 were reviewed on desktop and mobile in light and dark themes. These fixtures
 do not verify the SQLite-backed handler or live Docker. The authenticated Go
-integration regression and full application gate require hosted CI; local
-SQLite-backed tests were not run. Ordinary signed-in page navigation still
-reloads, so this is not app-wide LIVE-014 verification.
+integration regression and full affected PR CI passed in hosted run
+`49396985424` on `5300980`, including native Windows and macOS Go checks and
+browser tests. Local SQLite-backed tests and `make check` were not run.
+Ordinary signed-in page navigation still reloads, so this is not app-wide
+LIVE-014 verification.

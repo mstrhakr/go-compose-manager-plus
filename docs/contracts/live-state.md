@@ -1178,9 +1178,10 @@ approved the browser-reload and expired-session login exceptions. LIVE-001's
 JavaScript requirement for signed-in pages remains applicable.
 
 **Enforcement:** Stack activation has a bounded dynamic response; its
-SQLite-backed integration checks await hosted CI. Existing ordinary page links
-still reload. This requirement is not yet implemented app-wide, and individual
-dynamic controls do not establish application-wide compliance.
+SQLite-backed integration checks passed hosted CI run `49396985424` on
+`5300980`. Existing ordinary page links still reload. This requirement is not
+yet implemented app-wide, and individual dynamic controls do not establish
+application-wide compliance.
 
 ## Dependencies
 
