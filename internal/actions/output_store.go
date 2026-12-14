@@ -173,7 +173,23 @@ func OpenOutputStore(ctx context.Context, dataDir string) (*OutputStore, error) 
 		}
 		version = 3
 	}
-	if version != 3 {
+	if version == 3 {
+		for _, statement := range []string{
+			`CREATE TABLE work_durations (
+				sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+				kind TEXT NOT NULL CHECK (kind IN ('image_local', 'image_pull', 'compose_apply')),
+				duration_ns INTEGER NOT NULL CHECK (duration_ns > 0)
+			)`,
+			`CREATE INDEX work_durations_kind ON work_durations(kind, sequence DESC)`,
+			`PRAGMA user_version = 4`,
+		} {
+			if _, err := tx.ExecContext(ctx, statement); err != nil {
+				return failTx(fmt.Errorf("upgrade action output timing history: %w", err))
+			}
+		}
+		version = 4
+	}
+	if version != 4 {
 		return failTx(fmt.Errorf("unsupported action output schema version %d", version))
 	}
 	var vacuum int
@@ -300,6 +316,17 @@ func (s *OutputStore) Append(ctx context.Context, id string, data []byte) (resul
 // is true, it seals the current snapshot as history or appends data when key is
 // empty. The transaction keeps each job's retained bytes within its limit.
 func (s *OutputStore) WriteProgress(ctx context.Context, id, key string, data []byte, final bool) (resultErr error) {
+	return s.writeProgress(ctx, id, key, data, final, nil, false)
+}
+
+func (s *OutputStore) WriteWorkProgress(ctx context.Context, id string, data []byte, work *WorkProgress, sample bool) error {
+	if work == nil || sample && (!work.Succeeded || work.DurationNS <= 0 || !validWorkKind(work.LastFinished)) {
+		return errors.New("invalid work progress sample")
+	}
+	return s.writeProgress(ctx, id, "", data, true, work, sample)
+}
+
+func (s *OutputStore) writeProgress(ctx context.Context, id, key string, data []byte, final bool, work *WorkProgress, sample bool) (resultErr error) {
 	if id == "" || len(data) == 0 || len(data) > maxJobOutputBytes || key == "" && !final {
 		return errors.New("invalid action progress record")
 	}
@@ -350,11 +377,23 @@ func (s *OutputStore) WriteProgress(ctx context.Context, id, key string, data []
 		id, data, progressKey); err != nil {
 		return fmt.Errorf("write action progress: %w", err)
 	}
+	if sample {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO work_durations(kind, duration_ns) VALUES (?, ?)`,
+			work.LastFinished, work.DurationNS); err != nil {
+			return fmt.Errorf("record work duration: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM work_durations WHERE kind = ? AND sequence NOT IN
+			(SELECT sequence FROM work_durations WHERE kind = ? ORDER BY sequence DESC LIMIT 20)`,
+			work.LastFinished, work.LastFinished); err != nil {
+			return fmt.Errorf("bound work duration history: %w", err)
+		}
+	}
 	var size int64
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(length(data)), 0) FROM output_chunks WHERE job_id = ?`, id).
 		Scan(&size); err != nil {
 		return fmt.Errorf("measure action progress: %w", err)
 	}
+
 	if size > maxJobOutputBytes {
 		if _, err := evictOutput(ctx, tx, id, size-maxJobOutputBytes); err != nil {
 			return err
@@ -367,6 +406,40 @@ func (s *OutputStore) WriteProgress(ctx context.Context, id, key string, data []
 		return errors.Join(ErrOutputUnavailable, err, s.markUnavailable(ctx, id))
 	}
 	return nil
+}
+
+func validWorkKind(kind string) bool {
+	return kind == "image_local" || kind == "image_pull" || kind == "compose_apply"
+}
+
+// RecentWorkDurations returns at most 20 successful samples for one work type.
+func (s *OutputStore) RecentWorkDurations(ctx context.Context, kind string) ([]time.Duration, error) {
+	if !validWorkKind(kind) {
+		return nil, errors.New("invalid work duration type")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rows, err := s.db.QueryContext(ctx, `SELECT duration_ns FROM work_durations WHERE kind = ?
+		ORDER BY sequence DESC LIMIT 20`, kind)
+	if err != nil {
+		return nil, fmt.Errorf("read work duration history: %w", err)
+	}
+	defer rows.Close()
+	var durations []time.Duration
+	for rows.Next() {
+		var duration int64
+		if err := rows.Scan(&duration); err != nil {
+			return nil, fmt.Errorf("read work duration history: %w", err)
+		}
+		if duration <= 0 {
+			return nil, errors.New("invalid saved work duration")
+		}
+		durations = append(durations, time.Duration(duration))
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read work duration history: %w", err)
+	}
+	return durations, nil
 }
 
 // evictOutput removes exactly the oldest requested bytes, globally or for one

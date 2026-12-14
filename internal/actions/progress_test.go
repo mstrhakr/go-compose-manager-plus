@@ -19,6 +19,7 @@ type progressStoreFixture struct {
 	unavailable bool
 	writeGate   <-chan struct{}
 	writeErr    error
+	samples     []WorkProgress
 }
 
 func (s *progressStoreFixture) WriteProgress(_ context.Context, _ string, key string, data []byte, final bool) error {
@@ -53,7 +54,43 @@ func (s *progressStoreFixture) MarkUnavailable(context.Context, string) error {
 	return nil
 }
 
+func (s *progressStoreFixture) WriteWorkProgress(ctx context.Context, id string, data []byte, work *WorkProgress, sample bool) error {
+	if err := s.WriteProgress(ctx, id, "", data, true); err != nil {
+		return err
+	}
+	if sample {
+		s.mu.Lock()
+		s.samples = append(s.samples, *work)
+		s.mu.Unlock()
+	}
+	return nil
+}
+
 func (s *progressStoreFixture) Complete(context.Context, string, time.Time) error { return nil }
+
+func TestWorkTimingSamplesAreRecordedOnlyOnceOnSuccess(t *testing.T) {
+	store := &progressStoreFixture{}
+	processor, err := NewProgressProcessor(t.Context(), store, "job")
+	if err != nil {
+		t.Fatal(err)
+	}
+	processor.workPlan(2)
+	processor.workStart("image_pull")
+	processor.workFinish(true, true)
+	processor.workDiscover()
+	processor.workStart("compose_apply")
+	processor.workFinish(false, false)
+	processor.Close()
+	if err := processor.Wait(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if len(store.samples) != 1 || store.samples[0].LastFinished != "image_pull" ||
+		store.samples[0].DurationNS <= 0 {
+		t.Fatalf("unexpected timing samples: %+v", store.samples)
+	}
+}
 
 func TestProgressProcessorCoalescesPhasesAndPublishesPerResourceSnapshots(t *testing.T) {
 	store := &progressStoreFixture{}

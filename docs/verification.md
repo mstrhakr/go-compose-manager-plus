@@ -12,6 +12,11 @@ Update jobs through the existing asynchronous progress processor.
 - These records do not yet provide aggregate percentages, timing-history
   estimates or Overview indicators. SQLite-backed tests, full `make check`
   and live-Docker verification were not run.
+- A follow-up added bounded timing-history persistence: successful samples are
+  grouped by work type and limited to 20 per type. The asynchronous producer's
+  sample selection passed a focused race test. Migration, database retention
+  and restart regressions were added but not run locally under the SQLite test
+  restriction; estimates have not yet been connected to these samples.
 
 ## RES-010 Same-Path Manual Update Gate
 

@@ -25,17 +25,19 @@ const (
 
 type progressWriter interface {
 	WriteProgress(context.Context, string, string, []byte, bool) error
+	WriteWorkProgress(context.Context, string, []byte, *WorkProgress, bool) error
 	MarkUnavailable(context.Context, string) error
 	Complete(context.Context, string, time.Time) error
 }
 
 type ProgressRecord struct {
-	Kind      string        `json:"kind"`
-	Operation string        `json:"operation,omitempty"`
-	Resource  *api.Resource `json:"resource,omitempty"`
-	Work      *WorkProgress `json:"work,omitempty"`
-	Success   *bool         `json:"success,omitempty"`
-	At        time.Time     `json:"at"`
+	Kind       string        `json:"kind"`
+	Operation  string        `json:"operation,omitempty"`
+	Resource   *api.Resource `json:"resource,omitempty"`
+	Work       *WorkProgress `json:"work,omitempty"`
+	WorkSample bool          `json:"work_sample,omitempty"`
+	Success    *bool         `json:"success,omitempty"`
+	At         time.Time     `json:"at"`
 }
 
 // WorkProgress describes the known Update work without identifying images or
@@ -112,14 +114,14 @@ func (p *ProgressProcessor) workPlan(known int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.work.Known = known
-	p.recordWorkLocked(time.Now().UTC())
+	p.recordWorkLocked(time.Now().UTC(), false)
 }
 
 func (p *ProgressProcessor) workDiscover() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.work.Known++
-	p.recordWorkLocked(time.Now().UTC())
+	p.recordWorkLocked(time.Now().UTC(), false)
 }
 
 func (p *ProgressProcessor) workStart(kind string) {
@@ -128,7 +130,7 @@ func (p *ProgressProcessor) workStart(kind string) {
 	defer p.mu.Unlock()
 	p.work.Active, p.work.ActiveSince = kind, now
 	p.work.LastFinished, p.work.DurationNS, p.work.Succeeded = "", 0, false
-	p.recordWorkLocked(now)
+	p.recordWorkLocked(now, false)
 }
 
 func (p *ProgressProcessor) workFinish(success, finished bool) {
@@ -144,16 +146,16 @@ func (p *ProgressProcessor) workFinish(success, finished bool) {
 		p.work.Failed++
 	}
 	p.work.Active, p.work.ActiveSince = "", time.Time{}
-	p.recordWorkLocked(now)
+	p.recordWorkLocked(now, success && p.work.DurationNS > 0)
 }
 
-func (p *ProgressProcessor) recordWorkLocked(now time.Time) {
+func (p *ProgressProcessor) recordWorkLocked(now time.Time, sample bool) {
 	if p.closed || p.failed {
 		return
 	}
 	work := p.work
 	select {
-	case p.queue <- ProgressRecord{Kind: "work", Work: &work, At: now}:
+	case p.queue <- ProgressRecord{Kind: "work", Work: &work, WorkSample: sample, At: now}:
 	default:
 		p.failed = true
 		p.result = errors.Join(p.result, fmt.Errorf("%w: progress queue is full", ErrOutputUnavailable))
@@ -403,6 +405,9 @@ func (p *ProgressProcessor) write(key string, record ProgressRecord, final bool)
 	data = append(data, '\n')
 	if len(data) > maxJobOutputBytes {
 		return errors.New("action progress record exceeds the per-job output limit")
+	}
+	if record.Work != nil {
+		return p.store.WriteWorkProgress(p.ctx, p.jobID, data, record.Work, record.WorkSample)
 	}
 	return p.store.WriteProgress(p.ctx, p.jobID, key, data, final)
 }
