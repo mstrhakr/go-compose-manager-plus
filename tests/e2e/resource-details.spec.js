@@ -504,6 +504,36 @@ test('a stale status poll cannot overwrite a newly queued check', async ({ page 
   await expect(check.getByRole('button', { name: 'Check for updates' })).toBeDisabled();
 });
 
+test('Update work breakdown remains readable across viewports', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await routeInventory(page);
+  await page.route('**/projects/action-output*', route => route.fulfill({
+    contentType: 'text/html',
+    headers: { 'Content-Security-Policy': csp },
+    body: fixtures['action-output-active'],
+  }));
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('tab', { name: 'Updates', exact: true }).click();
+  const output = page.locator('#action-output');
+  await expect(output).toContainText('1 succeeded of 3 currently known work items');
+  await expect(output).toContainText('Current work: preparing an image.');
+  for (const [name, size] of [
+    ['desktop', { width: 1440, height: 900 }],
+    ['compact', { width: 390, height: 844 }],
+  ]) {
+    await page.setViewportSize(size);
+    expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    if (testInfo.project.name === 'chromium') {
+      for (const theme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: theme });
+        await page.screenshot({ path: `test-results/update-work-${name}-${theme}.png` });
+      }
+    }
+  }
+});
+
 test('stack output displays independent progress and stops polling after completion', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await routeInventory(page);

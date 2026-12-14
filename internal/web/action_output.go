@@ -26,6 +26,9 @@ type actionOutputView struct {
 	HasOutput          bool
 	UpdateResult       *updateResultView
 	UpdateResultNotice string
+	Work               *actions.WorkProgress
+	WorkNotice         string
+	WorkActive         bool
 }
 
 type updateResultView struct {
@@ -235,6 +238,20 @@ func newActionOutputView(output actions.JobOutput, job actions.Job, hasJob bool)
 		return actionOutputView{}, err
 	}
 	view.Resources = resources
+	if hasJob && job.Action == actions.Update {
+		if output.Unavailable {
+			view.WorkNotice = "Update work breakdown is unavailable."
+		} else {
+			view.Work, err = parseWorkProgress(output.Data, output.Truncated)
+			if err != nil {
+				return actionOutputView{}, err
+			}
+			if view.Work == nil && job.State != actions.Pending {
+				view.WorkNotice = "Update work breakdown has not been recorded or is no longer available."
+			}
+			view.WorkActive = job.State == actions.Running
+		}
+	}
 	if !view.HasOutput && view.Notice == "" {
 		switch {
 		case hasJob && job.State == actions.Pending:
@@ -249,6 +266,35 @@ func newActionOutputView(output actions.JobOutput, job actions.Job, hasJob bool)
 		view.Refreshing = false
 	}
 	return view, nil
+}
+
+func parseWorkProgress(data []byte, truncated bool) (*actions.WorkProgress, error) {
+	scanner := bufio.NewScanner(bytes.NewReader(data))
+	scanner.Buffer(make([]byte, 4096), 1<<20+1)
+	var latest *actions.WorkProgress
+	for scanner.Scan() {
+		var record actions.ProgressRecord
+		if err := json.Unmarshal(scanner.Bytes(), &record); err != nil {
+			if truncated {
+				continue
+			}
+			return nil, fmt.Errorf("decode work progress: %w", err)
+		}
+		if record.Kind != "work" {
+			continue
+		}
+		work := record.Work
+		if work == nil || work.Known < 0 || work.Completed < 0 || work.Failed < 0 ||
+			work.Failed > work.Known || work.Completed > work.Known-work.Failed ||
+			(work.Active != "" && work.Active != "image_local" && work.Active != "image_pull" && work.Active != "compose_apply") {
+			return nil, errors.New("invalid retained work progress")
+		}
+		latest = work
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("scan work progress: %w", err)
+	}
+	return latest, nil
 }
 
 func actionStateLabel(state actions.State) string {

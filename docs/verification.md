@@ -17,6 +17,15 @@ Update jobs through the existing asynchronous progress processor.
   sample selection passed a focused race test. Migration, database retention
   and restart regressions were added but not run locally under the SQLite test
   restriction; estimates have not yet been connected to these samples.
+- The Updates detail view now displays the latest retained work counts and
+  phase, distinguishing an interrupted job's last recorded work and reporting
+  unavailable work data. Focused non-SQLite web race tests and synthetic
+  desktop/mobile Chromium checks passed. The browser test server initialized
+  SQLite; synthetic browser data does not verify live Docker or persistence.
+  A pre-change browser regression test failed on an existing mismatch in its
+  refresh-error text assertion. Overall percentages and Overview indicators
+  remain unimplemented. Hugo built the updated user guide into an isolated
+  session directory; full `make check` was not run under the SQLite restriction.
 
 ## RES-010 Same-Path Manual Update Gate
 

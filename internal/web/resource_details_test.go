@@ -159,10 +159,11 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 		Href: actionOutputURL(project.Path), JobID: "synthetic-job", Action: "update",
 		State: "Running", Notice: "Synthetic progress preview only.",
 		Resources:  []actionProgressResource{{ID: "media-services-web-1", Status: "Pulling", Progress: 42, HasProgress: true}},
-		Refreshing: true, HasOutput: true,
+		Refreshing: true, HasOutput: true, Work: &actions.WorkProgress{Known: 3, Completed: 1, Active: "image_pull"}, WorkActive: true,
 	}
 	save("action-output-active", "action-output", output)
 	output.State, output.Notice, output.Refreshing = "Succeeded", "Synthetic completed preview only.", false
+	output.Work, output.WorkActive = &actions.WorkProgress{Known: 3, Completed: 3}, false
 	output.Resources[0].Status, output.Resources[0].Progress = "Done", 100
 	output.UpdateResult = newUpdateResultView(actions.UpdatePreparationResult{
 		Preparation: actions.UpdatePreparation{

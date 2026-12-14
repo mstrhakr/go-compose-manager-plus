@@ -135,6 +135,12 @@
   {{if .JobID}}
     <p class="action-output-summary">{{.Action}} · {{.State}}</p>
     {{if .Notice}}<p class="action-output-notice">{{.Notice}}</p>{{end}}
+    {{if .WorkNotice}}<p>{{.WorkNotice}}</p>{{end}}
+    {{with .Work}}
+      <h4>Update work</h4>
+      <p>{{.Completed}} succeeded{{if .Failed}}, {{.Failed}} failed{{end}} of {{.Known}} currently known work items. More work may be discovered.</p>
+      {{if .Active}}<p>{{if $.WorkActive}}Current{{else}}Last recorded{{end}} work: {{if eq .Active "image_local"}}checking a local image{{else if eq .Active "image_pull"}}preparing an image{{else}}applying eligible services{{end}}.</p>{{end}}
+    {{end}}
     {{if .HasOutput}}
       {{range .Resources}}<details class="action-output-resource" data-output-resource="{{.ID}}" open>
         <summary data-output-summary="{{.ID}}"><span>{{.ID}}</span><span>{{.Status}}</span></summary>
