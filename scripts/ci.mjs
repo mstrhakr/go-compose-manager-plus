@@ -31,6 +31,14 @@ export function gatePassed(results) {
   return Object.values(results).every(result => result === 'success' || result === 'skipped');
 }
 
+export function hasSuccessfulMainPushCI(runs, sha, repository) {
+  return Array.isArray(runs) && runs.some(run =>
+    run?.path === '.github/workflows/ci.yml' && run.event === 'push' &&
+    run.head_branch === 'main' && run.head_sha === sha && run.status === 'completed' &&
+    run.conclusion === 'success' && run.repository?.full_name === repository &&
+    run.head_repository?.full_name === repository);
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const mode = process.argv[2];
   if (mode === 'gate') {

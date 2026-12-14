@@ -4,38 +4,56 @@ on:
   workflow_run:
     workflows: [CI]
     types: [completed]
+  workflow_dispatch:
+    inputs:
+      confirm_publication:
+        description: Publish a dev image for the current validated main commit
+        required: true
+        default: false
+        type: boolean
 
 permissions: {}
 
 jobs:
   source:
-    if: vars.PUBLISH_CONTAINER == 'true' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository
+    if: vars.PUBLISH_CONTAINER == 'true' && ((github.event_name == 'workflow_dispatch' && inputs.confirm_publication && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read
     outputs:
       publish: ${{ steps.source.outputs.publish }}
       sha: ${{ steps.source.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - id: source
         env:
-          SHA: ${{ github.event.workflow_run.head_sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
           WORKFLOW_PATH: ${{ github.event.workflow_run.path }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           node --input-type=module -e '
           import {execFileSync} from "node:child_process";
           import {appendFileSync} from "node:fs";
-          import {classify} from "./scripts/ci.mjs";
-          if(process.env.WORKFLOW_PATH!==".github/workflows/ci.yml")throw new Error("Unexpected producer workflow");
+          import {classify, hasSuccessfulMainPushCI} from "./scripts/ci.mjs";
           const sha=process.env.SHA;
           if(!/^[a-f0-9]{40}$/.test(sha))throw new Error("Invalid source revision");
           const current=execFileSync("git",["rev-parse","origin/main"],{encoding:"utf8"}).trim();
+          if(process.env.EVENT_NAME==="workflow_dispatch"){
+            if(sha!==current)throw new Error("Dev image source is no longer current main");
+            const repo=process.env.GITHUB_REPOSITORY;
+            const result=JSON.parse(execFileSync("gh",["api","--method","GET",`repos/${repo}/actions/workflows/ci.yml/runs`,"-f","branch=main","-f","event=push","-f",`head_sha=${sha}`,"-f","status=success","-f","per_page=100"],{encoding:"utf8"}));
+            if(!hasSuccessfulMainPushCI(result.workflow_runs,sha,repo))throw new Error("No successful main push CI for dev image source");
+            appendFileSync(process.env.GITHUB_OUTPUT,`sha=${sha}\npublish=true\n`);
+            process.exit(0);
+          }
+          if(process.env.EVENT_NAME!=="workflow_run"||process.env.WORKFLOW_PATH!==".github/workflows/ci.yml")throw new Error("Unexpected producer workflow");
           const files=execFileSync("git",["diff-tree","--root","--no-commit-id","--name-only","-r",sha],{encoding:"utf8"}).trim().split("\n");
           const affected=classify(files);
           appendFileSync(process.env.GITHUB_OUTPUT,`sha=${sha}\npublish=${sha===current&&(affected.go||affected.container)}\n`);

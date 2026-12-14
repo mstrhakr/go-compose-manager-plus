@@ -116,6 +116,9 @@ Release Please owns version/changelog PRs; GoReleaser packages binaries.
 ### REPO-010: Channels And Publication
 
 Dev images follow relevant passing protected-main CI, with `dev` and SHA tags.
+On 2026-12-14 the owner also approved an explicit manual dev publication for
+the current main revision, gated on a successful main-push CI run for that
+exact revision. It uses the same image build, scan, smoke test and attestation.
 Beta and RC use explicit actions, exact main-history revisions, versioned
 prerelease tags, and separate `beta`/`rc` aliases. RC means intended final scope;
 new features return to beta. Normal releases require merging the release PR

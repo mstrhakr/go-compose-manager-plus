@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { parse } from 'yaml';
-import { classify, validTitle, gatePassed } from '../../scripts/ci.mjs';
+import { classify, validTitle, gatePassed, hasSuccessfulMainPushCI } from '../../scripts/ci.mjs';
 import { releaseInput, assertNewRelease } from '../../scripts/release.mjs';
 import { contractErrors } from '../../scripts/contracts.mjs';
 import { workflowErrors } from '../../scripts/workflows.mjs';
@@ -45,6 +45,26 @@ test('Conventional PR titles allow breaking scope and reject malformed input', (
 test('CI gate rejects failures, cancellation, and unexpected states', () => {
   assert.equal(gatePassed({ go: 'success', browser: 'skipped' }), true);
   for (const state of ['failure', 'cancelled', 'pending', undefined]) assert.equal(gatePassed({ go: state }), false);
+});
+
+test('manual dev publication accepts only successful same-repository main push CI for its exact revision', () => {
+  const sha = 'a'.repeat(40);
+  const repository = 'owner/project';
+  const run = {
+    path: '.github/workflows/ci.yml', event: 'push', head_branch: 'main', head_sha: sha,
+    status: 'completed', conclusion: 'success',
+    repository: { full_name: repository }, head_repository: { full_name: repository },
+  };
+  assert.equal(hasSuccessfulMainPushCI([run], sha, repository), true);
+  for (const change of [
+    { path: '.github/workflows/other.yml' }, { event: 'pull_request' }, { head_branch: 'feature' },
+    { head_sha: 'b'.repeat(40) }, { status: 'in_progress' }, { conclusion: 'failure' },
+    { repository: { full_name: 'other/project' } }, { head_repository: { full_name: 'other/project' } },
+  ]) {
+    assert.equal(hasSuccessfulMainPushCI([{ ...run, ...change }], sha, repository), false);
+  }
+  assert.equal(hasSuccessfulMainPushCI([], sha, repository), false);
+  assert.equal(hasSuccessfulMainPushCI(null, sha, repository), false);
 });
 
 test('release inputs require exact trusted revision and correct v0 channel', () => {
@@ -94,6 +114,18 @@ test('documentation publication waits for successful main CI and requires docs c
   unsafe.jobs.source.steps.find(step => step.id === 'source').run = 'echo publish';
   assert.ok(workflowErrors(unsafe, 'pages.yml').some(error => error.includes('completed CI')));
   assert.ok(workflowErrors(unsafe, 'pages.yml').some(error => error.includes('require documentation changes')));
+});
+
+test('dev image workflow requires confirmed, validated current-main source', async () => {
+  const image = parse(await readFile(new URL('../../.github/workflows/container.yml', import.meta.url), 'utf8'));
+  assert.deepEqual(workflowErrors(image, 'container.yml'), []);
+  const unsafe = structuredClone(image);
+  unsafe.on.workflow_dispatch.inputs.confirm_publication.default = true;
+  unsafe.jobs.source.if = unsafe.jobs.source.if.replace('inputs.confirm_publication', 'true');
+  unsafe.jobs.source.steps.find(step => step.id === 'source').run = 'echo publish';
+  assert.ok(workflowErrors(unsafe, 'container.yml').some(error => error.includes('explicit confirmation')));
+  assert.ok(workflowErrors(unsafe, 'container.yml').some(error => error.includes('trusted main events')));
+  assert.ok(workflowErrors(unsafe, 'container.yml').some(error => error.includes('successful exact-source CI')));
 });
 
 test('repository setup preserves existing template status', () => {
