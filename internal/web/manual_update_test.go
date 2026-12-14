@@ -91,10 +91,16 @@ func TestManualUpdateRoutesRequireAuthenticationAndCSRF(t *testing.T) {
 	cookies := make(map[string]*http.Cookie)
 	response := perform(handler, http.MethodGet, "/login", nil, cookies, "")
 	token := tokenFromBody(t, response.Body.String())
+	response = perform(handler, http.MethodGet, "/projects/update/overview?path=%2Fprojects%2Fexample", nil, cookies, "")
+	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/login" ||
+		response.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("anonymous Overview request = %d, %v", response.Code, response.Header())
+	}
 	for _, path := range []string{
 		"/projects/update/prepare",
 		"/projects/update/confirm",
 		"/projects/update/cancel",
+		"/projects/update/viewed",
 	} {
 		response = perform(handler, http.MethodPost, path, url.Values{"path": {"/projects/example"}}, cookies, token)
 		if got := response.Header().Get("Cache-Control"); got != "no-store" {
@@ -111,6 +117,7 @@ func TestManualUpdateRoutesRequireAuthenticationAndCSRF(t *testing.T) {
 		"/projects/update/prepare",
 		"/projects/update/confirm",
 		"/projects/update/cancel",
+		"/projects/update/viewed",
 	} {
 		response = perform(handler, http.MethodPost, path, url.Values{"path": {"/projects/example"}}, cookies, "")
 		if response.Code != http.StatusForbidden {

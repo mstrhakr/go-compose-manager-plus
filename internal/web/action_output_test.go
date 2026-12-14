@@ -194,35 +194,24 @@ func TestUpdateWorkRendersLastRecordedPhaseForInterruptedJob(t *testing.T) {
 }
 
 func TestActionOutputShowsUnavailableEstimateWithoutGuessing(t *testing.T) {
-	output := actions.JobOutput{
-		JobID: "job", UserID: "user", Path: "/projects/stack",
-		EngineID: "engine", ProjectName: "stack", Action: actions.Update,
-	}
-	job := actions.Job{
-		ID: output.JobID, UserID: output.UserID, Path: output.Path,
-		EngineID: output.EngineID, ProjectName: output.ProjectName,
-		Action: output.Action, State: actions.Unknown,
-	}
-	data, err := json.Marshal(actions.ProgressRecord{Kind: "work", Work: &actions.WorkProgress{
-		Known: 1, Active: "image_pull", ActiveSince: time.Now().Add(-time.Minute), EstimateNS: int64(time.Second),
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	output.Data = append(data, '\n')
-	view, err := newActionOutputView(output, job, true)
-	if err != nil || view.WorkEstimate != nil || !strings.Contains(view.WorkEstimateNotice, "unavailable") {
-		t.Fatalf("interrupted estimate = %+v, %v", view, err)
-	}
-	job.State = actions.Failed
-	view, err = newActionOutputView(output, job, true)
-	if err != nil || view.WorkEstimate != nil || !strings.Contains(view.WorkEstimateNotice, "unavailable") {
-		t.Fatalf("failed estimate = %+v, %v", view, err)
-	}
-	job.State = actions.Running
-	view, err = newActionOutputView(output, job, true)
-	if err != nil || view.WorkEstimate == nil || !view.WorkEstimate.Determinate ||
-		view.WorkEstimate.Percent != 90 || !view.WorkEstimate.Estimated {
-		t.Fatalf("running estimate = %+v, %v", view, err)
+	pages := template.Must(template.ParseFS(content, "templates/partials/*.html"))
+	for _, progress := range []actions.UpdateProgress{
+		{Unavailable: true},
+		{Estimate: actions.WorkEstimate{Determinate: true, Percent: 42, Estimated: true}, Frozen: true},
+	} {
+		view := actionOutputView{JobID: "job", State: "Failed"}
+		view.setUpdateProgress(progress)
+		var output bytes.Buffer
+		if err := pages.ExecuteTemplate(&output, "action-output", view); err != nil {
+			t.Fatal(err)
+		}
+		if progress.Unavailable {
+			if view.WorkEstimate != nil || !strings.Contains(output.String(), "Overall Update progress is unavailable") {
+				t.Fatalf("unavailable progress was guessed: %s", output.String())
+			}
+		} else if !strings.Contains(output.String(), "42% estimated") ||
+			!strings.Contains(output.String(), "held at the last served value") {
+			t.Fatalf("frozen aggregate omitted without a work breakdown: %s", output.String())
+		}
 	}
 }

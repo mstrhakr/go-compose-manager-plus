@@ -172,6 +172,20 @@ updated: stopped copies are not started, and a service with mixed running and
 stopped replicas is skipped as a whole. A failed application may leave partial
 changes; the app does not automatically roll them back. Review the reported
 applied and skipped services before taking further action.</p>
+<p>The stack's <strong>Overview</strong> tab follows its most recently started
+Update, showing overall progress and how many Updates are waiting for that
+stack. A waiting successor does not hide an earlier result. Success, partial
+completion, failure and unknown outcomes remain visible until you open that
+job's result; a later Update starting replaces the older Overview indicator.
+Choose <strong>Open Update details</strong> to open that exact job in
+<strong>Updates</strong>. Refreshing details preserves the selected job and tab.
+Progress held after failure or interruption is labeled; missing progress or
+older start-order history is explicitly unavailable rather than guessed.</p>
+<p>Opening a completed result clears its Overview indicator only for your
+signed-in account, including after a restart. A result loaded in a hidden
+Updates tab is not marked opened. If saving this status fails, use the displayed
+retry control. Opening an unknown result does not acknowledge the uncertainty
+for recovery, resume a paused queue or remove its Activity history.</p>
 
 ## View the shared queue
 

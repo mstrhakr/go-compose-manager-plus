@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -32,6 +31,7 @@ type actionOutputView struct {
 	WorkActive         bool
 	WorkEstimate       *actions.WorkEstimate
 	WorkEstimateNotice string
+	ResultOpened       *updateResultOpenedView
 }
 
 type updateResultView struct {
@@ -67,21 +67,13 @@ func actionOutputJobURL(path, jobID string) string {
 }
 
 func (server *authServer) latestActionOutput(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	path := r.URL.Query().Get("path")
-	if path == "" || len(path) > 4096 || !filepath.IsAbs(path) || filepath.Clean(path) != path {
-		http.Error(w, "A valid project path is required.", http.StatusBadRequest)
+	if !server.requireOutputProject(w, r, path) {
 		return
 	}
-	allowed, err := server.canViewProjectOutput(r, path)
-	if err != nil {
-		server.logger.WarnContext(r.Context(), "check action output project access", "reason", scanFailureReason(err))
-		http.Error(w, "Unable to verify project access.", http.StatusServiceUnavailable)
-		return
-	}
-	if !allowed {
-		http.Error(w, "Project is unavailable.", http.StatusNotFound)
-		return
-	}
+	var err error
+	observedAt := time.Now()
 	view := actionOutputView{Href: actionOutputURL(path)}
 	if server.actions == nil {
 		view.Notice = "Command output is temporarily unavailable."
@@ -91,6 +83,7 @@ func (server *authServer) latestActionOutput(w http.ResponseWriter, r *http.Requ
 	var output actions.JobOutput
 	var job actions.Job
 	hasJob := false
+	hasRetainedOutput := false
 	jobID := r.URL.Query().Get("job_id")
 	if jobID != "" {
 		if !validManualUpdateID(jobID) {
@@ -119,6 +112,7 @@ func (server *authServer) latestActionOutput(w http.ResponseWriter, r *http.Requ
 				http.Error(w, "Command output is temporarily unavailable.", http.StatusServiceUnavailable)
 				return
 			}
+			hasRetainedOutput = err == nil
 		}
 		if server.output == nil || errors.Is(err, actions.ErrOutputNotFound) {
 			output = actions.JobOutput{
@@ -143,6 +137,7 @@ func (server *authServer) latestActionOutput(w http.ResponseWriter, r *http.Requ
 			http.Error(w, "Command output is temporarily unavailable.", http.StatusServiceUnavailable)
 			return
 		}
+		hasRetainedOutput = true
 		job, err = server.actions.Job(r.Context(), output.JobID)
 		if err != nil && !errors.Is(err, actions.ErrJobNotFound) {
 			server.logger.WarnContext(r.Context(), "read action output job status", "error", err)
@@ -151,11 +146,31 @@ func (server *authServer) latestActionOutput(w http.ResponseWriter, r *http.Requ
 		}
 		hasJob = err == nil
 	}
+	var progress *actions.UpdateProgress
+	if hasJob && job.Action == actions.Update {
+		current, aggregate, progressErr := server.actions.UpdateProgressSnapshot(r.Context(), job.ID,
+			retainedActionOutput{output: output, found: hasRetainedOutput}, observedAt)
+		if progressErr != nil {
+			server.logger.WarnContext(r.Context(), "read detailed Update progress", "error", progressErr)
+			http.Error(w, "Update progress is temporarily unavailable.", http.StatusServiceUnavailable)
+			return
+		}
+		job, progress = current, &aggregate
+	}
 	view, err = newActionOutputView(output, job, hasJob)
 	if err != nil {
 		server.logger.WarnContext(r.Context(), "decode retained action progress", "job_id", output.JobID, "error", err)
 		http.Error(w, "Retained command progress could not be displayed.", http.StatusInternalServerError)
 		return
+	}
+	if progress != nil {
+		view.setUpdateProgress(*progress)
+		view.ResultOpened, err = server.prepareUpdateResultView(r, job)
+		if err != nil {
+			server.logger.WarnContext(r.Context(), "read Update result view status", "error", err)
+			http.Error(w, "Update result status is temporarily unavailable.", http.StatusServiceUnavailable)
+			return
+		}
 	}
 	if jobID == "" {
 		view.Href = actionOutputURL(path)
@@ -253,17 +268,6 @@ func newActionOutputView(output actions.JobOutput, job actions.Job, hasJob bool)
 				view.WorkNotice = "Update work breakdown has not been recorded or is no longer available."
 			}
 			view.WorkActive = job.State == actions.Running
-			if view.Work != nil {
-				estimate, estimateErr := actions.EstimateUpdateWork(view.Work, job.State, time.Now())
-				switch {
-				case errors.Is(estimateErr, actions.ErrWorkEstimateUnavailable):
-					view.WorkEstimateNotice = "Overall Update progress is unavailable."
-				case estimateErr != nil:
-					return actionOutputView{}, fmt.Errorf("calculate Update progress: %w", estimateErr)
-				default:
-					view.WorkEstimate = &estimate
-				}
-			}
 		}
 	}
 	if !view.HasOutput && view.Notice == "" {
@@ -280,6 +284,18 @@ func newActionOutputView(output actions.JobOutput, job actions.Job, hasJob bool)
 		view.Refreshing = false
 	}
 	return view, nil
+}
+
+func (view *actionOutputView) setUpdateProgress(progress actions.UpdateProgress) {
+	view.WorkEstimate, view.WorkEstimateNotice = nil, ""
+	if progress.Unavailable {
+		view.WorkEstimateNotice = "Overall Update progress is unavailable."
+		return
+	}
+	view.WorkEstimate = &progress.Estimate
+	if progress.Frozen {
+		view.WorkEstimateNotice = "Progress is held at the last served value; it is not advancing."
+	}
 }
 
 func actionStateLabel(state actions.State) string {

@@ -1,5 +1,50 @@
 # Product Staging Verification
 
+## Overview Update Integration
+
+Date: 2026-12-14. Scope: UPD-034 stack Overview integration on
+`docs/refine-update-queue-flow`, based on `6288401`, with explicit owner selection
+of per-account result-open tracking. This is not Queue-percentage integration
+or live Update execution evidence.
+
+- Overview polls the latest-started Update, shows known/estimated, indeterminate,
+  unavailable and frozen progress, retains distinct terminal outcomes and shows
+  the waiting count. Its link opens the exact job in Updates; refresh preserves
+  that job and the selected tab.
+- Updates uses the same durable aggregate. A snapshot API returns authoritative
+  job state with progress, including completion racing with output reads.
+  Detail rendering reuses one retained-output read, preserving missing-record
+  semantics and recording the observation time before that read.
+- Schema v19 stores account/job result-open markers. Only a visibly opened
+  terminal result sends the CSRF-protected presentation-state POST. Hidden-tab
+  preloading does not count. Failed saves are explicit and retryable; opening
+  unknown results does not acknowledge uncertainty or resume safety pauses.
+- Focused non-SQLite web/aggregate/processor regressions passed with `-race`.
+  Full compile-only `go test ./... -run '^$'`, focused `go vet`, `go build ./...`,
+  contract checks, documentation/link checks, public and isolated developer Hugo
+  builds, embedded-asset verification and whitespace checks passed.
+- Synthetic actual-template Chromium and mobile-Chromium drawer coverage:
+  **41 passed, 1 skipped** (the existing mobile-inapplicable modified-link case).
+  Exact-job navigation, hidden versus visible result reads, save failure/retry,
+  refresh/tab preservation, later-job replacement, missing history, unavailable
+  data, refresh failure/recovery, keyboard/focus, touch and no-JavaScript
+  regressions were exercised. New polling/navigation runs used the production
+  CSP with no CSP errors. Desktop/compact light/dark screenshots were compared
+  against the pre-change desktop captures and retained outside version control.
+  Iteration corrected the new link's 44px target and initialized its htmx
+  result-open trigger before dispatch.
+- The pre-existing `stack output displays independent progress...` browser test
+  remains excluded from this run because it expects stale refresh-error wording;
+  its unchanged message mismatch is not counted as a pass.
+
+SQLite-backed per-account persistence/isolation, restart, job-deletion cleanup,
+reservation/publication and route-authentication regressions were compiled but
+not executed locally under the owner's restriction. Playwright's server did
+initialize a fresh SQLite database; synthetic route fixtures do not verify
+real aggregate publication or result-open persistence. Full `make check`,
+Firefox/WebKit and live-Docker verification were not run. Queue percentages,
+notifications and Queue controls remain separate work.
+
 ## Overview Update Aggregate Backend
 
 Date: 2026-12-14. Scope: backend preparation for UPD-034, not UI integration.
@@ -23,9 +68,9 @@ owner's SQLite-test restriction. Focused non-SQLite aggregate, decoder,
 progress-processor and web tests passed under the race detector. Targeted
 `go vet`, `go build ./...`, contract checks and the isolated opt-in developer
 documentation build passed. Full `make check` was not run. No visual UI
-changes were made in this backend slice. Overview integration, result-open
-acknowledgement, Queue percentages and live-Docker verification remain
-outstanding.
+changes were made in this backend slice. Overview integration and result-open
+tracking subsequently advanced in the integration slice above; Queue
+percentages and live-Docker verification remain outstanding.
 
 ## Update Work-Item Recording
 

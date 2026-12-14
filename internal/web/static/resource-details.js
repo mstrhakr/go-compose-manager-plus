@@ -3,10 +3,36 @@
   let actionOutputState = null;
   let queueFocusedJob = null;
   let manualUpdateRestoreFocus = false;
+  let overviewRestoreFocus = false;
+  let resultRestoreFocus = false;
   const narrow = window.matchMedia('(max-width: 620px)');
   const host = () => document.getElementById('resource-details-host');
   const notice = () => document.querySelector('[data-resource-details-request]');
   const drawer = () => host()?.querySelector('[data-resource-details]');
+
+  function recordOpenedResult() {
+    const form = document.querySelector('[data-update-result-opened]');
+    if (!form || form.closest('[hidden]') || form.dataset.submitting === 'true') return;
+    form.dataset.submitting = 'true';
+    window.htmx.process(form);
+    window.htmx.trigger(form, 'update-result:opened');
+  }
+
+  function updateRefreshLink() {
+    const dialog = drawer();
+    const link = dialog?.querySelector('.resource-details-refresh');
+    if (!link || dialog.dataset.resourceKey === undefined || !dialog.querySelector('[data-resource-tab="updates"]')) return;
+    const url = new URL(link.href);
+    url.searchParams.set('tab', dialog.dataset.selectedTab);
+    const output = document.getElementById('action-output');
+    const jobID = output?.dataset.outputJob || new URL(output?.getAttribute('hx-get') || '/', location.href).searchParams.get('job_id');
+    if (jobID) url.searchParams.set('job_id', jobID);
+    else url.searchParams.delete('job_id');
+    if (url.href === link.href) return;
+    link.href = url.href;
+    link.setAttribute('hx-get', link.href);
+    window.htmx.process(link);
+  }
 
   function report(message, failed = false) {
     const element = notice();
@@ -54,6 +80,7 @@
     const tabs = [...dialog.querySelectorAll('[data-resource-tab]')];
     dialog.querySelector('.resource-details-tabs').setAttribute('role', 'tablist');
     function select(tab, focus = false) {
+      dialog.dataset.selectedTab = tab.dataset.resourceTab;
       for (const candidate of tabs) {
         const selected = candidate === tab;
         candidate.setAttribute('role', 'tab');
@@ -67,6 +94,8 @@
         panel.tabIndex = 0;
       }
       dialog.dispatchEvent(new CustomEvent('resource-details:tab-selected', { bubbles: true }));
+      updateRefreshLink();
+      recordOpenedResult();
       if (focus) tab.focus();
     }
     for (const [index, tab] of tabs.entries()) {
@@ -79,7 +108,7 @@
         select(tabs[next], true);
       });
     }
-    select(tabs[0]);
+    select(tabs.find(tab => tab.dataset.resourceTab === dialog.dataset.selectedTab) || tabs[0]);
     dialog.querySelector('h2').focus({ preventScroll: true });
     highlight();
   }
@@ -116,6 +145,10 @@
     }
   });
   document.addEventListener('htmx:beforeRequest', event => {
+    if (event.detail.target?.id === 'update-overview') {
+      event.detail.target.setAttribute('aria-busy', 'true');
+      return;
+    }
     if (event.detail.target?.id === 'action-output') {
       event.detail.target.setAttribute('aria-busy', 'true');
       return;
@@ -141,6 +174,14 @@
   });
   document.addEventListener('htmx:beforeSwap', event => {
     const target = event.detail.target;
+    if (target?.id === 'update-result-opened') {
+      resultRestoreFocus = target.contains(document.activeElement);
+      return;
+    }
+    if (target?.id === 'update-overview') {
+      overviewRestoreFocus = target.contains(document.activeElement);
+      return;
+    }
     if (target?.id === 'queue-list') {
       queueFocusedJob = target.contains(document.activeElement) ? document.activeElement.dataset.queueJob : null;
       return;
@@ -159,6 +200,23 @@
     };
   });
   document.addEventListener('htmx:afterSwap', event => {
+    if (event.detail.target?.id === 'update-result-opened') {
+      if (resultRestoreFocus) {
+        document.querySelector('#update-result-opened [role="status"]')?.focus({ preventScroll: true });
+      }
+      resultRestoreFocus = false;
+      const overview = document.getElementById('update-overview');
+      if (overview) window.htmx.trigger(overview, 'update-result:viewed');
+      return;
+    }
+    if (event.detail.target?.id === 'update-overview') {
+      const target = document.getElementById('update-overview');
+      if (target && overviewRestoreFocus) {
+        (target.querySelector('[data-update-overview-job]') || target.querySelector('h3')).focus({ preventScroll: true });
+      }
+      overviewRestoreFocus = false;
+      return;
+    }
     if (event.detail.target?.id === 'queue-list') {
       if (queueFocusedJob) {
         const list = document.getElementById('queue-list');
@@ -178,6 +236,8 @@
     }
     if (event.detail.target?.id === 'action-output') {
       const target = document.getElementById('action-output');
+      updateRefreshLink();
+      recordOpenedResult();
       if (!target || !actionOutputState) return;
       for (const resource of target.querySelectorAll('[data-output-resource]')) {
         const open = actionOutputState.openByResource.get(resource.dataset.outputResource);
@@ -203,9 +263,19 @@
     if (event.detail.target !== host() && event.target.id !== 'workspace-content') return;
     report('');
     initialize();
+    recordOpenedResult();
   });
   document.addEventListener('htmx:afterRequest', event => {
     const target = event.detail.target;
+    if (target?.id === 'update-result-opened') {
+      const form = target.querySelector('[data-update-result-opened]');
+      if (form && !event.detail.successful) form.dataset.submitting = 'false';
+      return;
+    }
+    if (target?.id === 'update-overview') {
+      if (target.isConnected) target.setAttribute('aria-busy', 'false');
+      return;
+    }
     if (target?.id === 'manual-update') {
       if (target.isConnected) target.setAttribute('aria-busy', 'false');
       manualUpdateRestoreFocus = false;
@@ -229,6 +299,24 @@
   });
   for (const name of ['htmx:responseError', 'htmx:sendError', 'htmx:timeout']) {
     document.addEventListener(name, event => {
+      if (event.detail.target?.id === 'update-result-opened') {
+        const feedback = event.detail.target.querySelector('[data-update-result-feedback]');
+        if (feedback) {
+          feedback.textContent = 'Your result-open status could not be saved. The Overview indicator may remain; retry saving.';
+          feedback.hidden = false;
+          event.detail.target.querySelector('[data-update-result-retry]').hidden = false;
+        }
+        return;
+      }
+      if (event.detail.target?.id === 'update-overview') {
+        const feedback = event.detail.target.querySelector('[data-update-overview-feedback]');
+        if (feedback) {
+          feedback.textContent = 'Update status could not be refreshed. The displayed status may be out of date; refresh will retry.';
+          feedback.hidden = false;
+        }
+        event.detail.target.setAttribute('aria-busy', 'false');
+        return;
+      }
       if (event.detail.target?.id === 'queue-list') {
         const feedback = event.detail.target.querySelector('[data-queue-feedback]');
         if (feedback) {

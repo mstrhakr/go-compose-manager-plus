@@ -20,6 +20,10 @@ test.beforeAll(() => {
       'stack', 'container-a', 'container-b', 'container-long',
       'image-check-initial', 'image-check-queued', 'image-check-failed', 'image-check-results',
       'action-output-active', 'action-output-done',
+      'action-output-unknown', 'stack-update-job', 'projects-update-job', 'update-result-opened',
+      'update-overview-active', 'update-overview-failed', 'update-overview-unknown',
+      'update-overview-unavailable', 'update-overview-viewed', 'update-overview-empty', 'update-overview-legacy',
+      'update-overview-successor',
       'manual-update-confirm', 'manual-update-reconfirm', 'activity', 'activity-selected', 'activity-list',
     ].map(name => [name, readFileSync(join(directory, `${name}.html`), 'utf8')]));
   } finally {
@@ -30,6 +34,12 @@ test.beforeAll(() => {
 function serve(route, override) {
   const request = route.request();
   const url = new URL(request.url());
+  if (url.pathname === '/projects/update/overview' || url.pathname === '/projects/update/viewed') {
+    return route.fulfill({
+      contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+      body: fixtures[url.pathname.endsWith('/viewed') ? 'update-result-opened' : 'update-overview-empty'],
+    });
+  }
   if (url.pathname === '/projects/action-output') {
     return route.fulfill({
       contentType: 'text/html',
@@ -40,7 +50,8 @@ function serve(route, override) {
   const selected = url.searchParams.get('details');
   const fragment = request.headers()['hx-request'] === 'true';
   const projects = url.pathname === '/projects';
-  const key = override || (selected ?
+  const key = override || (selected && url.searchParams.get('tab') === 'updates' && url.searchParams.has('job_id')
+    ? fragment ? 'stack-update-job' : 'projects-update-job' : selected ?
     fragment ? projects ? 'stack' : selected === firstID ? 'container-a' : 'container-b' :
       `${projects ? 'projects' : 'containers'}-selected` : projects ? 'projects' : 'containers');
   return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': csp }, body: fixtures[key] });
@@ -49,10 +60,132 @@ function serve(route, override) {
 async function routeInventory(page) {
   await page.route('**/projects*', route => serve(route));
   await page.route('**/projects/action-output*', route => serve(route));
+  await page.route('**/projects/update/overview*', route => serve(route));
+  await page.route('**/projects/update/viewed', route => serve(route));
   await page.route('**/projects/check-updates*', route =>
     route.request().method() === 'GET' ? route.fulfill({ status: 204 }) : route.abort());
   await page.route('**/containers*', route => serve(route));
 }
+
+test('Overview Update progress opens the exact result and records only a visible result', async ({ page }, testInfo) => {
+  await routeInventory(page);
+  let state = 'active';
+  let opened = 0;
+  let failSave = true;
+  const cspErrors = [];
+  page.on('console', message => { if (/content.security.policy|refused to execute/i.test(message.text())) cspErrors.push(message.text()); });
+  await page.route('**/projects/update/overview*', route => route.fulfill({
+    contentType: 'text/html', headers: { 'Content-Security-Policy': csp }, body: fixtures[`update-overview-${state}`],
+  }));
+  await page.route('**/projects/action-output*', route => route.fulfill({
+    contentType: 'text/html', body: fixtures['action-output-unknown'],
+  }));
+  await page.route('**/projects/update/viewed', route => {
+    const form = new URLSearchParams(route.request().postData());
+    expect(form.get('job_id')).toBe('a'.repeat(32));
+    expect(form.get('path')).toBe('/projects/media-services');
+    expect(form.get('csrf_token')).toBe('synthetic-csrf-token');
+    opened++;
+    if (failSave) return route.fulfill({ status: 503, body: 'Synthetic view-recording failure' });
+    state = 'viewed';
+    return route.fulfill({ contentType: 'text/html', body: fixtures['update-result-opened'] });
+  });
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  const overview = page.locator('#update-overview');
+  await expect(overview).toContainText('48% estimated');
+  await expect(overview).toContainText('1 Update waiting');
+  await expect(page.locator('#action-output')).toContainText('Synthetic interrupted preview only.');
+  expect(opened).toBe(0);
+  const openResult = overview.getByRole('link', { name: 'Open Update details', exact: true });
+  await openResult.focus();
+  await page.waitForResponse(response => response.url().includes('/projects/update/overview'));
+  await expect(overview.getByRole('link', { name: 'Open Update details', exact: true })).toBeFocused();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: theme });
+      expect(await overview.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+      expect((await overview.getByRole('link').boundingBox()).height).toBeGreaterThanOrEqual(44);
+      await page.screenshot({ path: `test-results/overview-update-${testInfo.project.name}-${width}-${theme}.png` });
+    }
+  }
+  state = 'failed';
+  await expect(overview).toContainText('Failed');
+  await expect(overview).toContainText('48% estimated');
+  await expect(overview).toContainText('held at the last served value');
+  state = 'unknown';
+  await expect(overview).toContainText('Outcome unknown');
+  expect(opened).toBe(0);
+  await page.screenshot({ path: `test-results/overview-update-${testInfo.project.name}-unknown.png` });
+  const [request] = await Promise.all([
+    page.waitForRequest(request => {
+      const url = new URL(request.url());
+      return url.pathname === '/projects' && url.searchParams.get('tab') === 'updates';
+    }),
+    overview.getByRole('link', { name: 'Open Update details', exact: true }).click(),
+  ]);
+  expect(new URL(request.url()).searchParams.get('job_id')).toBe('a'.repeat(32));
+  await expect(page.getByRole('tab', { name: 'Updates', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#action-output')).toHaveAttribute('data-output-job', 'a'.repeat(32));
+  await expect(page.locator('[data-update-result-feedback]')).toContainText('could not be saved');
+  expect(opened).toBe(1);
+  failSave = false;
+  await page.getByRole('button', { name: 'Retry saving result-open status' }).click();
+  await expect(page.locator('#update-result-opened')).toContainText('Recovery pauses are unchanged');
+  await expect(page.locator('#update-result-opened [role="status"]')).toBeFocused();
+  expect(opened).toBe(2);
+  const [refresh] = await Promise.all([
+    page.waitForRequest(request => new URL(request.url()).pathname === '/projects'),
+    page.getByRole('link', { name: 'Refresh details', exact: true }).click(),
+  ]);
+  expect(new URL(refresh.url()).searchParams.get('job_id')).toBe('a'.repeat(32));
+  expect(new URL(refresh.url()).searchParams.get('tab')).toBe('updates');
+  await expect(page.getByRole('tab', { name: 'Updates', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'Updates', exact: true }).focus();
+  await page.keyboard.press('Home');
+  await expect(page.getByRole('tab', { name: 'Overview', exact: true })).toBeFocused();
+  await expect(overview).toContainText('opened for your account');
+  await expect(overview).not.toContainText('Outcome unknown');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#resource-details')).toHaveCount(0);
+  expect(cspErrors).toEqual([]);
+});
+
+test('Overview Update status keeps unavailable, legacy and failed refresh states explicit', async ({ page }) => {
+  await routeInventory(page);
+  let state = 'empty';
+  let failed = false;
+  await page.route('**/projects/update/overview*', route => failed
+    ? route.fulfill({ status: 503, body: 'Synthetic status failure' })
+    : route.fulfill({ contentType: 'text/html', body: fixtures[`update-overview-${state}`] }));
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  const overview = page.locator('#update-overview');
+  await expect(overview).toContainText('No retained Update has started');
+  state = 'legacy';
+  await expect(overview).toContainText('cannot be identified from older history');
+  await expect(overview.getByRole('link')).toHaveCount(0);
+  state = 'unavailable';
+  await expect(overview).toContainText('Outcome unknown');
+  await expect(overview).toContainText('progress is unavailable');
+  await expect(overview.locator('progress')).toHaveCount(0);
+  failed = true;
+  await expect(overview.locator('[data-update-overview-feedback]')).toContainText('may be out of date');
+  await expect(overview).toContainText('Outcome unknown');
+  failed = false;
+  state = 'active';
+  await expect(overview).toContainText('48% estimated');
+  await expect(overview.locator('[data-update-overview-feedback]')).toBeHidden();
+  await overview.getByRole('link').focus();
+  state = 'successor';
+  await expect(overview.getByRole('link')).toHaveAttribute('data-update-overview-job', 'c'.repeat(32));
+  await expect(overview.getByRole('link')).toHaveAttribute('href', new RegExp(`job_id=${'c'.repeat(32)}`));
+  await expect(overview.getByRole('link')).toBeFocused();
+  state = 'empty';
+  await expect(overview).toContainText('No retained Update has started');
+  await expect(overview.getByRole('heading', { name: 'Update status' })).toBeFocused();
+});
 
 test('synthetic shared queue exposes filters and job details', async ({ page }, testInfo) => {
   let failRefresh = false;

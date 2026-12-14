@@ -41,6 +41,8 @@ type resourceDetails struct {
 	Href         string
 	CloseHref    string
 	OutputHref   string
+	OverviewHref string
+	SelectedTab  string
 	Tabs         []resourceDetailTab
 	Activation   *resourceDetailActivation
 	Updates      *imageCheckView
@@ -61,6 +63,13 @@ func resourceDetailsURL(view string, query url.Values, key string) string {
 	}
 	if key != "" {
 		values.Set("details", key)
+		if view == "projects" && query.Get("details") == key {
+			for _, name := range []string{"tab", "job_id"} {
+				if value := query.Get(name); value != "" {
+					values.Set(name, value)
+				}
+			}
+		}
 	}
 	result := "/" + view
 	if encoded := values.Encode(); encoded != "" {
@@ -178,10 +187,11 @@ func stackDetails(project projectView, query url.Values, message string) *resour
 	if project.ResolutionError != "" {
 		notice += " " + project.ResolutionError
 	}
-	return &resourceDetails{
+	details := &resourceDetails{
 		Key: project.Path, Kind: "Stack", Title: project.DisplayName, Subtitle: runtimeName, Notice: notice,
 		Href: resourceDetailsURL("projects", query, project.Path), CloseHref: resourceDetailsURL("projects", query, ""),
-		OutputHref: actionOutputURL(project.Path),
+		OutputHref: actionOutputURL(project.Path), OverviewHref: updateOverviewURL(project.Path, query),
+		SelectedTab: query.Get("tab"),
 		Tabs: []resourceDetailTab{
 			{ID: "overview", Label: "Overview", Sections: []resourceDetailSection{
 				{Title: "Stack", Fields: []resourceDetailField{
@@ -203,6 +213,10 @@ func stackDetails(project projectView, query url.Values, message string) *resour
 			{ID: "updates", Label: "Updates"},
 		},
 	}
+	if jobID := query.Get("job_id"); jobID != "" {
+		details.OutputHref = actionOutputJobURL(project.Path, jobID)
+	}
+	return details
 }
 
 func (server *authServer) renderResourceDetails(w http.ResponseWriter, r *http.Request, details *resourceDetails) {

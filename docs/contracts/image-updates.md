@@ -1054,6 +1054,9 @@ results are opened; an unknown outcome is not success or failure. Opening a
 result does not itself resume a safety-paused queue or acknowledge an uncertain
 outcome for recovery purposes. Selecting an Update progress or result indicator
 in Overview opens the relevant job details in the stack's Updates tab.
+Result-open tracking belongs to the signed-in account and survives restarts:
+opening a result clears only that account's Overview indicator, not another
+account's unread result. Loading results in a hidden tab does not count as opening.
 When an Update is running and another is waiting for the same stack, Overview
 shows the running Update's progress and a waiting count; Queue shows the jobs
 separately. If a later Update starts while an earlier failure remains
@@ -1113,6 +1116,8 @@ the relevant job in the stack's Updates tab from the Overview indicator, and
 showing running progress plus a waiting count when Updates overlap in the queue.
 The owner selected replacing an earlier unviewed failure indicator in Overview
 when a later Update starts.
+During Overview integration, the owner explicitly selected per-account
+result-open tracking rather than clearing the indicator for everyone.
 
 **Delivery direction:** On 2026-12-14 the owner selected the two-action Update
 flow, progress/results and a viewable shared Queue as the first implementation
@@ -1125,13 +1130,17 @@ presentation of the approved manual Update workflow, not its execution effects.
 **Enforcement:** The drawer's Update entry opens a pre-queue confirmation with
 the stack and intended scope. Update execution records bounded work-item
 milestones through the existing asynchronous output processor when recording
-is available; terminal job state remains authoritative. The Updates detail view
-shows a work-item-based percentage when its evidence is available. The shared
-Queue view shows job states. A staged Overview backend records actual Update start order,
-returns a waiting count and retains the last-served aggregate for failure or
-unknown-outcome freezing. It is not yet connected to the views; Queue
-percentages, result-open acknowledgement and Overview indicators remain
-unimplemented. The owner's reported update outcome has not been established.
+is available; terminal job state remains authoritative. The Updates detail
+and Overview views consume the shared aggregate, including explicit unavailable
+data and last-served progress freezing after failure or interruption. Overview
+records actual Update start order, shows a waiting count and links the exact
+job into Updates. Per-account, durable result-open markers clear only that
+account's terminal indicator after a visible result is opened; a hidden panel
+load does not count. These markers do not acknowledge recovery uncertainty or
+resume a queue. The shared Queue view shows job states; Queue percentages
+remain unimplemented. Browser previews use synthetic jobs and are not evidence
+of live Update execution. The owner's reported update outcome has not been
+established.
 
 ## Dependencies
 

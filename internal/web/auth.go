@@ -67,6 +67,8 @@ func (server *authServer) registerRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /projects/update/prepare", server.requireUser(false, http.HandlerFunc(server.prepareProjectUpdate)))
 	mux.Handle("POST /projects/update/confirm", server.requireUser(false, http.HandlerFunc(server.confirmProjectUpdate)))
 	mux.Handle("POST /projects/update/cancel", server.requireUser(false, http.HandlerFunc(server.cancelProjectUpdate)))
+	mux.Handle("GET /projects/update/overview", server.requireUser(false, http.HandlerFunc(server.updateOverview)))
+	mux.Handle("POST /projects/update/viewed", server.requireUser(false, http.HandlerFunc(server.openUpdateResult)))
 	mux.Handle("GET /projects/action-output", server.requireUser(false, http.HandlerFunc(server.latestActionOutput)))
 }
 

@@ -156,13 +156,33 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 		save(name, "resource-details", detail)
 	}
 	output := actionOutputView{
-		Href: actionOutputURL(project.Path), JobID: "synthetic-job", Action: "update",
+		Href: actionOutputURL(project.Path), JobID: strings.Repeat("a", 32), Action: "update",
 		State: "Running", Notice: "Synthetic progress preview only.",
 		Resources:  []actionProgressResource{{ID: "media-services-web-1", Status: "Pulling", Progress: 42, HasProgress: true}},
 		Refreshing: true, HasOutput: true, Work: &actions.WorkProgress{Known: 3, Completed: 1, Active: "image_pull"}, WorkActive: true,
 		WorkEstimate: &actions.WorkEstimate{Determinate: true, Percent: 48, Estimated: true},
 	}
 	save("action-output-active", "action-output", output)
+	overview := newUpdateOverviewView(project.Path, nil, actions.UpdateOverview{
+		Job: &actions.Job{ID: output.JobID, State: actions.Running}, Waiting: 1,
+	})
+	overview.Progress = actions.UpdateProgress{Estimate: *output.WorkEstimate}
+	save("update-overview-active", "update-overview", overview)
+	successor := newUpdateOverviewView(project.Path, nil, actions.UpdateOverview{
+		Job: &actions.Job{ID: strings.Repeat("c", 32), State: actions.Running},
+	})
+	successor.Progress = overview.Progress
+	save("update-overview-successor", "update-overview", successor)
+	overview.State, overview.Progress.Frozen = "Failed", true
+	save("update-overview-failed", "update-overview", overview)
+	overview.State = "Outcome unknown"
+	save("update-overview-unknown", "update-overview", overview)
+	overview.Progress = actions.UpdateProgress{Unavailable: true}
+	save("update-overview-unavailable", "update-overview", overview)
+	overview.Viewed = true
+	save("update-overview-viewed", "update-overview", overview)
+	save("update-overview-empty", "update-overview", newUpdateOverviewView(project.Path, nil, actions.UpdateOverview{}))
+	save("update-overview-legacy", "update-overview", newUpdateOverviewView(project.Path, nil, actions.UpdateOverview{StartOrderUnavailable: true}))
 	output.State, output.Notice, output.Refreshing = "Succeeded", "Synthetic completed preview only.", false
 	output.Work, output.WorkActive = &actions.WorkProgress{Known: 3, Completed: 3}, false
 	output.WorkEstimate = &actions.WorkEstimate{Determinate: true, Percent: 100}
@@ -173,7 +193,17 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 			SkippedServices: []actions.UpdateServiceSkip{{Service: "worker", Reason: "mixed_replicas"}},
 		},
 	})
+	output.ResultOpened = &updateResultOpenedView{JobID: output.JobID, Path: project.Path, CSRFToken: "synthetic-csrf-token"}
 	save("action-output-done", "action-output", output)
+	output.State, output.Notice = "Outcome unknown", "Synthetic interrupted preview only."
+	output.Work = nil
+	output.setUpdateProgress(actions.UpdateProgress{Estimate: actions.WorkEstimate{Determinate: true, Percent: 48, Estimated: true}, Frozen: true})
+	save("action-output-unknown", "action-output", output)
+	save("update-result-opened", "update-result-opened", updateResultOpenedView{Opened: true})
+	selectedQuery := url.Values{"details": {project.Path}, "tab": {"updates"}, "job_id": {output.JobID}}
+	selectedStack := stackDetails(project, selectedQuery, notice)
+	selectedStack.Updates, selectedStack.ManualUpdate = stack.Updates, stack.ManualUpdate
+	save("stack-update-job", "resource-details", selectedStack)
 	save("image-check-initial", "image-check", stack.Updates)
 	queued := *stack.Updates
 	queued.State, queued.Polling, queued.Notice = "Queued", true, "Accepted and queued. Queueing does not mean the check has run or succeeded."
@@ -210,6 +240,8 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 	save("projects", "page", base)
 	base.ResourceDetails = stack
 	save("projects-selected", "page", base)
+	base.ResourceDetails = selectedStack
+	save("projects-update-job", "page", base)
 	checkedStack := *stack
 	checkedStack.Updates = &queued
 	base.ResourceDetails = &checkedStack
