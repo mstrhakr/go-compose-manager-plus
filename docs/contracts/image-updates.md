@@ -1123,9 +1123,11 @@ ordering does not revoke their approvals.
 presentation of the approved manual Update workflow, not its execution effects.
 
 **Enforcement:** The drawer's Update entry opens a pre-queue confirmation with
-the stack and intended scope. Overall progress, Overview indicators and the
-shared Queue view remain to be implemented and verified. The owner's reported
-update outcome has not been established.
+the stack and intended scope. Update execution records bounded work-item
+milestones through the existing asynchronous output processor when recording
+is available; terminal job state remains authoritative. The shared Queue view
+shows job states. Overall progress estimates and Overview indicators remain
+unimplemented. The owner's reported update outcome has not been established.
 
 ## Dependencies
 

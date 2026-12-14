@@ -1,5 +1,18 @@
 # Product Staging Verification
 
+## Update Work-Item Recording
+
+Date: 2026-12-14. Environment: Linux development container. Scope: record
+distinct image preparation and eligible Compose application milestones for
+Update jobs through the existing asynchronous progress processor.
+
+- Focused non-SQLite tests exercised shared image deduplication, failed
+  preparation, discovery of application work and an uncertain application.
+  The progress processor and these cases also passed under `go test -race`.
+- These records do not yet provide aggregate percentages, timing-history
+  estimates or Overview indicators. SQLite-backed tests, full `make check`
+  and live-Docker verification were not run.
+
 ## RES-010 Same-Path Manual Update Gate
 
 Date: 2026-12-11. Environment: Linux development container. Scope: verify the
