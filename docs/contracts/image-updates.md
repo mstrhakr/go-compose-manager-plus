@@ -1104,6 +1104,11 @@ showing running progress plus a waiting count when Updates overlap in the queue.
 The owner selected replacing an earlier unviewed failure indicator in Overview
 when a later Update starts.
 
+**Delivery direction:** On 2026-12-14 the owner selected the two-action Update
+flow, progress/results and a viewable shared Queue as the first implementation
+slice. Persistent notifications and Queue controls follow separately; this
+ordering does not revoke their approvals.
+
 **Source provenance:** Direct standalone owner decision. This refines the
 presentation of the approved manual Update workflow, not its execution effects.
 
