@@ -33,8 +33,21 @@ type ProgressRecord struct {
 	Kind      string        `json:"kind"`
 	Operation string        `json:"operation,omitempty"`
 	Resource  *api.Resource `json:"resource,omitempty"`
+	Work      *WorkProgress `json:"work,omitempty"`
 	Success   *bool         `json:"success,omitempty"`
 	At        time.Time     `json:"at"`
+}
+
+// WorkProgress describes the known Update work without identifying images or
+// exposing Compose configuration. Terminal job state remains authoritative.
+type WorkProgress struct {
+	Known        int       `json:"known"`
+	Completed    int       `json:"completed"`
+	Active       string    `json:"active,omitempty"`
+	ActiveSince  time.Time `json:"active_since,omitempty"`
+	LastFinished string    `json:"last_finished,omitempty"`
+	DurationNS   int64     `json:"duration_ns,omitempty"`
+	Succeeded    bool      `json:"succeeded,omitempty"`
 }
 
 var _ api.EventProcessor = (*ProgressProcessor)(nil)
@@ -55,6 +68,7 @@ type ProgressProcessor struct {
 	current   map[string]ProgressRecord
 	result    error
 	completed *time.Time
+	work      WorkProgress
 	closeOnce sync.Once
 }
 
@@ -91,6 +105,56 @@ func (p *ProgressProcessor) Context(ctx context.Context) (context.Context, error
 func progressFromContext(ctx context.Context) (*ProgressProcessor, bool) {
 	processor, ok := ctx.Value(progressContextKey{}).(*ProgressProcessor)
 	return processor, ok
+}
+
+func (p *ProgressProcessor) workPlan(known int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.work.Known = known
+	p.recordWorkLocked(time.Now().UTC())
+}
+
+func (p *ProgressProcessor) workDiscover() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.work.Known++
+	p.recordWorkLocked(time.Now().UTC())
+}
+
+func (p *ProgressProcessor) workStart(kind string) {
+	now := time.Now().UTC()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.work.Active, p.work.ActiveSince = kind, now
+	p.work.LastFinished, p.work.DurationNS, p.work.Succeeded = "", 0, false
+	p.recordWorkLocked(now)
+}
+
+func (p *ProgressProcessor) workFinish(success bool) {
+	now := time.Now().UTC()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.work.LastFinished = p.work.Active
+	p.work.DurationNS = now.Sub(p.work.ActiveSince).Nanoseconds()
+	p.work.Succeeded = success
+	if success {
+		p.work.Completed++
+	}
+	p.work.Active, p.work.ActiveSince = "", time.Time{}
+	p.recordWorkLocked(now)
+}
+
+func (p *ProgressProcessor) recordWorkLocked(now time.Time) {
+	if p.closed || p.failed {
+		return
+	}
+	work := p.work
+	select {
+	case p.queue <- ProgressRecord{Kind: "work", Work: &work, At: now}:
+	default:
+		p.failed = true
+		p.result = errors.Join(p.result, fmt.Errorf("%w: progress queue is full", ErrOutputUnavailable))
+	}
 }
 
 func (p *ProgressProcessor) Start(_ context.Context, operation string) {

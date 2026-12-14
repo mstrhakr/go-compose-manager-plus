@@ -44,6 +44,10 @@ func ComposeUpdateExecutor(docker UpdateRuntime, applier UpdateApplier) UpdateEx
 		if applier == nil {
 			return Failed, report, ErrUpdateNotApplied
 		}
+		progress, tracking := progressFromContext(ctx)
+		if tracking {
+			progress.workDiscover()
+		}
 		targets := make([]runtime.UpdateService, 0, len(report.ApplicationTargets))
 		for _, target := range report.ApplicationTargets {
 			targets = append(targets, runtime.UpdateService{Name: target.Service, Replicas: target.Replicas})
@@ -59,7 +63,14 @@ func ComposeUpdateExecutor(docker UpdateRuntime, applier UpdateApplier) UpdateEx
 			return Failed, report, err
 		}
 		attempted = true
-		if err := applier.ApplyUpdate(ctx, job.EngineID, project, targets); err != nil {
+		if tracking {
+			progress.workStart("compose_apply")
+		}
+		err = applier.ApplyUpdate(ctx, job.EngineID, project, targets)
+		if tracking {
+			progress.workFinish(err == nil)
+		}
+		if err != nil {
 			if errors.Is(err, runtime.ErrComposeOutcomeUncertain) {
 				return Unknown, report, err
 			}

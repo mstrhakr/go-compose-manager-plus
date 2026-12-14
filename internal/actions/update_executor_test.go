@@ -29,6 +29,89 @@ func (a *updateApplierFixture) ApplyUpdate(_ context.Context, _ string, _ *types
 	return a.err
 }
 
+func TestUpdateProgressTracksDistinctPreparationAndApplication(t *testing.T) {
+	copy := updateCopy("one", "web", "running")
+	project := &types.Project{Name: "stack", Services: types.Services{
+		"alias": updateService("shared:v1"), "web": updateService("shared:v1"),
+		"worker": updateService("broken:v1"),
+	}}
+	docker := &updateRuntimeFixture{
+		engine: "engine", snapshots: []*runtime.Snapshot{updateSnapshot(copy), updateSnapshot(copy)},
+		pullErr: map[string]error{"broken:v1": runtime.ErrImagePullFailed},
+	}
+	output := &progressStoreFixture{}
+	processor, err := NewProgressProcessor(t.Context(), output, "job")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, err := processor.Context(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, _, err := ComposeUpdateExecutor(docker, &updateApplierFixture{})(ctx, updateJob(), project)
+	if state != Partial || err != nil {
+		t.Fatalf("update outcome = %s, %v", state, err)
+	}
+	processor.Close()
+	if err := processor.Wait(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var records []WorkProgress
+	for _, line := range output.history {
+		var record ProgressRecord
+		if err := json.Unmarshal(line, &record); err != nil {
+			t.Fatal(err)
+		}
+		if record.Work != nil {
+			records = append(records, *record.Work)
+		}
+		if strings.Contains(string(line), "shared:v1") || strings.Contains(string(line), "broken:v1") {
+			t.Fatal("work progress exposed image configuration")
+		}
+	}
+	if len(records) != 8 || records[0].Known != 2 || records[0].Completed != 0 ||
+		records[1].Active != "image_pull" || records[2].Completed != 1 || !records[2].Succeeded ||
+		records[3].Active != "image_pull" || records[4].Completed != 1 || records[4].Succeeded ||
+		records[5].Known != 3 || records[6].Active != "compose_apply" ||
+		records[7].Completed != 2 || !records[7].Succeeded {
+		t.Fatalf("unexpected Update work records: %+v", records)
+	}
+	if len(docker.pulls) != 2 {
+		t.Fatalf("shared image was prepared more than once: %v", docker.pulls)
+	}
+}
+
+func TestUpdateProgressDoesNotCompleteUncertainApplication(t *testing.T) {
+	copy := updateCopy("one", "web", "running")
+	project := &types.Project{Name: "stack", Services: types.Services{"web": updateService("web:v1")}}
+	docker := &updateRuntimeFixture{engine: "engine", snapshots: []*runtime.Snapshot{updateSnapshot(copy), updateSnapshot(copy)}}
+	output := &progressStoreFixture{}
+	processor, err := NewProgressProcessor(t.Context(), output, "job")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, err := processor.Context(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, _, err := ComposeUpdateExecutor(docker, &updateApplierFixture{err: runtime.ErrComposeOutcomeUncertain})(ctx, updateJob(), project)
+	if state != Unknown || err == nil {
+		t.Fatalf("uncertain application outcome = %s, %v", state, err)
+	}
+	processor.Close()
+	if err := processor.Wait(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var last ProgressRecord
+	if err := json.Unmarshal(output.history[len(output.history)-1], &last); err != nil {
+		t.Fatal(err)
+	}
+	if last.Work == nil || last.Work.Known != 2 || last.Work.Completed != 1 ||
+		last.Work.LastFinished != "compose_apply" || last.Work.Succeeded {
+		t.Fatalf("uncertain work was reported complete: %+v", last.Work)
+	}
+}
+
 func TestSchedulerRecordsPreparationWithoutApplyingContainers(t *testing.T) {
 	for _, tt := range []struct {
 		name       string
