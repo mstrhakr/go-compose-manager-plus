@@ -1019,6 +1019,14 @@ confirmation, show the job's queued or running status and its actual final
 outcome; accepting a job is not completion. Preserve the existing
 configuration-change reconfirmation and other approved safety boundaries.
 
+Before queueing, the confirmation identifies the stack and explains that
+images will be prepared, eligible running services may be updated and stopped
+services remain stopped. Actual eligible copies are determined when the job
+starts; do not promise an exact target list in advance. Once confirmed and
+queued, the job starts when eligible without another user confirmation.
+Configuration changes during the initial confirmation still require the
+existing comparison before queueing.
+
 The result shows detailed per-service outcomes and reasons, including image
 preparation and services applied or skipped, based on evidence actually
 available to the manager. Do not claim a container was recreated unless that
@@ -1048,6 +1056,9 @@ an in-app completion notification linking to the Update's result, and chose
 detailed per-service outcomes and reasons. The owner selected notification
 persistence across browser and app restarts until dismissal, and selected
 retaining a safe per-service Activity summary after detailed job expiry.
+On 2026-12-14 the owner selected a scope summary in the pre-queue confirmation
+and clarified that queued work must not wait for another confirmation when it
+becomes eligible to run.
 
 **Source provenance:** Direct standalone owner decision. This refines the
 presentation of the approved manual Update workflow, not its execution effects.
