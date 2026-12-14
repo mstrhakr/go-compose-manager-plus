@@ -1052,7 +1052,10 @@ outcome for recovery purposes. Selecting an Update progress or result indicator
 in Overview opens the relevant job details in the stack's Updates tab.
 When an Update is running and another is waiting for the same stack, Overview
 shows the running Update's progress and a waiting count; Queue shows the jobs
-separately.
+separately. If a later Update starts while an earlier failure remains
+unviewed, replace that failure indicator in Overview with the later Update's
+status. This does not dismiss the earlier notification or remove its Activity
+history.
 
 The result shows detailed per-service outcomes and reasons, including image
 preparation and services applied or skipped, based on evidence actually
@@ -1098,6 +1101,8 @@ applied Update until its result is opened, and the same persistence for
 distinct succeeded, failed and unknown outcomes. The owner selected opening
 the relevant job in the stack's Updates tab from the Overview indicator, and
 showing running progress plus a waiting count when Updates overlap in the queue.
+The owner selected replacing an earlier unviewed failure indicator in Overview
+when a later Update starts.
 
 **Source provenance:** Direct standalone owner decision. This refines the
 presentation of the approved manual Update workflow, not its execution effects.
