@@ -6,12 +6,14 @@ function initializeLive(root) {
   const lifecycle = new AbortController();
   const listenerOptions = { signal: lifecycle.signal };
   let disposed = false;
+  let navigating = false;
 
   const status = page.querySelector('[data-live-status]');
   const toggle = page.querySelector('[data-live-toggle]');
   const historyRetry = page.querySelector('[data-history-retry]');
   const inventory = page.classList.contains('observability-main')
     ? document.getElementById('observability-inventory') : null;
+  const inventoryRoot = inventory ? page.closest('.console-body') : null;
   const targetID = page.classList.contains('dashboard-main')
     ? 'dashboard-live-content'
     : 'observability-live-content';
@@ -82,7 +84,7 @@ function initializeLive(root) {
     }
     const label = page.querySelector('[data-selected-container-label]');
     if (label) label.textContent = selected ? `${selected.dataset.containerLabel} · ` : '';
-    const input = inventory.querySelector('input[name="container"]');
+    const input = inventoryRoot.querySelector('input[name="container"]');
     if (input) input.value = id;
     const refresh = inventory.querySelector('.inventory-refresh-link');
     if (refresh) {
@@ -183,7 +185,7 @@ function initializeLive(root) {
 
   function schedule(delay = interval) {
     cancelTimer();
-    if (disposed || !following || !visible || inventoryPending) return;
+    if (disposed || navigating || !following || !visible || inventoryPending) return;
     if (inFlight) {
       refreshRequested = true;
       return;
@@ -272,7 +274,7 @@ function initializeLive(root) {
 
   function refresh() {
     cancelTimer();
-    if (disposed || !following || !visible || inFlight) return;
+    if (disposed || navigating || !following || !visible || inFlight) return;
     refreshRequested = false;
     const target = currentTarget();
     if (!target) return;
@@ -381,7 +383,7 @@ function initializeLive(root) {
           list.replaceChildren();
           list.hidden = false;
         }
-        const note = requestTarget.querySelector('[data-inventory-status]');
+        const note = inventoryRoot.querySelector('[data-inventory-status]');
         if (note && event.detail?.xhr?.status === 404) {
           following = false;
           cancelTimer();
@@ -455,7 +457,7 @@ function initializeLive(root) {
         if (xhr?.status >= 400) event.detail.shouldSwap = false;
       }
     }, listenerOptions);
-    inventory?.addEventListener('click', event => {
+    inventoryRoot?.addEventListener('click', event => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target.closest('a');
       if (link?.matches('[data-container-id]')) {
@@ -468,15 +470,16 @@ function initializeLive(root) {
         refreshInventory(window.location.href);
       }
     }, listenerOptions);
-    inventory?.addEventListener('submit', event => {
+    inventoryRoot?.addEventListener('submit', event => {
       const form = event.target;
-      if (!(form instanceof HTMLFormElement)) return;
+      if (!(form instanceof HTMLFormElement) || !form.closest('#inventory-filters')) return;
       event.preventDefault();
       const url = new URL(form.action, window.location.href);
       url.search = new URLSearchParams(new FormData(form)).toString();
       refreshInventory(url, true);
     }, listenerOptions);
     window.addEventListener('popstate', () => {
+      if (window.location.pathname !== '/containers/observability') return;
       if (!inventoryPending && inventoryScope(window.location.href) === currentInventoryScope) {
         const id = new URL(window.location.href).searchParams.get('container') ||
           inventory.querySelector('[data-container-id]')?.dataset.containerId || '';
@@ -497,6 +500,16 @@ function initializeLive(root) {
     invalidateRequest();
     if (inventory) window.htmx.trigger(inventory, 'htmx:abort');
     lifecycle.abort();
+  }, listenerOptions);
+
+  document.addEventListener('workspace:navigating', () => {
+    navigating = true;
+    cancelTimer();
+    invalidateRequest();
+  }, listenerOptions);
+  document.addEventListener('workspace:navigation-finished', () => {
+    navigating = false;
+    if (!disposed && following && visible) schedule(0);
   }, listenerOptions);
 
   renderFollowingStatus();

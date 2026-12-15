@@ -39,10 +39,17 @@ document.addEventListener('htmx:beforeRequest', event => {
   }
   if (event.detail.elt?.id === 'workspace-content') {
     const loading = event.detail.elt.querySelector('.workspace-loading');
+    if (!loading) return;
     loading.setAttribute('aria-busy', 'true');
     loading.querySelector('[data-workspace-loading-message]').textContent = loading.dataset.loadingLabel;
     loading.querySelector('[data-workspace-skeleton]').hidden = false;
     loading.querySelector('#workspace-retry').hidden = true;
+    const sidebarLoading = document.querySelector('#workspace-sidebar [data-initial-loading]');
+    if (sidebarLoading) {
+      document.getElementById('workspace-sidebar').setAttribute('aria-busy', 'true');
+      sidebarLoading.querySelector('span').textContent = 'Loading navigation and filters...';
+      sidebarLoading.querySelector('.content-skeleton').hidden = false;
+    }
   }
 });
 
@@ -180,6 +187,12 @@ for (const name of ['htmx:responseError', 'htmx:sendError', 'htmx:timeout']) {
       : 'Unable to load this page. Check the connection and retry.';
     loading.querySelector('[data-workspace-skeleton]').hidden = true;
     loading.querySelector('#workspace-retry').hidden = false;
+    const sidebarLoading = document.querySelector('#workspace-sidebar [data-initial-loading]');
+    if (sidebarLoading) {
+      document.getElementById('workspace-sidebar').setAttribute('aria-busy', 'false');
+      sidebarLoading.querySelector('span').textContent = 'Navigation and filters could not be loaded. Retry this page.';
+      sidebarLoading.querySelector('.content-skeleton').hidden = true;
+    }
   });
 }
 

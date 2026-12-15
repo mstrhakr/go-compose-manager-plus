@@ -28,7 +28,7 @@
     {{end}}
 
     {{if .ActivationNotice}}<p class="resource-details-notice" role="status" tabindex="-1" data-activation-notice>{{.ActivationNotice}}</p>{{end}}
-    {{with .Activation}}<form class="resource-details-activation" action="/discovery/activate" method="post" hx-post="/discovery/activate" hx-target="#workspace-content" hx-select="#workspace-content" hx-select-oob="#resource-details-host:innerHTML" hx-swap="outerHTML" hx-sync="#resource-details-host:replace" hx-disabled-elt="find button" data-activation-form>
+    {{with .Activation}}<form class="resource-details-activation" action="/discovery/activate" method="post" hx-post="/discovery/activate" hx-target="#workspace-content" hx-select="#workspace-content" hx-select-oob="#workspace-sidebar:innerHTML,#resource-details-host:innerHTML,#mutation-warning-host:innerHTML" hx-swap="outerHTML" hx-sync="#resource-details-host:replace" hx-disabled-elt="find button" data-activation-form>
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="path" value="{{.Path}}"><input type="hidden" name="return_to" value="/projects">
       <input type="hidden" name="inventory_context" value="{{$.CloseHref}}"><input type="hidden" name="tab" value="{{$.SelectedTab}}" data-activation-tab>
       <button class="quiet-button" type="submit" {{if .Disabled}}disabled{{end}}>Activate</button>

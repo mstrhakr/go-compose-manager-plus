@@ -205,6 +205,7 @@ test('workspace loading uses accessible placeholders and retries failures', asyn
   }
   await expect(page.getByText('Unable to load this page. Check the connection and retry.')).toBeVisible();
   await expect(page.locator('[data-workspace-skeleton]')).toBeHidden();
+  await expect(page.locator('#workspace-sidebar .content-skeleton')).toBeHidden();
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect(page.getByRole('heading', { name: 'Compose projects' })).toBeVisible();
 });

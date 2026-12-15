@@ -1,5 +1,51 @@
 # Product Staging Verification
 
+## Persistent Sidebar Navigation
+
+Date: 2026-12-15. Scope: the owner's LIVE-014 persistent-sidebar amendment
+on `feat/activity-shell`, based on `ec673fa`. The document, header, main rail
+and secondary sidebar frame remain in place across the current signed-in
+pages. All expanded desktop secondary panels use 240px; compact layouts stack
+and scroll long filters without covering the main content. Settings categories
+now occupy that shared frame rather than a separate nested panel.
+
+Navigation uses skeletons, a bounded request timeout, explicit failure/retry
+feedback and latest-request ownership. Main content retains shell-first loading;
+Observability still loads inventory/history independently. Pending navigation
+pauses old live following, including when inventory finishes during navigation.
+Failed navigation resumes the retained view. Activity back/forward preserves
+its filter values and main-only restoration without caching job output.
+Settings saves/scans update dynamically and refresh the global read-only safety
+warning without changing permission, scan or mutation-gate policy.
+
+Real-template browser screenshots with synthetic data and production CSP were
+opened and compared at desktop, 900px and 390px widths in light/dark themes.
+Geometry checks measure the shared width, retained DOM identity and absence of
+compact overlap/overflow; focused controls remain reachable inside scrolling
+panels. Checks also cover keyboard/touch, reduced motion, retry, superseded
+requests, late initial/inventory responses, session expiry, no-JavaScript output,
+drawer activation and existing history/Update presentation.
+
+The two browser files passed 62 Chromium cases. The other three projects
+reported 178 passes, six existing screenshot/popup skips and two Firefox
+timeouts. Those two cases subsequently passed with one worker. An earlier
+parallel HTTP runner removed the browser runner's trace directory; the affected
+run was repeated with isolated output. No automatic test retries were enabled.
+The multi-surface, two-theme timeline layering check has a 60-second test budget;
+its WebKit runs completed in approximately 33-35 seconds.
+After the final safety-warning refresh change, 44 focused checks passed across
+all four browser projects with one worker, including both timed-out Firefox
+cases, persistent navigation, Settings responses, activation, initial loading
+and Activity history/session expiry.
+
+Node unit checks (19), HTTP checks (7), Go compilation without executing tests,
+vet, build, assets, contract structure and documentation variants passed.
+Full `make check`, SQLite-backed Go tests, live Docker and native non-Linux
+verification remain unrun. Browser fixtures do not establish persisted Settings
+or queue outcomes. The uncertain Update image pull remains unexplained; no
+live retry, queue resume, acknowledgement or Docker mutation was performed.
+This branch remains local, unpushed and unreleased.
+
 ## Signed-In Loading Skeleton Pass
 
 Date: 2026-12-15. Scope: LIVE-001 loading presentation on `feat/activity-shell`,
@@ -25,12 +71,11 @@ Compilation without executing Go tests (`go test ./... -run '^$'`), `go vet ./..
 and whitespace checks passed. Full `make check` remains unrun because the owner
 prohibits local SQLite-backed Go tests.
 
-### Remaining Owner Follow-ups
+### Follow-ups At That Stage
 
-- Activity has its secondary sidebar, but the shared persistent sidebar and
-  app-wide dynamic cross-page navigation remain unimplemented under LIVE-014.
-  Existing ordinary page links still reload; skeletons do not satisfy that
-  separate requirement.
+- The shared persistent sidebar and dynamic cross-page navigation were still
+  outstanding after this loading-only slice. Subsequent implementation is
+  tracked under LIVE-014; skeletons alone do not satisfy that requirement.
 - The reported final image's uncertain pull outcome remains unexplained. This
   UI pass neither fixes the pull nor establishes successful Update completion.
   More-specific pull diagnostics and Update workflow refinement remain pending.

@@ -188,6 +188,20 @@ Updates tab is not marked opened. If saving this status fails, use the displayed
 retry control. Opening an unknown result does not acknowledge the uncertainty
 for recovery, resume a paused queue or remove its Activity history.</p>
 
+## Move between pages
+
+<p>Overview, Projects, Containers, Observability, Activity and Settings update
+without reloading the signed-in page. The navigation rail and secondary sidebar
+frame stay in place; the sidebar's navigation and filters change for the selected
+page. Expanded desktop sidebars share one width. On smaller screens the panels
+stack, and long filter panels scroll independently.</p>
+<p>While a page loads, the sidebar shows placeholders and the previous main view
+remains visible until the new page is ready to start loading its content.
+Back and forward work without a full reload. If navigation fails, the previous
+view remains displayed; choose <strong>Retry navigation</strong>.
+Saving Settings or requesting a discovery scan also updates the page dynamically.
+An expired session may return you to sign-in.</p>
+
 ## View the shared queue
 
 <p>Open <strong>Activity &gt; Queue</strong> to see waiting and running actions

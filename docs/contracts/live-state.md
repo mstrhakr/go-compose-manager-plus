@@ -154,8 +154,9 @@ drawer requests, initial Update status/output, Activity selections, foreground
 htmx requests and configuration-comparison initialization now use skeletons.
 Automatic refreshes retain existing data rather than replacing it with
 placeholders, and queued/running actions retain their actual status and
-progress. This presentation slice does not implement LIVE-014's persistent
-cross-page shell or resolve uncertain image-pull outcomes.
+progress. Skeleton presentation alone does not establish LIVE-014's persistent
+cross-page shell or resolve uncertain image-pull outcomes. The shared navigation
+frame is tracked separately under LIVE-014.
 
 ### LIVE-002: On-Demand Read-Only Runtime Snapshot
 
@@ -1192,13 +1193,32 @@ navigation, after reporting the full-page reload on stack activation. The owner
 approved the browser-reload and expired-session login exceptions. LIVE-001's
 JavaScript requirement for signed-in pages remains applicable.
 
+**Persistent sidebar amendment (2026-12-15):** The owner requested that the
+secondary navigation/filter sidebar remain visible across page navigation,
+update its content dynamically with skeleton loading, and use one consistent
+desktop width instead of a wider Overview panel. The owner permitted widening
+the other panels or meeting between the existing sizes. The implementation uses
+a shared 240px desktop width, including Settings, with stacked, scrollable panels
+on compact screens. Observability retains its separate container-selection pane.
+This does not change action effects, data refresh scope or backend collection.
+
 **Enforcement:** Stack activation has a bounded dynamic response; its
 SQLite-backed integration checks passed hosted CI run `49396985424` on
 `5300980`. Activity's Queue filters and job selection also update dynamically.
-Existing ordinary page links still reload and the secondary sidebar is not yet
-persistent across page navigation. This requirement is not yet implemented
-app-wide, and individual dynamic controls do not establish application-wide
-compliance.
+The signed-in shell now retains its header, main rail and secondary sidebar
+frame when navigating among Overview, Projects, Containers, Observability,
+Activity and Settings. Incoming sidebar content uses skeletons; old main content
+remains until the next shell arrives, followed by its independently loaded
+content. Settings saves and requested discovery scans use dynamic responses
+without changing their permission or scan policies. Navigation failure retains
+the previous view with retry feedback; superseded requests cannot commit a
+different page. Activity history retains main-only restoration and filter values.
+Full-workspace responses also refresh the global read-only safety warning;
+preserving the shell must not leave the pre-save warning displayed.
+Browser evidence and remaining limits are recorded in
+[verification](../verification.md#persistent-sidebar-navigation).
+This bounded implementation does not prove all signed-in interactions compliant
+or establish successful live Update downloads.
 
 ## Dependencies
 
@@ -1237,6 +1257,12 @@ compliance.
   document reload, including keyboard and touch use. Failed or uncertain
   requests remain visible and do not claim success.
 - Explicit browser reload and expired-session navigation to login remain possible.
+- Navigation across the implemented signed-in pages preserves the document,
+  main rail and secondary sidebar frame. Expanded desktop panels share a width;
+  compact panels stack without horizontal overflow or overlapping the main view.
+- Pending navigation shows sidebar skeletons with reduced-motion support.
+  Failures clear loading and permit retry; back/forward and a newer destination
+  cannot publish an older page or silently substitute another container.
 
 ### Centralized Settings (LIVE-012)
 
