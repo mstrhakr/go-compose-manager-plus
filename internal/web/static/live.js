@@ -96,6 +96,7 @@ function initializeLive(root) {
   }
 
   function selectContainer(id, href, push = true) {
+    document.dispatchEvent(new Event('workspace:selection'));
     cancelTimer();
     invalidateRequest();
     syncSelection(id);
@@ -110,6 +111,7 @@ function initializeLive(root) {
   }
 
   function refreshInventory(url, push = false) {
+    document.dispatchEvent(new Event('workspace:selection'));
     cancelTimer();
     invalidateRequest();
     following = true;

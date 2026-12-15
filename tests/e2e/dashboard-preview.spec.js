@@ -252,6 +252,33 @@ test('late initial content cannot replace a newer sidebar and expired navigation
   await expect(page.getByText('Synthetic expired-session login')).toBeVisible();
 });
 
+test('failed navigation makes an interrupted initial workspace load retryable', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let initialRequested = false;
+  await page.route('**/projects?_content=1', async route => {
+    initialRequested = true;
+    await pending;
+    await serveNavigation(route);
+  });
+  await page.route('**/settings', route => route.fulfill({ status: 503 }));
+  await page.goto('/projects');
+  await expect.poll(() => initialRequested).toBe(true);
+  const aborted = page.waitForEvent('requestfailed', { predicate: request => new URL(request.url()).searchParams.has('_content') });
+  try {
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await aborted;
+    await expect(page.locator('[data-navigation-feedback]')).toContainText('previous view is still displayed');
+    await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
+  } finally {
+    release();
+  }
+  await page.unroute('**/projects?_content=1');
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Compose projects', exact: true })).toBeVisible();
+});
+
 test('Settings forms preserve the sidebar and show request failures without implying success', async ({ page }) => {
   await page.route('**/*', serveNavigation);
   let fail = true;
@@ -394,6 +421,37 @@ test('a newer settings save cancels pending workspace navigation', async ({ page
   }
   await expect(page).toHaveURL(/\/settings\/projects$/);
   await expect(page.getByRole('navigation', { name: 'Settings categories' })).toBeVisible();
+});
+
+test('a newer paused Observability selection cancels pending workspace navigation', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/containers/observability');
+  const containers = page.getByRole('navigation', { name: 'Filtered containers' });
+  await expect(containers.getByRole('link')).toHaveCount(4);
+  const toggle = page.getByRole('button', { name: 'Pause following latest history' });
+  await expect(toggle).toBeEnabled();
+  await toggle.click();
+  await expect(page.getByRole('button', { name: 'Resume following latest history' })).toBeVisible();
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let navigationRequested = false;
+  await page.route('**/settings', async route => {
+    navigationRequested = true;
+    await pending;
+    await serveNavigation(route);
+  });
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect.poll(() => navigationRequested).toBe(true);
+  const aborted = page.waitForEvent('requestfailed', { predicate: request => new URL(request.url()).pathname === '/settings' });
+  try {
+    await containers.getByRole('link').nth(1).click();
+    await aborted;
+    await expect(containers.getByRole('link').nth(1)).toHaveAttribute('aria-current', 'page');
+  } finally {
+    release();
+  }
+  await expect(page).toHaveURL(/\/containers\/observability\?container=/);
+  await expect(page.getByRole('heading', { name: 'Container observability', exact: true })).toBeVisible();
 });
 
 test('sidebar navigation failures retry without reloading and newer selections win', async ({ page }) => {

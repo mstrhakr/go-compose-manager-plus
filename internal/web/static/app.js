@@ -177,24 +177,29 @@ document.addEventListener('htmx:afterSwap', event => {
   }
 });
 
+function showWorkspaceLoadError(loading, unavailable = false) {
+  if (!loading) return;
+  loading.setAttribute('aria-busy', 'false');
+  loading.querySelector('[data-workspace-loading-message]').textContent = unavailable
+    ? 'The requested page or selected resource is unavailable. Check your selection and retry.'
+    : 'Unable to load this page. Check the connection and retry.';
+  loading.querySelector('[data-workspace-skeleton]').hidden = true;
+  loading.querySelector('#workspace-retry').hidden = false;
+  const sidebarLoading = document.querySelector('#workspace-sidebar [data-initial-loading]');
+  if (sidebarLoading) {
+    document.getElementById('workspace-sidebar').setAttribute('aria-busy', 'false');
+    sidebarLoading.querySelector('span').textContent = 'Navigation and filters could not be loaded. Retry this page.';
+    sidebarLoading.querySelector('.content-skeleton').hidden = true;
+  }
+}
 for (const name of ['htmx:responseError', 'htmx:sendError', 'htmx:timeout']) {
   document.addEventListener(name, event => {
-    const loading = event.detail?.target?.querySelector('.workspace-loading');
-    if (!loading) return;
-    loading.setAttribute('aria-busy', 'false');
-    loading.querySelector('[data-workspace-loading-message]').textContent = event.detail.xhr?.status === 404
-      ? 'The requested page or selected resource is unavailable. Check your selection and retry.'
-      : 'Unable to load this page. Check the connection and retry.';
-    loading.querySelector('[data-workspace-skeleton]').hidden = true;
-    loading.querySelector('#workspace-retry').hidden = false;
-    const sidebarLoading = document.querySelector('#workspace-sidebar [data-initial-loading]');
-    if (sidebarLoading) {
-      document.getElementById('workspace-sidebar').setAttribute('aria-busy', 'false');
-      sidebarLoading.querySelector('span').textContent = 'Navigation and filters could not be loaded. Retry this page.';
-      sidebarLoading.querySelector('.content-skeleton').hidden = true;
-    }
+    showWorkspaceLoadError(event.detail?.target?.querySelector('.workspace-loading'), event.detail.xhr?.status === 404);
   });
 }
+document.addEventListener('workspace:initial-load-interrupted', () => {
+  showWorkspaceLoadError(document.querySelector('#workspace-content .workspace-loading'));
+});
 
 function initializeSettings(root) {
   const observabilityForm = root.querySelector('[data-observability-settings]');

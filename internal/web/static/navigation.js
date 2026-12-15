@@ -12,6 +12,7 @@
   let retryPush = false;
   let focusNextPage = false;
   let unconfirmedShellForm = false;
+  let interruptedWorkspaceLoad = false;
 
   function initializeForms() {
     for (const form of document.querySelectorAll('#workspace-content form[method="post"]:not([hx-post])')) {
@@ -102,8 +103,15 @@
     clearPending();
     feedback.hidden = true;
     const warningShown = showUnconfirmedForm();
+    restoreInterruptedWorkspace();
     document.dispatchEvent(new Event('workspace:navigation-finished'));
     return warningShown;
+  }
+
+  function restoreInterruptedWorkspace() {
+    if (!interruptedWorkspaceLoad) return;
+    interruptedWorkspaceLoad = false;
+    document.dispatchEvent(new Event('workspace:initial-load-interrupted'));
   }
 
   async function navigate(url, push = true) {
@@ -116,6 +124,7 @@
     showPending();
     document.dispatchEvent(new Event('workspace:navigating'));
     unconfirmedShellForm ||= Boolean(document.querySelector('[data-shell-form].htmx-request'));
+    interruptedWorkspaceLoad ||= Boolean(document.querySelector('#workspace-content.htmx-request .workspace-loading'));
     for (const owner of document.querySelectorAll('#workspace-content, #activity-main')) {
       window.htmx.trigger(owner, 'htmx:abort');
     }
@@ -146,6 +155,7 @@
       if (!nextSidebar || !nextWorkspace || !nextWarning) throw new Error('The response did not contain a signed-in workspace.');
       const nextActivity = documentPage.getElementById('activity-main');
       if (activityHistory && !nextActivity) throw new Error('The response did not contain Activity history.');
+      interruptedWorkspaceLoad = false;
       if (push) history.pushState(null, '', url);
       document.querySelector('[data-resource-details-close]')?.click();
       const requestOwners = activityHistory ? '#activity-main.htmx-request, #activity-main .htmx-request'
@@ -172,6 +182,7 @@
     } catch (error) {
       if (pending !== controller) return;
       console.error('Unable to navigate workspace:', error);
+      restoreInterruptedWorkspace();
       retryURL = url;
       retryPush = push;
       message.textContent = 'Unable to load the requested page. The previous view is still displayed. Retry navigation.';
@@ -243,5 +254,6 @@
     }
     if (event.detail.elt?.matches('[data-shell-form]') && !warningShown) feedback.hidden = true;
   });
+  document.addEventListener('workspace:selection', cancelPendingNavigation);
   syncShell();
 })();
