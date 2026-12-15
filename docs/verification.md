@@ -1,5 +1,16 @@
 # Product Staging Verification
 
+## Granular Observability Skeletons
+
+Date: 2026-12-15. Observability inventory and selected-history loading use
+shimmer placeholders while retaining text, local failure and retry states, and
+reduced-motion support. Twelve synthetic tests passed across Chromium,
+Firefox, WebKit and mobile Chromium, covering loading, failures, retry and
+selection. Desktop and compact light/dark history screenshots were compared
+against the prior indicators. Asset, contract and documentation checks passed.
+Other loading states remain outstanding. This does not verify a live Docker
+connection or cross-page navigation.
+
 ## Live View Cleanup
 
 Date: 2026-12-15. As a prerequisite for dynamic page navigation, htmx
@@ -13,8 +24,8 @@ navigation implementation or live-Docker verification.
 
 Date: 2026-12-15. The initial signed-in workspace shell uses placeholder
 shapes, with an accessible loading message, reduced-motion support and an
-explicit error/retry state. This does not yet change the independent loading
-indicators in granular Observability or other controls. Synthetic delayed
+explicit error/retry state. At that stage independent loading indicators in
+granular Observability and other controls were unchanged. Synthetic delayed
 responses passed focused Chromium, Firefox, WebKit and mobile Chromium tests
 for loading, failure, retry and reduced motion. Desktop and compact light/dark
 captures were compared with the pre-change shell. The browser test server

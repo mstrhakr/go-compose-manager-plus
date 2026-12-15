@@ -149,8 +149,9 @@ limits are recorded in [verification](../verification.md#granular-observability-
 The owner requested placeholder skeletons with a shimmer as the loading
 treatment throughout the signed-in interface. Loading, failure and retry
 remain distinguishable, and reduced-motion preferences must be respected.
-The shared initial workspace shell now uses skeletons; granular panels and
-other loading states are not yet aligned with this direction.
+The shared initial workspace shell and Observability's granular inventory and
+history loading states now use skeletons; other loading states are not yet
+aligned with this direction.
 
 ### LIVE-002: On-Demand Read-Only Runtime Snapshot
 

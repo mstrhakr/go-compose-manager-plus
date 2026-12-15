@@ -782,6 +782,12 @@ test('container selection loads only history, preserves chrome, and retries loca
   try {
     await expect(page).toHaveURL(new RegExp(`container=${'b'.repeat(64)}`));
     await expect(page.locator('.observability-main')).toHaveAttribute('data-history-state', 'loading');
+    const loadingMessage = page.locator('.chart .history-panel-message').first();
+    await expect(loadingMessage).toHaveText('Loading history...');
+    expect(await loadingMessage.evaluate(element => getComputedStyle(element, '::before').animationName)).toBe('skeleton-shimmer');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    expect(await loadingMessage.evaluate(element => getComputedStyle(element, '::before').animationName)).toBe('none');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await expect(filters).toHaveAttribute('data-loading-probe', 'preserved');
     await expect(page.getByRole('heading', { name: 'CPU usage', exact: true })).toBeVisible();
     expect(await page.locator('.chart-axis').allTextContents()).toEqual(axes);
@@ -802,6 +808,7 @@ test('container selection loads only history, preserves chrome, and retries loca
     releaseHistory();
   }
   await expect(page.getByRole('button', { name: 'Retry history', exact: true })).toBeVisible();
+  expect(await page.locator('.chart .history-panel-message').first().evaluate(element => getComputedStyle(element, '::before').display)).toBe('none');
   await expect(page.locator('[data-live-status]')).toHaveAttribute('data-live-state', 'stale');
   await expect(page.getByRole('heading', { name: 'CPU usage', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Retry history', exact: true }).click();
@@ -918,11 +925,19 @@ test('fresh metadata loading resolves filters without changing the displayed ide
   await expect.poll(() => inventoryRequests).toBe(1);
   const filters = page.locator('.inventory-filter-controls');
   await expect(filters).toHaveAttribute('disabled', '');
+  const inventoryLoading = page.locator('[data-inventory-loading]');
+  await expect(inventoryLoading).toBeVisible();
+  await expect(inventoryLoading).toContainText('Loading containers...');
+  await expect(inventoryLoading.locator('.panel-skeleton')).toBeVisible();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await inventoryLoading.locator('.panel-skeleton').evaluate(element => getComputedStyle(element).animationName)).toBe('none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   const timeline = page.locator('[data-timeline]');
   await expect(timeline).toHaveAttribute('data-container', 'a'.repeat(64));
   await expect(page.getByRole('heading', { name: 'CPU usage', exact: true })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Filtered containers' }).getByRole('link')).toHaveCount(0);
   releaseInventory();
+  await expect(inventoryLoading).toBeHidden();
   await expect(filters).not.toHaveAttribute('disabled', '');
   await expect(page.locator('[data-inventory-status]')).toContainText('Synthetic read-only snapshot');
   await expect(timeline).toHaveAttribute('data-container', 'a'.repeat(64));

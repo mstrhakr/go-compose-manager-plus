@@ -199,7 +199,7 @@
 {{template "inventory-filters" .}}
 <aside class="host-sidebar observability-sidebar" aria-label="Filtered containers">
   <div class="filter-heading"><h2>Name</h2><span>{{if .HistoryLoading}}Loading{{else}}{{.Filters.Shown}} / {{.Filters.Total}}{{end}}</span></div>
-  <p class="panel-loading" data-inventory-loading role="status" {{if not .HistoryLoading}}hidden{{end}}><span class="workspace-spinner" aria-hidden="true"></span><span>Loading containers...</span></p>
+  <p class="panel-loading inventory-loading" data-inventory-loading role="status" {{if not .HistoryLoading}}hidden{{end}}><span class="panel-skeleton" aria-hidden="true"></span><span>Loading containers...</span></p>
   <button class="quiet-button" type="button" data-inventory-retry hidden>Retry container list</button>
   <nav class="observability-container-list" aria-label="Filtered containers">
     {{range .ObservedContainers}}<a href="{{.Href}}" title="{{.Label}} · {{.ID}} · {{.State}}" data-container-id="{{.ID}}" data-container-label="{{.Label}}" {{if .Current}}aria-current="page"{{end}}><span class="state-dot state-dot-{{if eq .State "running"}}running{{else if or (eq .State "created") (eq .State "exited") (eq .State "dead")}}stopped{{else}}unknown{{end}}" aria-hidden="true"></span><span>{{.Label}}</span></a>{{end}}

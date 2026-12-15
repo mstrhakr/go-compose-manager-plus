@@ -530,9 +530,11 @@ circle.chart-line { fill: currentColor; stroke: none; }
 .observability-inventory, #dashboard-live-content, .workspace-content { display: contents; }
 .panel-loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px; color: var(--muted); font-size: 12px; }
 .panel-loading[hidden] { display: none; }
+.inventory-loading { flex-direction: column; }
+.panel-skeleton { width: 100%; height: 32px; }
 .observability-container-list[hidden] { display: none; }
-.history-panel-message { position: absolute; inset: 0; pointer-events: none; text-align: center; }
-.history-panel-message::before { content: ""; flex: 0 0 12px; height: 12px; border: 2px solid var(--border); border-top-color: var(--blue); border-radius: 50%; animation: workspace-spin .8s linear infinite; }
+.history-panel-message { position: absolute; inset: 0; flex-direction: column; pointer-events: none; text-align: center; }
+.history-panel-message::before { content: ""; flex: none; width: min(70%, 220px); height: 24px; }
 [data-history-state="error"] .history-panel-message::before { display: none; }
 [data-history-state] .timeline-events, [data-history-state] .observability-logs { position: relative; min-height: 100px; }
 [data-history-state] .chart-message,
@@ -541,24 +543,20 @@ circle.chart-line { fill: currentColor; stroke: none; }
 [data-history-state] .timeline-rail > :not(.history-panel-message),
 [data-history-state] .timeline-events > :not(.section-heading):not(.observability-record-columns):not(.history-panel-message),
 [data-history-state] .observability-logs > :not(.section-heading):not(.observability-record-columns):not(.history-panel-message) { visibility: hidden; }
-@media (prefers-reduced-motion: reduce) { .history-panel-message::before { animation: none; } }
 .workspace-loading { grid-column: 2 / -1; }
 .workspace-loading h1 { margin: 0; font-size: 15px; }
 .workspace-loading-state { margin: 12px 0; color: var(--muted); }
-.workspace-loading-state[hidden], .workspace-skeleton[hidden], .workspace-spinner[hidden] { display: none; }
+.workspace-loading-state[hidden], .workspace-skeleton[hidden] { display: none; }
 .workspace-skeleton { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 14px; margin-top: 16px; }
 .workspace-skeleton-sidebar, .workspace-skeleton-content { display: grid; align-content: start; gap: 12px; min-width: 0; }
-.skeleton-line, .skeleton-block { display: block; min-width: 0; background: linear-gradient(100deg, var(--border) 20%, var(--raised) 45%, var(--border) 70%); background-size: 220% 100%; border-radius: 4px; animation: skeleton-shimmer 1.5s ease-in-out infinite; }
+.skeleton-line, .skeleton-block, .panel-skeleton, .history-panel-message::before { display: block; min-width: 0; background: linear-gradient(100deg, var(--border) 20%, var(--raised) 45%, var(--border) 70%); background-size: 220% 100%; border-radius: 4px; animation: skeleton-shimmer 1.5s ease-in-out infinite; }
 .skeleton-line { height: 12px; }
 .skeleton-line.short { width: 40%; }
 .skeleton-block { height: 58px; }
 .workspace-skeleton-content .skeleton-block:nth-child(2) { height: 120px; }
 @keyframes skeleton-shimmer { to { background-position: -220% 0; } }
 @media (max-width: 620px) { .workspace-skeleton { grid-template-columns: minmax(0, 1fr); } .workspace-skeleton-sidebar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (prefers-reduced-motion: reduce) { .skeleton-line, .skeleton-block { animation: none; } }
-.workspace-spinner { width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--blue); border-radius: 50%; animation: workspace-spin 1s linear infinite; }
-@keyframes workspace-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .workspace-spinner { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .skeleton-line, .skeleton-block, .panel-skeleton, .history-panel-message::before { animation: none; } }
 .inventory-metadata-status { margin: 0 0 10px; padding: 7px 8px; color: var(--muted); background: var(--raised); border-left: 2px solid var(--blue); font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
 .inventory-refresh-link { display: inline-flex; min-height: 34px; align-items: center; margin-top: 10px; }
 .inventory-filter-controls { min-width: 0; margin: 0; padding: 0; border: 0; }
