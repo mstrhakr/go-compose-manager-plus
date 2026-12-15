@@ -238,6 +238,9 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 	base.Filters, base.Projects, _ = filterInventory("projects", nil, []projectView{project}, nil)
 	base.ProjectList = projectInventoryList(base.Projects, base.Filters.Total, base.RuntimeState)
 	save("projects", "page", base)
+	loading := base
+	loading.Title, loading.LoadingShell, loading.InitialLoadURL = "Compose projects", true, "/projects?_content=1"
+	save("workspace-loading", "page", loading)
 	inactive := project
 	inactive.Active = false
 	inactiveDetails := stackDetails(inactive, nil, notice)

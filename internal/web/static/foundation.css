@@ -543,8 +543,19 @@ circle.chart-line { fill: currentColor; stroke: none; }
 [data-history-state] .observability-logs > :not(.section-heading):not(.observability-record-columns):not(.history-panel-message) { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .history-panel-message::before { animation: none; } }
 .workspace-loading { grid-column: 2 / -1; }
-.workspace-loading-state { display: flex; align-items: center; gap: 10px; margin: 20px 0; color: var(--muted); }
-.workspace-loading-state[hidden], .workspace-spinner[hidden] { display: none; }
+.workspace-loading h1 { margin: 0; font-size: 15px; }
+.workspace-loading-state { margin: 12px 0; color: var(--muted); }
+.workspace-loading-state[hidden], .workspace-skeleton[hidden], .workspace-spinner[hidden] { display: none; }
+.workspace-skeleton { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 14px; margin-top: 16px; }
+.workspace-skeleton-sidebar, .workspace-skeleton-content { display: grid; align-content: start; gap: 12px; min-width: 0; }
+.skeleton-line, .skeleton-block { display: block; min-width: 0; background: linear-gradient(100deg, var(--border) 20%, var(--raised) 45%, var(--border) 70%); background-size: 220% 100%; border-radius: 4px; animation: skeleton-shimmer 1.5s ease-in-out infinite; }
+.skeleton-line { height: 12px; }
+.skeleton-line.short { width: 40%; }
+.skeleton-block { height: 58px; }
+.workspace-skeleton-content .skeleton-block:nth-child(2) { height: 120px; }
+@keyframes skeleton-shimmer { to { background-position: -220% 0; } }
+@media (max-width: 620px) { .workspace-skeleton { grid-template-columns: minmax(0, 1fr); } .workspace-skeleton-sidebar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { .skeleton-line, .skeleton-block { animation: none; } }
 .workspace-spinner { width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--blue); border-radius: 50%; animation: workspace-spin 1s linear infinite; }
 @keyframes workspace-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .workspace-spinner { animation: none; } }

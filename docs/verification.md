@@ -1,5 +1,16 @@
 # Product Staging Verification
 
+## Initial Workspace Skeletons
+
+Date: 2026-12-15. The initial signed-in workspace shell uses placeholder
+shapes, with an accessible loading message, reduced-motion support and an
+explicit error/retry state. This does not yet change the independent loading
+indicators in granular Observability or other controls. Synthetic delayed
+responses passed focused Chromium, Firefox, WebKit and mobile Chromium tests
+for loading, failure, retry and reduced motion. Desktop and compact light/dark
+captures were compared with the pre-change shell. The browser test server
+initializes a fresh SQLite database; fixtures do not verify live backend state.
+
 ## Activity Queue Sidebar
 
 Date: 2026-12-15. Scope: LIVE-013/014 Activity Queue presentation and local

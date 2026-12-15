@@ -72,8 +72,17 @@
     <main class="console-main workspace-loading" tabindex="0" aria-busy="false" data-loading-label="Loading {{.Title}}...">
       <h1>{{.Title}}</h1>
       <div class="workspace-loading-state" role="status" aria-live="polite" hidden>
-        <span class="workspace-spinner" aria-hidden="true"></span>
         <span data-workspace-loading-message>Loading {{.Title}}...</span>
+        <div class="workspace-skeleton" data-workspace-skeleton aria-hidden="true">
+          <div class="workspace-skeleton-sidebar">
+            <span class="skeleton-line short"></span><span class="skeleton-line"></span><span class="skeleton-line"></span>
+            <span class="skeleton-block"></span><span class="skeleton-block"></span>
+          </div>
+          <div class="workspace-skeleton-content">
+            <span class="skeleton-line short"></span><span class="skeleton-block"></span>
+            <span class="skeleton-block"></span><span class="skeleton-block"></span>
+          </div>
+        </div>
       </div>
       <button class="quiet-button" type="button" id="workspace-retry" hidden>Retry</button>
       <p data-javascript-required>JavaScript and application scripts are required to use signed-in pages. Enable them and reload.</p>

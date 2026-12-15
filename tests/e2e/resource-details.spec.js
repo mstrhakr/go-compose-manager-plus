@@ -24,7 +24,7 @@ test.beforeAll(() => {
       'update-overview-active', 'update-overview-failed', 'update-overview-unknown',
       'update-overview-unavailable', 'update-overview-viewed', 'update-overview-empty', 'update-overview-legacy',
       'update-overview-successor',
-      'manual-update-confirm', 'manual-update-reconfirm', 'activity', 'activity-selected', 'activity-list',
+      'manual-update-confirm', 'manual-update-reconfirm', 'activity', 'activity-selected', 'activity-list', 'workspace-loading',
       'activity-list-unavailable', 'activity-list-failed', 'activity-list-unknown', 'activity-list-unknown-unavailable', 'activity-list-queued',
     ].map(name => [name, readFileSync(join(directory, `${name}.html`), 'utf8')]));
   } finally {
@@ -67,6 +67,44 @@ async function routeInventory(page) {
     route.request().method() === 'GET' ? route.fulfill({ status: 204 }) : route.abort());
   await page.route('**/containers*', route => serve(route));
 }
+
+test('workspace loading uses accessible placeholders and retries failures', async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
+  let releaseLoad;
+  const pending = new Promise(resolve => { releaseLoad = resolve; });
+  let loads = 0;
+  await page.route('**/projects*', async route => {
+    if (!new URL(route.request().url()).searchParams.has('_content')) {
+      return serve(route, 'workspace-loading');
+    }
+    if (loads++ === 0) {
+      await pending;
+      return route.fulfill({ status: 503 });
+    }
+    return serve(route, 'projects');
+  });
+  try {
+    await page.goto('/projects');
+    await expect(page.getByRole('status').filter({ hasText: 'Loading Compose projects' })).toBeVisible();
+    for (const [label, width] of [['desktop', 1440], ['compact', 390]]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const theme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: theme });
+        if (testInfo.project.name === 'chromium') await page.screenshot({ path: `test-results/workspace-shell-${label}-${theme}.png` });
+      }
+    }
+    await expect(page.locator('[data-workspace-skeleton]')).toBeVisible();
+    expect(await page.locator('.workspace-loading').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(page.locator('.skeleton-line').first()).toHaveCSS('animation-name', 'none');
+  } finally {
+    releaseLoad();
+  }
+  await expect(page.getByText('Unable to load this page. Check the connection and retry.')).toBeVisible();
+  await expect(page.locator('[data-workspace-skeleton]')).toBeHidden();
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByRole('heading', { name: 'Compose projects' })).toBeVisible();
+});
 
 test('activation updates drawer and inventory without navigating, and reports failures', async ({ page }, testInfo) => {
   await routeInventory(page);

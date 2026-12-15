@@ -8,7 +8,7 @@ document.addEventListener('htmx:beforeRequest', event => {
     const loading = event.detail.elt.querySelector('.workspace-loading');
     loading.setAttribute('aria-busy', 'true');
     loading.querySelector('[data-workspace-loading-message]').textContent = loading.dataset.loadingLabel;
-    loading.querySelector('.workspace-spinner').hidden = false;
+    loading.querySelector('[data-workspace-skeleton]').hidden = false;
     loading.querySelector('#workspace-retry').hidden = true;
   }
 });
@@ -145,7 +145,7 @@ for (const name of ['htmx:responseError', 'htmx:sendError', 'htmx:timeout']) {
     loading.querySelector('[data-workspace-loading-message]').textContent = event.detail.xhr?.status === 404
       ? 'The requested page or selected resource is unavailable. Check your selection and retry.'
       : 'Unable to load this page. Check the connection and retry.';
-    loading.querySelector('.workspace-spinner').hidden = true;
+    loading.querySelector('[data-workspace-skeleton]').hidden = true;
     loading.querySelector('#workspace-retry').hidden = false;
   });
 }

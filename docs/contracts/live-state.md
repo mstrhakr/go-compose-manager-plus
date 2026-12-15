@@ -144,6 +144,14 @@ collection, retention, authentication, other pages or source enablement.
 The local implementation has focused browser evidence; broader validation
 limits are recorded in [verification](../verification.md#granular-observability-loading-live-001-2026-12-04).
 
+#### Loading Presentation Direction (2026-12-15)
+
+The owner requested placeholder skeletons with a shimmer as the loading
+treatment throughout the signed-in interface. Loading, failure and retry
+remain distinguishable, and reduced-motion preferences must be respected.
+The shared initial workspace shell now uses skeletons; granular panels and
+other loading states are not yet aligned with this direction.
+
 ### LIVE-002: On-Demand Read-Only Runtime Snapshot
 
 On explicit request, show the current Docker container states for each discovered
