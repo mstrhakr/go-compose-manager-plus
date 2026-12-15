@@ -228,6 +228,51 @@ test('inventory finishing during navigation keeps the sidebar skeleton and faile
   await expect(page.locator('#workspace-sidebar #inventory-filters')).toBeVisible();
 });
 
+test('late inventory cannot replace the rollback URL during failed Back navigation', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/settings');
+  await page.locator('#main-navigation a[href="/containers"]').click();
+  await expect(page.locator('#workspace-content > main h1')).toHaveText('Containers');
+
+  let releaseInventory;
+  const inventoryPending = new Promise(resolve => { releaseInventory = resolve; });
+  let inventoryRequested = false;
+  let inventoryResolved = false;
+  await page.route('**/containers/observability/inventory?*', async route => {
+    inventoryRequested = true;
+    await inventoryPending;
+    await serveObservability(route);
+    inventoryResolved = true;
+  });
+  await page.getByRole('link', { name: 'Observability', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Container observability', exact: true })).toBeVisible();
+  await expect.poll(() => inventoryRequested).toBe(true);
+  const committedURL = page.url();
+
+  let releaseNavigation;
+  const navigationPending = new Promise(resolve => { releaseNavigation = resolve; });
+  let navigationRequested = false;
+  await page.route(/\/containers$/, async route => {
+    navigationRequested = true;
+    await navigationPending;
+    await route.fulfill({ status: 503 });
+  });
+  try {
+    await page.goBack();
+    await expect.poll(() => navigationRequested).toBe(true);
+    releaseInventory();
+    await expect.poll(() => inventoryResolved).toBe(true);
+    await expect(page.locator('[data-inventory-status]')).toContainText('Synthetic read-only snapshot');
+    await expect(page).toHaveURL(/\/containers$/);
+  } finally {
+    releaseInventory();
+    releaseNavigation();
+  }
+  await expect(page.locator('[data-navigation-feedback]')).toContainText('previous view is still displayed');
+  await expect(page).toHaveURL(committedURL);
+  await expect(page.getByRole('heading', { name: 'Container observability', exact: true })).toBeVisible();
+});
+
 test('late initial content cannot replace a newer sidebar and expired navigation returns to login', async ({ page }) => {
   await page.route('**/*', serveNavigation);
   let release;

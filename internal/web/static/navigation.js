@@ -70,6 +70,7 @@
   }
 
   function commitCurrentURL() {
+    if (pending) return;
     committedURL = location.href;
   }
 

@@ -367,7 +367,7 @@ function initializeLive(root) {
     if (toggle) toggle.disabled = false;
     const selected = target.querySelector('[data-container-id][aria-current="page"]');
     if (inventory) syncSelection(page.dataset.liveContainer || selected?.dataset.containerId || '');
-    if (page.dataset.liveContainer) {
+    if (page.dataset.liveContainer && !navigating) {
       const url = new URL(window.location.href);
       url.searchParams.set('container', page.dataset.liveContainer);
       window.history.replaceState(null, '', `${url.pathname}${url.search}`);
