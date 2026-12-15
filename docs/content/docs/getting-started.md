@@ -173,6 +173,11 @@ updated: stopped copies are not started, and a service with mixed running and
 stopped replicas is skipped as a whole. A failed application may leave partial
 changes; the app does not automatically roll them back. Review the reported
 applied and skipped services before taking further action.</p>
+<p>For a pull with an uncertain outcome, the image's progress entry may
+include a diagnostic such as a timeout before Docker responded, an interrupted
+stream or a missing completion message. This does not establish whether the
+image was prepared. Older output and unavailable progress may not include a
+diagnostic; an unknown outcome is not automatically retried.</p>
 <p>The stack's <strong>Overview</strong> tab follows its most recently started
 Update, showing overall progress and how many Updates are waiting for that
 stack. A waiting successor does not hide an earlier result. Success, partial

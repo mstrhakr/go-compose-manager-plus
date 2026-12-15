@@ -70,6 +70,32 @@ func TestParseActionProgressKeepsLatestResourceSnapshots(t *testing.T) {
 	}
 }
 
+func TestActionOutputDisplaysPullUncertaintyDiagnostic(t *testing.T) {
+	record, err := json.Marshal(actions.ProgressRecord{Kind: "resource", Resource: &api.Resource{
+		ID: "example/app:stable", Status: api.Warning, Text: "Image pull outcome uncertain",
+		Details: "The request timed out before Docker returned response headers.",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resources, err := parseActionProgress(record, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := template.Must(template.ParseFS(content, "templates/partials/*.html"))
+	var output bytes.Buffer
+	if err := pages.ExecuteTemplate(&output, "action-output", actionOutputView{
+		JobID: "job", State: "Outcome unknown", HasOutput: true, Resources: resources,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{"Outcome unknown", "Image pull outcome uncertain", "The request timed out before Docker returned response headers."} {
+		if !strings.Contains(output.String(), expected) {
+			t.Errorf("rendered output omitted %q", expected)
+		}
+	}
+}
+
 func TestParseActionProgressReportsCorruptionUnlessTruncated(t *testing.T) {
 	if _, err := parseActionProgress([]byte("not-json\n"), false); err == nil {
 		t.Fatal("corrupt complete output was accepted")

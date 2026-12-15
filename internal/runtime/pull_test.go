@@ -4,11 +4,15 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/docker/compose/v5/pkg/api"
+	"github.com/mstrhakr/go-compose-manager-plus/internal/testutil"
 )
 
 func TestPullImageRequestsOnlyTheSelectedReference(t *testing.T) {
@@ -116,6 +120,130 @@ type failedPullReader struct{}
 
 func (failedPullReader) Read([]byte) (int, error) { return 0, errors.New("private fixture") }
 func (failedPullReader) Close() error             { return nil }
+
+type pullTimeout struct{}
+
+func (pullTimeout) Error() string   { return "private fixture timeout" }
+func (pullTimeout) Timeout() bool   { return true }
+func (pullTimeout) Temporary() bool { return true }
+
+func TestPullImageReportsSanitizedUncertaintyDiagnostics(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		call   func(*http.Request) (*http.Response, error)
+		detail string
+	}{
+		{"headers timeout", func(*http.Request) (*http.Response, error) {
+			return nil, pullTimeout{}
+		}, "The request timed out before Docker returned response headers."},
+		{"headers failure", func(*http.Request) (*http.Response, error) {
+			return nil, errors.New("private fixture")
+		}, "Communication with Docker failed before response headers were received."},
+		{"malformed", func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("private fixture"))}, nil
+		}, "A pull progress message could not be decoded; Docker's output may be incomplete."},
+		{"oversized message", func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(strings.Repeat("x", maxPullMessageBytes+1)))}, nil
+		}, "Docker's pull output could not be read or a message exceeded the size limit."},
+		{"http status", func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusBadGateway, Body: io.NopCloser(strings.NewReader("private fixture"))}, nil
+		}, "Docker returned HTTP 502"},
+		{"read failure after completion", func(*http.Request) (*http.Response, error) {
+			body := io.MultiReader(strings.NewReader("{\"status\":\"Status: Image is up to date for example/app:stable\"}\n"), failedPullReader{})
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(body)}, nil
+		}, "Docker's pull output could not be read or a message exceeded the size limit."},
+		{"missing completion", func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"status":"Downloading"}`))}, nil
+		}, "Docker's pull output ended without a matching completion message."},
+		{"wrong image", func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"status":"Status: Downloaded newer image for example/app:other"}`))}, nil
+		}, "Docker's completion message did not match the requested image."},
+		{"empty error detail", func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"errorDetail":{}}`))}, nil
+		}, "Docker returned an error indication without an error message."},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			client := &Client{stream: &http.Client{Transport: roundTripFunc(tt.call)}, mutationGate: testMutationGate(t)}
+			processor := &testComposeProgress{}
+			ctx, err := WithPullProgress(t.Context(), processor)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = client.PullImage(ctx, "example/app:stable", "")
+			if !errors.Is(err, ErrImagePullUncertain) || strings.Contains(err.Error(), "private fixture") {
+				t.Fatalf("pull error = %v", err)
+			}
+			if len(processor.resources) == 0 {
+				t.Fatal("missing uncertainty warning")
+			}
+			last := processor.resources[len(processor.resources)-1]
+			if last.Status != api.Warning || last.Text != "Image pull outcome uncertain" || last.Details != tt.detail ||
+				strings.Contains(last.Details, "private fixture") || len(processor.finished) != 1 || processor.finished[0] {
+				t.Fatalf("unexpected warning or lifecycle: %+v, finished=%v", last, processor.finished)
+			}
+		})
+	}
+}
+
+func TestPullImageReportsCanceledRequestWithoutClaimingFailure(t *testing.T) {
+	client := &Client{stream: &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		return nil, request.Context().Err()
+	})}, mutationGate: testMutationGate(t)}
+	processor := &testComposeProgress{}
+	ctx, cancel := context.WithCancel(t.Context())
+	ctx, err := WithPullProgress(ctx, processor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if err := client.PullImage(ctx, "example/app:stable", ""); !errors.Is(err, ErrImagePullUncertain) {
+		t.Fatalf("canceled pull error = %v", err)
+	}
+	if len(processor.resources) != 1 || processor.resources[0].Details != "The request was canceled before Docker returned response headers." ||
+		processor.resources[0].Status != api.Warning || len(processor.finished) != 1 || processor.finished[0] {
+		t.Fatalf("canceled pull resources = %+v, finished=%v", processor.resources, processor.finished)
+	}
+}
+
+func TestPullImageReportsActualDockerResponseHeaderTimeout(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Docker client uses a Unix socket")
+	}
+	socket := testutil.SocketPath(t)
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := make(chan struct{})
+	server := &http.Server{Handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		<-release
+	})}
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(func() {
+		close(release)
+		_ = server.Close()
+	})
+	client := NewClient(socket)
+	client.SetMutationGate(testMutationGate(t))
+	processor := &testComposeProgress{}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*dockerResponseHeaderTimeout)
+	defer cancel()
+	ctx, err = WithPullProgress(ctx, processor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if err := client.PullImage(ctx, "example/app:stable", ""); !errors.Is(err, ErrImagePullUncertain) {
+		t.Fatalf("pull error = %v", err)
+	}
+	if elapsed := time.Since(start); elapsed < dockerResponseHeaderTimeout {
+		t.Fatalf("response-header timeout after %s, expected at least %s", elapsed, dockerResponseHeaderTimeout)
+	}
+	if len(processor.resources) != 1 || processor.resources[0].Details != "The request timed out before Docker returned response headers." ||
+		processor.resources[0].Status != api.Warning || len(processor.finished) != 1 || processor.finished[0] {
+		t.Fatalf("timeout resources = %+v, finished=%v", processor.resources, processor.finished)
+	}
+}
 
 func TestPullImageTreatsTransportAndStreamLossAsUncertain(t *testing.T) {
 	for _, tt := range []struct {

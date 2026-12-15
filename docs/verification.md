@@ -1,5 +1,33 @@
 # Product Staging Verification
 
+## Image Pull Uncertainty Diagnostics
+
+Date: 2026-12-15. The reported Update prepared two images, then the final
+image was uncertain; Compose application was not attempted. The retained
+warning does not distinguish the cause. The Docker streaming transport has a
+five-second response-header timeout, but existing evidence does not establish
+whether that timeout or another condition caused the reported outcome.
+
+On `feat/activity-shell`, based on `7ba9827`, future pull warnings now include
+bounded, fixed diagnostics for pre-header transport failure/timeout,
+cancellation, HTTP status, undecodable or interrupted output, output limits,
+empty error details, mismatched image completion and absent completion.
+The messages do not expose raw transport errors or response contents. They do
+not retroactively identify the previous failure, change timeouts, retry pulls,
+or mark uncertain preparation successful. The existing unknown-outcome and
+no-application barriers remain unchanged.
+
+Focused in-memory runtime, output-template and Update executor tests exercise
+diagnostics, sanitization, cancellation and uncertain preparation barriers.
+An isolated Unix-socket server that withholds response headers also reproduced
+the configured five-second timeout and its new warning; it does not prove that
+the reported live pull followed the same path. Focused tests passed with the
+race detector. Go compile-only, vet and build, asset and contract checks, and
+documentation builds and link checks passed.
+No live Docker calls, job retries, queue changes or uncertainty acknowledgement
+were performed. Local SQLite-backed Go tests, live pull verification and full
+`make check` remain unrun.
+
 ## Persistent Sidebar Navigation
 
 Date: 2026-12-15. Scope: the owner's LIVE-014 persistent-sidebar amendment

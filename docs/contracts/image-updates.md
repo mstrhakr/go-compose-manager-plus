@@ -473,6 +473,14 @@ public presentation remain unimplemented. Live pull, full Compose policy
 fidelity, production application and UI integration remain unverified or
 absent.
 
+**Diagnostic follow-up (2026-12-15):** Future pull progress can report a
+bounded reason for an uncertain Docker response without treating the image as
+prepared or exposing raw transport errors. The classification is evidence
+about the observed response, not a definitive diagnosis of Docker's final
+image state. Existing output may lack this detail. This does not change the
+preparation barrier, retry behavior or transport timeout; see
+[verification](../verification.md#image-pull-uncertainty-diagnostics).
+
 ### UPD-017: Non-Application Preparation Failures Do Not Block Ready Targets
 
 After UPD-014's runtime revalidation, ordinary manual Update may apply its
