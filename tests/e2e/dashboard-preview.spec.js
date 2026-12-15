@@ -208,6 +208,31 @@ test('fragment-only Back navigation does not reload the workspace', async ({ pag
   expect(await page.evaluate(() => window.workspaceFetchCount)).toBe(0);
 });
 
+test('fragment-only Back after Activity selection preserves the workspace and sidebar', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/activity');
+  await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
+  await page.evaluate(() => { window.navigationSidebar = document.getElementById('workspace-sidebar'); });
+
+  let historyRestoreRequests = 0;
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/activity' &&
+        request.headers()['hx-history-restore-request'] === 'true') historyRestoreRequests++;
+  });
+  await page.locator('[data-queue-job]').first().click();
+  await expect(page.getByRole('heading', { name: 'Selected job', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/activity\?job=/);
+  expect(await page.evaluate(() => history.state?.htmx)).toBe(true);
+
+  await page.evaluate(() => history.pushState(history.state, '', `${location.href}#activity-fragment-probe`));
+  await expect(page).toHaveURL(/\/activity\?job=.*#activity-fragment-probe$/);
+  await page.evaluate(() => history.back());
+  await expect(page).toHaveURL(/\/activity\?job=[^#]+#queue-job$/);
+  await expect(page.getByRole('heading', { name: 'Selected job', exact: true })).toBeVisible();
+  expect(historyRestoreRequests).toBe(0);
+  expect(await page.evaluate(() => document.getElementById('workspace-sidebar') === window.navigationSidebar)).toBe(true);
+});
+
 test('inventory finishing during navigation keeps the sidebar skeleton and failed navigation resumes history', async ({ page }) => {
   await page.route('**/*', serveNavigation);
   let releaseInventory;

@@ -258,6 +258,7 @@
         cancelPendingNavigation();
         if (location.href !== targetURL.href) history.replaceState(history.state, '', targetURL.href);
       }
+      event.stopImmediatePropagation();
       committedURL = targetURL.href;
       return;
     }

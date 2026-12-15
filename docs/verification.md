@@ -47,6 +47,16 @@ to preserve the view and update the committed URL without another workspace
 request. The focused regression passed in all four browser projects with
 `npm run test:e2e -- --grep "fragment-only Back navigation" --workers=1`.
 
+The follow-up review of `729700c` found that htmx could still process a
+fragment-only Back transition whose history entry came from Activity job
+selection, replacing the shared workspace. The same-path/query handler now
+stops that event before htmx's history listener. A regression confirms the
+selected job and persistent sidebar survive Back without an htmx history
+restore request; it passed in Chromium, Firefox, WebKit and mobile Chromium
+with `npm run test:e2e -- --grep "fragment-only Back after Activity selection"
+--workers=1`. Hosted CI run `49645710641` passed all required checks and the CI
+gate on `729700c`; this review correction requires its own hosted run.
+
 Hosted CI run `49635734189` still failed the first-login settings assertion.
 Its browser artifact showed the final settings view with Stats Off after the
 test selected Medium; the old success-status check could match an earlier save.
