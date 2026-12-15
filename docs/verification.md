@@ -41,6 +41,30 @@ late inventory completion and adjacent Activity/drawer cancellation cases
 passed: 28 tests
 across Chromium, Firefox, WebKit and mobile Chromium.
 
+A later review assessment identified fragment-only Back/Forward as refetching
+the current workspace. LIVE-014 now requires same-path/query fragment changes
+to preserve the view and update the committed URL without another workspace
+request. The focused regression passed in all four browser projects with
+`npm run test:e2e -- --grep "fragment-only Back navigation" --workers=1`.
+
+Hosted CI run `49635734189` still failed the first-login settings assertion.
+Its browser artifact showed the final settings view with Stats Off after the
+test selected Medium; the old success-status check could match an earlier save.
+The test now waits for each settings POST and htmx request to settle, verifies
+Medium is selected before submitting, and the Playwright server explicitly
+clears `APP_DOCKER_SOCKET`. The focused first-login test passed against an
+isolated local server with `PLAYWRIGHT_PORT=19837 npx playwright test
+tests/e2e/home.spec.js --project=chromium --workers=1 --grep "first login
+forces password setup"`. A full hosted rerun is still required.
+
+The local `PLAYWRIGHT_PORT=19837 make check` attempt failed during Go race
+tests: the output-store ownership probe was killed, and action/metrics tests
+timed out while SQLite `fsync` calls remained blocked. No Go files changed.
+Separate `npm run test:js`, `make docs`, `make check-docs` and
+`make check-contracts` checks passed. The full local browser suite was not
+reached; the focused browser cases above passed. The latest hosted run must
+validate the remaining checks on the updated head.
+
 ## Image Pull Response Timeout
 
 Date: 2026-12-15. On `feat/activity-shell`, based on `94f0c21`, the owner
