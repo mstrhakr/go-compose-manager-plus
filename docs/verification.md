@@ -1,5 +1,23 @@
 # Product Staging Verification
 
+## Image Pull Response Timeout
+
+Date: 2026-12-15. On `feat/activity-shell`, based on `94f0c21`, the owner
+selected a two-minute response-header timeout for image pulls only. The pull
+transport is separate from the existing five-second ordinary and streaming
+response-header timeout. There is still no whole-pull HTTP timeout. Uncertain
+pulls continue to block application and are not automatically retried.
+
+Race-enabled runtime tests passed, including an isolated Unix-socket response
+after five seconds, a shortened real response-header timeout and the exact
+two-minute transport configuration. Focused race-enabled Update preparation
+and executor barrier tests passed. Compile-only Go tests, vet, build, asset and
+contract checks, and documentation build/link checks passed. The two-minute
+deadline was not waited out in real time. No live Docker calls, retries, queue
+changes or uncertainty acknowledgements were performed. Local SQLite-backed Go
+tests, live pull verification and full `make check` remain unrun. The earlier
+uncertain pull's cause is still unknown.
+
 ## Image Pull Uncertainty Diagnostics
 
 Date: 2026-12-15. The reported Update prepared two images, then the final

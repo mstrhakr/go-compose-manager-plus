@@ -28,6 +28,16 @@ func TestNewClientBoundsResponseHeadersWithoutLimitingEventStreams(t *testing.T)
 	if client.stream.Timeout != 0 {
 		t.Fatalf("event stream client timeout = %s, want no whole-response timeout", client.stream.Timeout)
 	}
+	pullTransport, ok := client.pull.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("pull transport type = %T", client.pull.Transport)
+	}
+	if pullTransport == transport || pullTransport.ResponseHeaderTimeout != 2*time.Minute {
+		t.Fatalf("pull transport = %p, timeout = %s; want separate transport and 2m", pullTransport, pullTransport.ResponseHeaderTimeout)
+	}
+	if client.pull.Timeout != 0 {
+		t.Fatalf("pull client timeout = %s, want no whole-response timeout", client.pull.Timeout)
+	}
 	if client.http.Timeout != 5*time.Second {
 		t.Fatalf("request client timeout = %s, want 5s", client.http.Timeout)
 	}

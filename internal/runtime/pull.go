@@ -55,7 +55,7 @@ func (c *Client) pullImage(ctx context.Context, image, platform string) error {
 	if platform != "" && !pullPlatformPattern.MatchString(platform) {
 		return errors.New("unsupported Docker image platform")
 	}
-	if c.stream == nil {
+	if c.pull == nil {
 		return errors.New("Docker image pull client is not configured")
 	}
 	query := url.Values{"fromImage": {ref.Context().Name()}, "tag": {ref.Identifier()}}
@@ -93,7 +93,7 @@ func (c *Client) pullImage(ctx context.Context, image, platform string) error {
 			processor.Done("pull image", success)
 		}
 	}()
-	response, err := c.stream.Do(request)
+	response, err := c.pull.Do(request)
 	if err != nil {
 		var timeout net.Error
 		switch {

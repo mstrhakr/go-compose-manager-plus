@@ -14,6 +14,7 @@ import (
 
 const maxResponseBytes = 16 << 20
 const dockerResponseHeaderTimeout = 5 * time.Second
+const dockerPullResponseHeaderTimeout = 2 * time.Minute
 
 type Container struct {
 	ID      string
@@ -45,6 +46,7 @@ type Snapshot struct {
 type Client struct {
 	http         *http.Client
 	stream       *http.Client
+	pull         *http.Client
 	mutationGate *MutationGate
 }
 
@@ -59,11 +61,14 @@ func NewClient(socket string) *Client {
 	noRedirect := func(*http.Request, []*http.Request) error {
 		return errors.New("Docker API redirect refused")
 	}
+	pullTransport := transport.Clone()
+	pullTransport.ResponseHeaderTimeout = dockerPullResponseHeaderTimeout
 	return &Client{http: &http.Client{
 		Transport:     transport,
 		Timeout:       5 * time.Second,
 		CheckRedirect: noRedirect,
-	}, stream: &http.Client{Transport: transport, CheckRedirect: noRedirect}}
+	}, stream: &http.Client{Transport: transport, CheckRedirect: noRedirect},
+		pull: &http.Client{Transport: pullTransport, CheckRedirect: noRedirect}}
 }
 
 func (c *Client) SetMutationGate(gate *MutationGate) {

@@ -25,7 +25,7 @@ func TestPullImageRequestsOnlyTheSelectedReference(t *testing.T) {
 		{"registry.example/app:old@" + digest, "registry.example/app", digest, "linux/amd64", "Status: Downloaded newer image for registry.example/app@" + digest},
 	} {
 		t.Run(tt.image, func(t *testing.T) {
-			client := &Client{stream: &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+			client := &Client{pull: &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
 				query := request.URL.Query()
 				if request.Method != http.MethodPost || request.URL.Path != "/v1.40/images/create" ||
 					query.Get("fromImage") != tt.repository || query.Get("tag") != tt.tag ||
@@ -43,7 +43,7 @@ func TestPullImageRequestsOnlyTheSelectedReference(t *testing.T) {
 }
 
 func TestPullImageIsBlockedBeforeDockerWhenMutationGateIsClosed(t *testing.T) {
-	client := &Client{stream: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+	client := &Client{pull: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		t.Fatal("blocked image pull contacted Docker")
 		return nil, nil
 	})}}
@@ -59,7 +59,7 @@ func TestPullImagePublishesPerLayerProgress(t *testing.T) {
 		`{"status":"Pull complete","id":"layer-a"}`,
 		`{"status":"Status: Downloaded newer image for example/app:stable"}`,
 	}, "\n") + "\n"
-	client := &Client{stream: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+	client := &Client{pull: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})}, mutationGate: testMutationGate(t)}
 	processor := &testComposeProgress{}
@@ -105,7 +105,7 @@ func TestPullImageDoesNotReportUncertainOrFailedStreamsAsSuccess(t *testing.T) {
 		{"oversized message", http.StatusOK, strings.Repeat("x", maxPullMessageBytes+1), ErrImagePullUncertain},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			client := &Client{stream: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			client := &Client{pull: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 				return &http.Response{StatusCode: tt.status, Body: io.NopCloser(strings.NewReader(tt.body))}, nil
 			})}, mutationGate: testMutationGate(t)}
 			err := client.PullImage(t.Context(), "example/app:stable", "")
@@ -163,7 +163,7 @@ func TestPullImageReportsSanitizedUncertaintyDiagnostics(t *testing.T) {
 		}, "Docker returned an error indication without an error message."},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			client := &Client{stream: &http.Client{Transport: roundTripFunc(tt.call)}, mutationGate: testMutationGate(t)}
+			client := &Client{pull: &http.Client{Transport: roundTripFunc(tt.call)}, mutationGate: testMutationGate(t)}
 			processor := &testComposeProgress{}
 			ctx, err := WithPullProgress(t.Context(), processor)
 			if err != nil {
@@ -186,7 +186,7 @@ func TestPullImageReportsSanitizedUncertaintyDiagnostics(t *testing.T) {
 }
 
 func TestPullImageReportsCanceledRequestWithoutClaimingFailure(t *testing.T) {
-	client := &Client{stream: &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+	client := &Client{pull: &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
 		return nil, request.Context().Err()
 	})}, mutationGate: testMutationGate(t)}
 	processor := &testComposeProgress{}
@@ -224,9 +224,11 @@ func TestPullImageReportsActualDockerResponseHeaderTimeout(t *testing.T) {
 		_ = server.Close()
 	})
 	client := NewClient(socket)
+	transport := client.pull.Transport.(*http.Transport)
+	transport.ResponseHeaderTimeout = 100 * time.Millisecond
 	client.SetMutationGate(testMutationGate(t))
 	processor := &testComposeProgress{}
-	ctx, cancel := context.WithTimeout(t.Context(), 2*dockerResponseHeaderTimeout)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	ctx, err = WithPullProgress(ctx, processor)
 	if err != nil {
@@ -236,12 +238,39 @@ func TestPullImageReportsActualDockerResponseHeaderTimeout(t *testing.T) {
 	if err := client.PullImage(ctx, "example/app:stable", ""); !errors.Is(err, ErrImagePullUncertain) {
 		t.Fatalf("pull error = %v", err)
 	}
-	if elapsed := time.Since(start); elapsed < dockerResponseHeaderTimeout {
-		t.Fatalf("response-header timeout after %s, expected at least %s", elapsed, dockerResponseHeaderTimeout)
+	if elapsed := time.Since(start); elapsed < transport.ResponseHeaderTimeout {
+		t.Fatalf("response-header timeout after %s, expected at least %s", elapsed, transport.ResponseHeaderTimeout)
 	}
 	if len(processor.resources) != 1 || processor.resources[0].Details != "The request timed out before Docker returned response headers." ||
 		processor.resources[0].Status != api.Warning || len(processor.finished) != 1 || processor.finished[0] {
 		t.Fatalf("timeout resources = %+v, finished=%v", processor.resources, processor.finished)
+	}
+}
+
+func TestPullImageAcceptsResponseAfterOrdinaryHeaderTimeout(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Docker client uses a Unix socket")
+	}
+	socket := testutil.SocketPath(t)
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(dockerResponseHeaderTimeout + 250*time.Millisecond):
+			_, _ = io.WriteString(w, "{\"status\":\"Status: Image is up to date for example/app:stable\"}\n")
+		case <-r.Context().Done():
+		}
+	})}
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(func() { _ = server.Close() })
+	client := NewClient(socket)
+	client.SetMutationGate(testMutationGate(t))
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	if err := client.PullImage(ctx, "example/app:stable", ""); err != nil {
+		t.Fatalf("pull after delayed response headers failed: %v", err)
 	}
 }
 
@@ -260,7 +289,7 @@ func TestPullImageTreatsTransportAndStreamLossAsUncertain(t *testing.T) {
 		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			client := &Client{stream: &http.Client{Transport: roundTripFunc(tt.call)}, mutationGate: testMutationGate(t)}
+			client := &Client{pull: &http.Client{Transport: roundTripFunc(tt.call)}, mutationGate: testMutationGate(t)}
 			err := client.PullImage(context.Background(), "example/app:stable", "")
 			if !errors.Is(err, ErrImagePullUncertain) || strings.Contains(err.Error(), "private fixture") {
 				t.Fatalf("pull error = %v", err)
@@ -270,7 +299,7 @@ func TestPullImageTreatsTransportAndStreamLossAsUncertain(t *testing.T) {
 }
 
 func TestPullImageRejectsInvalidInputsBeforeContactingDocker(t *testing.T) {
-	client := &Client{stream: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+	client := &Client{pull: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		t.Fatal("invalid request contacted Docker")
 		return nil, nil
 	})}, mutationGate: testMutationGate(t)}

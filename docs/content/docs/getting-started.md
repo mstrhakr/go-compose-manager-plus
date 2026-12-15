@@ -177,7 +177,9 @@ applied and skipped services before taking further action.</p>
 include a diagnostic such as a timeout before Docker responded, an interrupted
 stream or a missing completion message. This does not establish whether the
 image was prepared. Older output and unavailable progress may not include a
-diagnostic; an unknown outcome is not automatically retried.</p>
+diagnostic; an unknown outcome is not automatically retried. Image pulls allow
+two minutes for Docker to begin responding; this is not a time limit on the
+download itself.</p>
 <p>The stack's <strong>Overview</strong> tab follows its most recently started
 Update, showing overall progress and how many Updates are waiting for that
 stack. A waiting successor does not hide an earlier result. Success, partial
