@@ -1,5 +1,44 @@
 # Product Staging Verification
 
+## Signed-In Loading Skeleton Pass
+
+Date: 2026-12-15. Scope: LIVE-001 loading presentation on `feat/activity-shell`,
+based on `c10e19b`. A shared escaped template supplies placeholders for initial
+Update status/output, Activity selections and foreground htmx requests. Drawer
+requests and Observability filter metadata have local placeholders; the
+configuration comparison shows placeholders until its editor is ready.
+Request-scoped cleanup removes the originating indicator on completion,
+failure or cancellation without hiding a newly inserted nested loader.
+Automatic polls preserve existing content and action percentages are unchanged.
+
+Real-template browser captures use synthetic data and production CSP, not live
+Docker or queue persistence. Desktop and compact light/dark captures were opened
+and compared with prior states. The comparison's initial overlay covered a
+compact label; a second iteration confines it to the editor frame.
+The resource-details browser suite passed 129 cases across Chromium, Firefox,
+WebKit and mobile Chromium, with three existing non-Chromium popup skips.
+After including explicit result-marker retry requests, 20 focused browser
+checks passed for that retry, live cleanup and Observability loading/failures.
+The Node unit suite (19), HTTP suite (7), embedded assets, contract structure
+and documentation variants passed.
+Compilation without executing Go tests (`go test ./... -run '^$'`), `go vet ./...`
+and whitespace checks passed. Full `make check` remains unrun because the owner
+prohibits local SQLite-backed Go tests.
+
+### Remaining Owner Follow-ups
+
+- Activity has its secondary sidebar, but the shared persistent sidebar and
+  app-wide dynamic cross-page navigation remain unimplemented under LIVE-014.
+  Existing ordinary page links still reload; skeletons do not satisfy that
+  separate requirement.
+- The reported final image's uncertain pull outcome remains unexplained. This
+  UI pass neither fixes the pull nor establishes successful Update completion.
+  More-specific pull diagnostics and Update workflow refinement remain pending.
+  No live job retry, queue resume, acknowledgement or Docker mutation was
+  performed.
+- This branch is local, unpushed and unreleased; current development images do
+  not contain these UI changes.
+
 ## Granular Observability Skeletons
 
 Date: 2026-12-15. Observability inventory and selected-history loading use
@@ -8,8 +47,8 @@ reduced-motion support. Twelve synthetic tests passed across Chromium,
 Firefox, WebKit and mobile Chromium, covering loading, failures, retry and
 selection. Desktop and compact light/dark history screenshots were compared
 against the prior indicators. Asset, contract and documentation checks passed.
-Other loading states remain outstanding. This does not verify a live Docker
-connection or cross-page navigation.
+At that stage other loading states remained outstanding. This does not verify
+a live Docker connection or cross-page navigation.
 
 ## Live View Cleanup
 

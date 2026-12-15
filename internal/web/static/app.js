@@ -1,3 +1,36 @@
+const requestLoaders = new WeakMap();
+document.addEventListener('htmx:beforeRequest', event => {
+  const { elt, target, xhr } = event.detail;
+  const initialLoaders = [...target?.querySelectorAll(':scope > [data-initial-loading]') || []];
+  for (const loading of initialLoaders) loading.hidden = false;
+  const pending = { initialLoaders };
+  requestLoaders.set(xhr, pending);
+  const automaticResultMarker = elt?.matches('[data-update-result-opened]') &&
+    event.detail.requestConfig?.triggeringEvent?.type !== 'submit';
+  if (!elt?.matches('a, button, form') || automaticResultMarker ||
+      initialLoaders.length) return;
+  let container = elt.matches('form') && !elt.matches('.queue-filters') ? elt : target;
+  if (target?.id === 'resource-details-host') {
+    container = target.querySelector('.resource-details-body');
+  }
+  if (!container) return;
+  const template = document.getElementById('request-loading-template');
+  if (!template) return;
+  const loader = template.content.firstElementChild.cloneNode(true);
+  loader.removeAttribute('data-initial-loading');
+  loader.dataset.requestLoading = '';
+  if (container === elt) container.append(loader);
+  else container.prepend(loader);
+  pending.loader = loader;
+});
+document.addEventListener('htmx:afterRequest', event => {
+  const { xhr } = event.detail;
+  const pending = requestLoaders.get(xhr);
+  pending?.loader?.remove();
+  for (const loading of pending?.initialLoaders || []) loading.hidden = true;
+  requestLoaders.delete(xhr);
+});
+
 document.addEventListener('htmx:beforeRequest', event => {
   const error = document.querySelector('#request-error');
   if (error) {

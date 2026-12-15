@@ -44,7 +44,7 @@
   <p>Job: {{.Selected.ID}}. Refresh this page for the latest job status.</p>
   {{if .OutputHref}}
     <div id="action-output" hx-get="{{.OutputHref}}" hx-trigger="load" hx-target="this" hx-swap="outerHTML" hx-sync="this:drop" aria-busy="true">
-      <p>Loading this job's progress and result.</p><p data-action-output-feedback role="alert" hidden></p>
+      {{template "loading-skeleton" "Loading this job's progress and result."}}<p data-action-output-feedback role="alert" hidden></p>
     </div>
     <noscript><p><a href="{{.OutputHref}}">Open this job's progress and result</a></p></noscript>
   {{else if eq .Selected.Action "check"}}

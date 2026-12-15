@@ -78,14 +78,25 @@
   async function initialize(container) {
     if (container.dataset.initialized || container.closest('[data-resource-panel]')?.hidden) return;
     container.dataset.initialized = 'loading';
+    const loading = container.querySelector('[data-configuration-diff-loading]');
+    loading.hidden = false;
+    container.setAttribute('aria-busy', 'true');
+    function finishLoading() {
+      loading.hidden = true;
+      container.setAttribute('aria-busy', 'false');
+    }
     const error = container.querySelector('[data-configuration-diff-error]');
     const modal = container.closest('[data-configuration-diff-dialog]');
     const confirm = modal.querySelector('[data-confirm-updated-configuration]');
     let diff;
     try {
       const { AceDiff } = await loadEditorAssets();
-      if (!container.isConnected) return;
+      if (!container.isConnected) {
+        finishLoading();
+        return;
+      }
       if (!modal.open) {
+        finishLoading();
         delete container.dataset.initialized;
         return;
       }
@@ -115,6 +126,7 @@
           ready = true;
           if (configured) {
             container.dataset.initialized = 'true';
+            finishLoading();
             if (confirm) confirm.disabled = false;
           }
         },
@@ -131,12 +143,14 @@
       configured = true;
       if (ready) {
         container.dataset.initialized = 'true';
+        finishLoading();
         if (confirm) confirm.disabled = false;
       }
       const state = activeDiffs.get(container);
       state.timeout = window.setTimeout(() => {
         if (ready || !container.isConnected) return;
         container.dataset.initialized = 'failed';
+        finishLoading();
         disposeDiff(container);
         if (error) {
           error.textContent = 'The comparison could not be initialized. Confirmation remains disabled; cancel and prepare again.';
@@ -147,6 +161,7 @@
       if (diff) disposeDiff(container);
       if (confirm) confirm.disabled = true;
       container.dataset.initialized = 'failed';
+      finishLoading();
       if (error) {
         error.textContent = 'The comparison could not be initialized. Confirmation remains disabled; cancel and prepare again.';
         error.hidden = false;

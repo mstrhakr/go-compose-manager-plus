@@ -197,8 +197,12 @@ updates the Queue without reloading the page. Select a job to view its own statu
 progress and result. Historical check observations are not proof of the current
 image state. Queue status refreshes while the page is open; if refresh fails,
 the displayed status may be out of date.</p>
-<p>Some pages show placeholder shapes while their workspace or Observability
-history loads. If loading fails, use the displayed Retry control to try again.</p>
+<p>Placeholder shapes shimmer while workspaces, detail drawers, Update
+status/output, Activity selections or configuration comparisons load.
+Reduced-motion preferences disable the shimmer. Automatic background refreshes
+keep existing content visible instead of replacing it with placeholders, and
+running actions keep their actual status and progress. If a request fails,
+read the displayed error and use its retry or refresh guidance.</p>
 <p>Each Update has its own overall work percentage when available. Queued or
 not-yet-discovered work is indeterminate; estimated progress is labeled and
 may decrease as more work becomes known. Failed or interrupted jobs retain

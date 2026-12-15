@@ -41,6 +41,7 @@
     element.querySelector('[data-resource-details-message]').textContent = message;
     element.hidden = !message;
     element.setAttribute('role', failed ? 'alert' : 'status');
+    element.querySelector('[data-resource-request-skeleton]').hidden = !message || failed;
     const feedback = drawer()?.querySelector('[data-resource-details-feedback]');
     if (feedback) {
       feedback.textContent = failed ? message : '';

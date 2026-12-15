@@ -109,6 +109,8 @@ tr[data-resource-row] { cursor: pointer; }
 .configuration-diff-close:hover { color: var(--text); background: var(--raised); }
 .configuration-diff-modal > p { line-height: 1.5; }
 .configuration-diff { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; }
+.configuration-diff-stage { position: relative; display: flex; flex: 1 1 auto; min-height: 0; }
+.configuration-diff-stage > [data-configuration-diff-loading] { position: absolute; inset: 0; z-index: 1; padding: 16px; background: var(--panel); border: 1px solid var(--border); }
 .configuration-diff-editor { position: relative; flex: 1 1 auto; min-width: 0; min-height: 18rem; overflow: hidden; border: 1px solid var(--border); }
 .configuration-diff-actions { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 16px; }
 .configuration-diff-actions button { min-height: 44px; }
@@ -553,6 +555,10 @@ circle.chart-line { fill: currentColor; stroke: none; }
 .skeleton-line { height: 12px; }
 .skeleton-line.short { width: 40%; }
 .skeleton-block { height: 58px; }
+.content-loading { min-width: 0; margin: 12px 0; color: var(--muted); font-size: 12px; }
+.content-loading[hidden], [data-resource-request-skeleton][hidden] { display: none; }
+.content-skeleton { display: grid; gap: 10px; min-width: 0; margin-top: 12px; }
+[data-resource-request-skeleton] { margin-top: 10px; }
 .workspace-skeleton-content .skeleton-block:nth-child(2) { height: 120px; }
 @keyframes skeleton-shimmer { to { background-position: -220% 0; } }
 @media (max-width: 620px) { .workspace-skeleton { grid-template-columns: minmax(0, 1fr); } .workspace-skeleton-sidebar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

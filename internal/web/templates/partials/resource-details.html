@@ -13,11 +13,11 @@
     {{range .Tabs}}
     <section id="resource-panel-{{.ID}}" data-resource-panel="{{.ID}}" aria-labelledby="resource-tab-{{.ID}}">
       <h3 class="resource-details-fallback-heading">{{.Label}}</h3>
-      {{if and (eq .ID "overview") $.OverviewHref}}<section id="update-overview" class="resource-details-card action-output" hx-get="{{$.OverviewHref}}" hx-trigger="load, every 2s" hx-target="this" hx-swap="outerHTML" hx-sync="this:drop" aria-busy="true"><h3>Update status</h3><p>Loading Update status...</p><p data-update-overview-feedback role="alert" hidden></p></section>{{end}}
+      {{if and (eq .ID "overview") $.OverviewHref}}<section id="update-overview" class="resource-details-card action-output" hx-get="{{$.OverviewHref}}" hx-trigger="load, every 2s" hx-target="this" hx-swap="outerHTML" hx-sync="this:drop" aria-busy="true"><h3>Update status</h3>{{template "loading-skeleton" "Loading Update status..."}}<p data-update-overview-feedback role="alert" hidden></p></section>{{end}}
       {{if eq .ID "updates"}}
         {{with $.Updates}}{{template "image-check" .}}{{end}}
         {{with $.ManualUpdate}}{{template "manual-update" .}}{{end}}
-        {{if $.OutputHref}}<div id="action-output" hx-get="{{$.OutputHref}}" hx-trigger="load" hx-target="this" hx-swap="outerHTML" hx-sync="this:drop" aria-busy="true"><p class="resource-details-notice">Latest command output will appear here when the panel loads.</p><p data-action-output-feedback role="alert" hidden></p></div>{{end}}
+        {{if $.OutputHref}}<div id="action-output" hx-get="{{$.OutputHref}}" hx-trigger="load" hx-target="this" hx-swap="outerHTML" hx-sync="this:drop" aria-busy="true">{{template "loading-skeleton" "Loading command progress and result..."}}<p data-action-output-feedback role="alert" hidden></p></div>{{end}}
       {{end}}
       {{range .Sections}}<details class="resource-details-card" open>
         <summary>{{.Title}}</summary>
@@ -115,7 +115,10 @@
       <p data-manual-update-feedback role="alert" hidden></p>
       <div class="configuration-diff" data-configuration-diff>
         <div class="configuration-diff-labels" aria-hidden="true"><span>Prepared snapshot</span><span>Current resolved configuration</span></div>
-        <div class="configuration-diff-editor" data-configuration-diff-editor aria-label="Read-only resolved configuration comparison"></div>
+        <div class="configuration-diff-stage">
+          <div data-configuration-diff-loading hidden>{{template "loading-skeleton" "Loading configuration comparison..."}}</div>
+          <div class="configuration-diff-editor" data-configuration-diff-editor aria-label="Read-only resolved configuration comparison"></div>
+        </div>
         <textarea data-configuration-diff-previous hidden readonly>{{.Previous}}</textarea>
         <textarea data-configuration-diff-current hidden readonly>{{.Current}}</textarea>
         <p data-configuration-diff-error role="alert" hidden></p>
@@ -160,7 +163,7 @@
   {{end}}
   {{if .Notice}}<p {{if .Error}}role="alert"{{else}}role="status"{{end}}>{{.Notice}}</p>{{end}}
 </div>
-{{if .OutputHref}}<section id="action-output" hx-swap-oob="outerHTML" hx-get="{{.OutputHref}}" hx-trigger="load" hx-target="this" hx-swap="outerHTML" hx-sync="this:drop" aria-busy="true"><p class="resource-details-notice">Update accepted. Loading its progress and result.</p><p data-action-output-feedback role="alert" hidden></p></section>{{end}}
+{{if .OutputHref}}<section id="action-output" hx-swap-oob="outerHTML" hx-get="{{.OutputHref}}" hx-trigger="load" hx-target="this" hx-swap="outerHTML" hx-sync="this:drop" aria-busy="true">{{template "loading-skeleton" "Update accepted. Loading its progress and result."}}<p data-action-output-feedback role="alert" hidden></p></section>{{end}}
 {{end}}
 
 {{define "manual-update-cancel"}}

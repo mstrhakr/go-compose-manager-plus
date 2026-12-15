@@ -149,9 +149,13 @@ limits are recorded in [verification](../verification.md#granular-observability-
 The owner requested placeholder skeletons with a shimmer as the loading
 treatment throughout the signed-in interface. Loading, failure and retry
 remain distinguishable, and reduced-motion preferences must be respected.
-The shared initial workspace shell and Observability's granular inventory and
-history loading states now use skeletons; other loading states are not yet
-aligned with this direction.
+The shared initial workspace shell, Observability's granular inventory/history,
+drawer requests, initial Update status/output, Activity selections, foreground
+htmx requests and configuration-comparison initialization now use skeletons.
+Automatic refreshes retain existing data rather than replacing it with
+placeholders, and queued/running actions retain their actual status and
+progress. This presentation slice does not implement LIVE-014's persistent
+cross-page shell or resolve uncertain image-pull outcomes.
 
 ### LIVE-002: On-Demand Read-Only Runtime Snapshot
 
