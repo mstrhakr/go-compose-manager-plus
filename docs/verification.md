@@ -24,11 +24,13 @@ run for the corrected head is still required. Local SQLite-backed Go tests,
 full `make check`, and live Docker verification remain unrun.
 
 The follow-up review of `30974a0` identified interrupted initial loading and
-Observability selection races. Both were reproduced and corrected: a failed
-navigation exposes the retained workspace's retry, and newer container
-selections or inventory requests cancel pending navigation. Thirty-two focused
-navigation cases passed across Chromium, Firefox, WebKit and mobile Chromium.
-Hosted CI passed on `30974a0`; the follow-up correction requires its own CI run.
+Observability selection races. The subsequent review also found drawer
+selection could be overwritten by pending navigation. These were reproduced
+and corrected: a failed navigation exposes the retained workspace's retry,
+and newer Activity, Settings, container, inventory or resource-drawer
+interactions cancel pending navigation. Thirty-six focused navigation cases
+passed across Chromium, Firefox, WebKit and mobile Chromium. Hosted CI passed
+on `30974a0`; the follow-up correction requires its own CI run.
 
 ## Image Pull Response Timeout
 

@@ -249,7 +249,9 @@
   }
   document.addEventListener('htmx:beforeRequest', event => {
     let warningShown = false;
-    if (event.detail.target?.id === 'activity-main' || event.detail.elt?.matches('[data-shell-form]')) {
+    if (event.detail.target?.id === 'activity-main' ||
+        event.detail.target?.id === 'resource-details-host' ||
+        event.detail.elt?.matches('[data-shell-form]')) {
       warningShown = cancelPendingNavigation();
     }
     if (event.detail.elt?.matches('[data-shell-form]') && !warningShown) feedback.hidden = true;

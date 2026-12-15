@@ -47,6 +47,7 @@ test.beforeAll(() => {
     });
     navigationFixtures = Object.fromEntries([
       'projects', 'containers', 'activity', 'activity-selected', 'activity-list', 'workspace-loading',
+      'stack',
       'navigation-shell-_', 'navigation-shell-_containers', 'navigation-shell-_settings',
       'navigation-shell-_settings_projects', 'navigation-shell-_activity',
       'update-overview-empty', 'action-output-done',
@@ -58,6 +59,10 @@ test.beforeAll(() => {
 
 async function serveNavigation(route) {
   const url = new URL(route.request().url());
+  if (url.pathname === '/projects' && url.searchParams.has('details') &&
+      route.request().headers()['hx-request'] === 'true') {
+    return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': previewCSP }, body: navigationFixtures.stack });
+  }
   if (url.pathname.startsWith('/containers/observability')) {
     if (url.pathname === '/containers/observability' && !url.searchParams.has('_content') && !url.searchParams.has('container')) {
       return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': previewCSP }, body: observabilityPendingFixture });
@@ -452,6 +457,33 @@ test('a newer paused Observability selection cancels pending workspace navigatio
   }
   await expect(page).toHaveURL(/\/containers\/observability\?container=/);
   await expect(page.getByRole('heading', { name: 'Container observability', exact: true })).toBeVisible();
+});
+
+test('opening a resource drawer cancels pending workspace navigation', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/projects');
+  await expect(page.getByRole('heading', { name: 'Compose projects', exact: true })).toBeVisible();
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let navigationRequested = false;
+  await page.route('**/settings', async route => {
+    navigationRequested = true;
+    await pending;
+    await serveNavigation(route);
+  });
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect.poll(() => navigationRequested).toBe(true);
+  const aborted = page.waitForEvent('requestfailed', { predicate: request => new URL(request.url()).pathname === '/settings' });
+  try {
+    await page.locator('#workspace-content [data-resource-details-open]').first().click();
+    await aborted;
+    await expect(page.locator('[data-resource-details]')).toBeVisible();
+    await expect(page.locator('[data-navigation-feedback]')).toBeHidden();
+  } finally {
+    release();
+  }
+  await expect(page).toHaveURL(/\/projects$/);
+  await expect(page.locator('[data-resource-details]')).toBeVisible();
 });
 
 test('sidebar navigation failures retry without reloading and newer selections win', async ({ page }) => {
