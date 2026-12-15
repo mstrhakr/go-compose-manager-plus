@@ -56,7 +56,7 @@
     </div>
   </header>
   {{if .MutationWarning}}<aside class="mutation-warning" role="alert"><strong>Docker mutations disabled</strong><span>{{.MutationWarning}}</span></aside>{{end}}
-  <div class="console-body{{if .LoadingShell}} workspace-loading-shell{{end}}{{if or (eq .View "settings") (eq .View "activity")}} settings-layout{{else if eq .View "observability"}} inventory-layout observability-layout{{else if ne .View "dashboard"}} inventory-layout{{end}}">
+  <div class="console-body{{if .LoadingShell}} workspace-loading-shell{{end}}{{if eq .View "settings"}} settings-layout{{else if eq .View "activity"}} activity-layout{{else if eq .View "observability"}} inventory-layout observability-layout{{else if ne .View "dashboard"}} inventory-layout{{end}}">
     <nav class="console-rail" aria-label="Main navigation" id="main-navigation">
       <a class="rail-item{{if eq .View "dashboard"}} selected{{end}}" href="/" {{if eq .View "dashboard"}}aria-current="page"{{end}} aria-label="Overview" title="Overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h7V3H3v10Zm0 8h7v-5H3v5Zm11 0h7V11h-7v10Zm0-18v5h7V3h-7Z"/></svg><span class="rail-label">Overview</span></a>
       <a class="rail-item{{if eq .View "projects"}} selected{{end}}" href="/projects" {{if eq .View "projects"}}aria-current="page"{{end}} aria-label="Compose projects" title="Compose projects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v10H4zM6 7h12M8 4h8"/></svg><span class="rail-label">Compose projects</span></a>
@@ -119,10 +119,12 @@
     <div id="observability-inventory" class="observability-inventory" hx-request='{"timeout":15000}' hx-sync="#observability-inventory:replace" {{if and (not .InventoryReady) .InventoryURL}}hx-get="{{.InventoryURL}}" hx-trigger="load" hx-target="this" hx-swap="innerHTML"{{end}}>
       {{template "observability-inventory" .}}
     </div>
+    {{else if eq .View "activity"}}
+    {{template "activity-sidebar" .Queue}}
     {{else if and (ne .View "settings") (ne .View "activity")}}
     {{template "inventory-filters" .}}
     {{end}}
-    <main class="console-main{{if eq .View "dashboard"}} dashboard-main{{else if eq .View "observability"}} observability-main{{end}}" tabindex="0" {{if .HistoryLoading}}data-history-state="loading"{{end}} {{if and (eq .View "dashboard") (gt .LiveRefreshInterval 0)}}data-live-page data-live-url="/dashboard/history" data-live-interval="{{.LiveRefreshInterval}}" aria-label="Overview history"{{else if and (eq .View "observability") (gt .LiveRefreshInterval 0)}}data-live-page data-live-url="/containers/observability/history?container={{.SelectedContainer}}" data-live-container="{{.SelectedContainer}}" data-live-interval="{{.LiveRefreshInterval}}" aria-label="Container history"{{end}}>
+    <main {{if eq .View "activity"}}id="activity-main" hx-history="false"{{end}} class="console-main{{if eq .View "dashboard"}} dashboard-main{{else if eq .View "observability"}} observability-main{{end}}" tabindex="0" {{if .HistoryLoading}}data-history-state="loading"{{end}} {{if and (eq .View "dashboard") (gt .LiveRefreshInterval 0)}}data-live-page data-live-url="/dashboard/history" data-live-interval="{{.LiveRefreshInterval}}" aria-label="Overview history"{{else if and (eq .View "observability") (gt .LiveRefreshInterval 0)}}data-live-page data-live-url="/containers/observability/history?container={{.SelectedContainer}}" data-live-container="{{.SelectedContainer}}" data-live-interval="{{.LiveRefreshInterval}}" aria-label="Container history"{{end}}>
       {{if eq .View "dashboard"}}
       <div class="workspace-toolbar">
         <div><h1>System status</h1><p>Local instance / Overview</p></div>

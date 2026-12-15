@@ -378,7 +378,7 @@ test('Queue Update progress follows exact jobs and preserves outcome semantics',
   await expect(waiting).toContainText('Queued');
   await update.focus();
   const [selectedRequest] = await Promise.all([
-    page.waitForRequest(request => request.isNavigationRequest() && new URL(request.url()).searchParams.has('job')),
+    page.waitForRequest(request => request.headers()['hx-request'] === 'true' && new URL(request.url()).searchParams.has('job')),
     update.press('Enter'),
   ]);
   expect(new URL(selectedRequest.url()).searchParams.get('job')).toBe('a'.repeat(32));
@@ -402,16 +402,22 @@ test.describe('Queue progress without JavaScript', () => {
 
 test('synthetic shared queue exposes filters and job details', async ({ page }, testInfo) => {
   let failRefresh = false;
+  let failActivity = false;
   await page.route('**/projects/action-output*', route => serve(route));
   await page.route('**/activity/queue*', route => failRefresh
     ? route.fulfill({ status: 503, body: 'synthetic failure' })
     : route.fulfill({ contentType: 'text/html', body: fixtures['activity-list'] }));
-  await page.route('**/activity*', route => route.fulfill({
-    contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
-    body: fixtures[new URL(route.request().url()).searchParams.has('job') ? 'activity-selected' : 'activity'],
-  }));
+  await page.route('**/activity*', route => {
+    if (failActivity) return route.fulfill({ status: 503 });
+    const query = new URL(route.request().url()).searchParams;
+    let body = fixtures[query.has('job') ? 'activity-selected' : 'activity'];
+    if (query.get('action') === 'update') {
+      body = body.replaceAll('/activity?job=', '/activity?action=update&amp;stack=%2Fprojects%2Fmedia-services&amp;state=running&amp;job=');
+    }
+    return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': csp }, body });
+  });
   await page.goto('/activity');
-  await expect(page.getByRole('heading', { name: 'Queue' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Queue', exact: true })).toBeVisible();
   await expect(page.locator('#queue-list').getByText('Running', { exact: true })).toBeVisible();
   await expect(page.locator('#queue-list').getByText('Succeeded', { exact: true })).toBeVisible();
   const firstJob = page.locator('[data-queue-job]').first();
@@ -422,6 +428,11 @@ test('synthetic shared queue exposes filters and job details', async ({ page }, 
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.locator('.console-main').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect(await page.locator('.activity-sidebar').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    const sidebar = await page.locator('.activity-sidebar').boundingBox();
+    const main = await page.locator('.console-main').boundingBox();
+    if (width === 1440) expect(sidebar.x + sidebar.width).toBeLessThanOrEqual(main.x + 0.5);
+    else expect(sidebar.y + sidebar.height).toBeLessThanOrEqual(main.y + 0.5);
     if (testInfo.project.name === 'chromium') {
       await page.screenshot({ path: `test-results/queue-synthetic-${width}.png` });
     }
@@ -432,22 +443,70 @@ test('synthetic shared queue exposes filters and job details', async ({ page }, 
     await page.screenshot({ path: 'test-results/queue-synthetic-dark-390.png' });
   }
   await page.getByRole('button', { name: 'Switch to light theme' }).click();
+  await page.evaluate(() => {
+    window.activityDocument = document;
+    window.activitySidebar = document.querySelector('.activity-sidebar');
+  });
   await page.getByLabel('Action', { exact: true }).selectOption('update');
   await page.getByLabel('Status', { exact: true }).selectOption('running');
   await page.getByLabel('Stack path').fill('/projects/media-services');
   const [request] = await Promise.all([
-    page.waitForRequest(request => request.url().includes('/activity?') && request.isNavigationRequest()),
-    page.getByRole('button', { name: 'Apply filters' }).click(),
+    page.waitForRequest(request => request.url().includes('/activity?') && request.headers()['hx-request'] === 'true'),
+    testInfo.project.use.hasTouch
+      ? page.getByRole('button', { name: 'Apply filters' }).tap()
+      : page.getByRole('button', { name: 'Apply filters' }).click(),
   ]);
   const query = new URL(request.url()).searchParams;
   expect(query.get('action')).toBe('update');
   expect(query.get('state')).toBe('running');
   expect(query.get('stack')).toBe('/projects/media-services');
+  await expect(page).toHaveURL(/action=update/);
+  expect(await page.evaluate(() => window.activityDocument === document && window.activitySidebar === document.querySelector('.activity-sidebar'))).toBe(true);
   await page.getByRole('link', { name: /Update.*Running.*View job/ }).click();
   await expect(page.getByRole('heading', { name: 'Selected job' })).toBeVisible();
   await expect(page.locator('#action-output')).toContainText('Synthetic completed preview only.');
+  expect(await page.evaluate(() => (localStorage.getItem('htmx-history-cache') || '').includes('Synthetic completed preview only.'))).toBe(false);
+  expect(await page.evaluate(() => window.activityDocument === document && window.activitySidebar === document.querySelector('.activity-sidebar'))).toBe(true);
+  await page.goBack();
+  await expect(page).toHaveURL(/action=update/);
+  await expect(page.getByRole('heading', { name: 'Selected job' })).toHaveCount(0);
+  await expect(page.getByLabel('Stack path')).toHaveValue('/projects/media-services');
+  expect(await page.evaluate(() => (localStorage.getItem('htmx-history-cache') || '').includes('Synthetic completed preview only.'))).toBe(false);
+  await page.goForward();
+  await expect(page.getByRole('heading', { name: 'Selected job' })).toBeVisible();
+  failActivity = true;
+  await page.getByRole('link', { name: 'Clear filters' }).click();
+  await expect(page.locator('[data-activity-feedback]')).toBeVisible();
+  await expect(page.getByLabel('Stack path')).toHaveValue('/projects/media-services');
+  failActivity = false;
+  await page.getByRole('link', { name: 'Clear filters' }).click();
+  await expect(page.getByLabel('Stack path')).toHaveValue('');
+  await expect(page.getByLabel('Action', { exact: true })).toHaveValue('');
+  await expect(page.getByRole('heading', { name: 'Selected job' })).toHaveCount(0);
+  failActivity = true;
+  await page.goBack();
+  await expect(page.locator('[data-activity-feedback]')).toContainText('Unable to load Activity history');
+  failActivity = false;
+  await page.reload();
   failRefresh = true;
   await expect(page.locator('[data-queue-feedback]')).toContainText('may be out of date', { timeout: 10000 });
+});
+
+test('Activity history returns to login when the session expires', async ({ page }) => {
+  await page.route('**/projects/action-output*', route => serve(route));
+  await page.route('**/login', route => route.fulfill({ contentType: 'text/html', body: 'Synthetic login' }));
+  await page.route('**/activity*', route => {
+    if (route.request().headers()['hx-history-restore-request'] === 'true') {
+      return route.fulfill({ status: 401, headers: { 'HX-Redirect': '/login' } });
+    }
+    const selected = new URL(route.request().url()).searchParams.has('job');
+    return route.fulfill({ contentType: 'text/html', body: fixtures[selected ? 'activity-selected' : 'activity'] });
+  });
+  await page.goto('/activity');
+  await page.locator('[data-queue-job]').first().click();
+  await expect(page.getByRole('heading', { name: 'Selected job' })).toBeVisible();
+  await Promise.all([page.waitForURL('**/login'), page.goBack()]);
+  await expect(page.getByText('Synthetic login')).toBeVisible();
 });
 
 test('synthetic Update entry and confirmation', async ({ page }, testInfo) => {

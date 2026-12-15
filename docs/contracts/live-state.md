@@ -1159,9 +1159,11 @@ implementation or history policy is adopted.
 
 **Enforcement:** The authenticated Activity Queue view lists matching active
 jobs and up to 100 recent outcomes, links to individual job details and exposes
-action, status and stack-path filters. Notifications and Queue controls remain
-unimplemented. Aggregate progress is not yet available in Queue. Storage-backed
-and live-Docker verification remain outstanding.
+action, status and stack-path filters in a secondary sidebar. Applying or
+clearing filters and opening a job dynamically updates the main content without
+replacing that sidebar. Queue Update progress is available when supported by
+the retained job data. Notifications and Queue controls remain unimplemented.
+Storage-backed and live-Docker verification remain outstanding.
 
 ### LIVE-014: Dynamic Signed-In Interactions And Navigation
 
@@ -1179,9 +1181,11 @@ JavaScript requirement for signed-in pages remains applicable.
 
 **Enforcement:** Stack activation has a bounded dynamic response; its
 SQLite-backed integration checks passed hosted CI run `49396985424` on
-`5300980`. Existing ordinary page links still reload. This requirement is not
-yet implemented app-wide, and individual dynamic controls do not establish
-application-wide compliance.
+`5300980`. Activity's Queue filters and job selection also update dynamically.
+Existing ordinary page links still reload and the secondary sidebar is not yet
+persistent across page navigation. This requirement is not yet implemented
+app-wide, and individual dynamic controls do not establish application-wide
+compliance.
 
 ## Dependencies
 

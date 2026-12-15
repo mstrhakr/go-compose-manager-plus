@@ -1,5 +1,26 @@
 # Product Staging Verification
 
+## Activity Queue Sidebar
+
+Date: 2026-12-15. Scope: LIVE-013/014 Activity Queue presentation and local
+filter/job navigation on `feat/activity-shell`, based on `411372d`. The
+secondary sidebar remains in place when filtering or opening a job. Back and
+forward restore filter values; Activity is excluded from htmx's local history
+cache. Request and history-load failures remain visible. Ordinary navigation
+between application pages, a shared persistent sidebar across those pages and
+the requested app-wide skeleton loading treatment remain outstanding.
+
+Synthetic browser tests use actual templates and production CSP, not live queue
+data. Desktop and compact captures were compared with the prior view and the
+owner's private reference. Focused Chromium, Firefox, WebKit and mobile Chromium
+checks passed for queue output, filters, exact-job navigation, failure feedback
+and server-rendered no-JavaScript output, including session expiry during
+history restoration. `go test ./... -run '^$'`, `make test-js check-assets`,
+`make check-contracts check-docs` and whitespace checks passed. The browser
+test server initializes a fresh SQLite database; fixtures do not verify queue
+persistence or live Docker. Full `make check` was not run because the owner
+prohibits local SQLite-backed Go tests.
+
 ## Browser Regression Follow-up
 
 Date: 2026-12-14. Updated the stale refresh-error assertion to match the

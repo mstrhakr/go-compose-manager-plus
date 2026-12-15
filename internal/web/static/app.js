@@ -14,13 +14,57 @@ document.addEventListener('htmx:beforeRequest', event => {
 });
 
 document.addEventListener('htmx:beforeSwap', event => {
-  if (event.detail.elt?.id !== 'workspace-content') return;
+  if (event.detail.elt?.id !== 'workspace-content' && event.detail.target?.id !== 'activity-main') return;
   const responseURL = new URL(event.detail.xhr.responseURL, location.href);
   if (responseURL.origin === location.origin && (responseURL.pathname === '/login' || responseURL.pathname === '/setup/password')) {
     event.detail.shouldSwap = false;
     window.location.assign(responseURL.href);
   }
 });
+
+document.addEventListener('htmx:beforeRequest', event => {
+  if (event.detail.target?.id !== 'activity-main') return;
+  const feedback = document.querySelector('[data-activity-feedback]');
+  if (feedback) feedback.hidden = true;
+});
+
+document.addEventListener('htmx:afterSwap', event => {
+  if (event.detail.target?.id !== 'activity-main') return;
+  if (event.detail.requestConfig?.elt?.matches('[data-clear-queue-filters]')) {
+    for (const control of document.querySelectorAll('.queue-filters select, .queue-filters input')) control.value = '';
+  }
+  event.detail.target.focus({ preventScroll: true });
+});
+
+document.addEventListener('htmx:historyRestore', () => {
+  const filters = document.querySelector('.queue-filters');
+  if (!filters || location.pathname !== '/activity') return;
+  const query = new URLSearchParams(location.search);
+  for (const control of filters.querySelectorAll('select, input')) control.value = query.get(control.name) || '';
+});
+
+document.addEventListener('htmx:historyCacheMissLoadError', event => {
+  const redirect = event.detail.xhr.getResponseHeader('HX-Redirect');
+  if (redirect === '/login' || redirect === '/setup/password') {
+    window.location.assign(redirect);
+    return;
+  }
+  if (new URL(event.detail.path, location.href).pathname !== '/activity') return;
+  const feedback = document.querySelector('[data-activity-feedback]');
+  if (!feedback) return;
+  feedback.textContent = 'Unable to load Activity history. Reload the page to retry.';
+  feedback.hidden = false;
+});
+
+for (const name of ['htmx:responseError', 'htmx:sendError', 'htmx:timeout']) {
+  document.addEventListener(name, event => {
+    if (event.detail.target?.id !== 'activity-main') return;
+    const feedback = document.querySelector('[data-activity-feedback]');
+    if (!feedback) return;
+    feedback.textContent = 'Unable to update Activity. Check your filters and connection, then try again.';
+    feedback.hidden = false;
+  });
+}
 
 if (window.htmx) {
   const required = document.querySelector('[data-javascript-required]');

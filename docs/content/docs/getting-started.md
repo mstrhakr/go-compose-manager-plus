@@ -191,8 +191,9 @@ for recovery, resume a paused queue or remove its Activity history.</p>
 ## View the shared queue
 
 <p>Open <strong>Activity &gt; Queue</strong> to see waiting and running actions
-and up to 100 recent outcomes. Filter by action, status, or exact stack path.
-Select a job to view its own status and, when retained and accessible, its
+and up to 100 recent outcomes. Use the Activity sidebar to filter by action,
+status, or exact stack path. Applying or clearing filters and selecting a job
+updates the Queue without reloading the page. Select a job to view its own status and, when retained and accessible, its
 progress and result. Historical check observations are not proof of the current
 image state. Queue status refreshes while the page is open; if refresh fails,
 the displayed status may be out of date.</p>
