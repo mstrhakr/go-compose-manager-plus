@@ -32,6 +32,13 @@ interactions cancel pending navigation. Thirty-six focused navigation cases
 passed across Chromium, Firefox, WebKit and mobile Chromium. Hosted CI passed
 on `30974a0`; the follow-up correction requires its own CI run.
 
+A later review found canceled Back/Forward loads could leave the displayed page
+and address bar out of sync. Navigation now restores the last committed URL
+when a history load is canceled or fails. The Back-plus-drawer-and-reload
+regressions for cancellation and failed-load retry, plus adjacent
+Activity/drawer cancellation cases passed: 16 tests
+across Chromium, Firefox, WebKit and mobile Chromium.
+
 ## Image Pull Response Timeout
 
 Date: 2026-12-15. On `feat/activity-shell`, based on `94f0c21`, the owner

@@ -7,7 +7,9 @@
   const message = feedback.querySelector('[data-navigation-message]');
   const retry = feedback.querySelector('[data-navigation-retry]');
   let currentPath = location.pathname;
+  let committedURL = location.href;
   let pending;
+  let pendingPush = true;
   let retryURL;
   let retryPush = false;
   let focusNextPage = false;
@@ -59,7 +61,12 @@
       focusNextPage = false;
     }
     currentPath = location.pathname;
+    committedURL = location.href;
     initializeForms();
+  }
+
+  function restoreCommittedURL() {
+    if (location.href !== committedURL) history.replaceState(history.state, '', committedURL);
   }
 
   function showPending() {
@@ -98,8 +105,10 @@
   function cancelPendingNavigation() {
     if (!pending) return false;
     const controller = pending;
+    const historyNavigation = !pendingPush;
     pending = null;
     controller.abort();
+    if (historyNavigation) restoreCommittedURL();
     clearPending();
     feedback.hidden = true;
     const warningShown = showUnconfirmedForm();
@@ -117,9 +126,13 @@
   async function navigate(url, push = true) {
     const activityHistory = !push && currentPath === '/activity' && new URL(url).pathname === currentPath &&
       Boolean(document.getElementById('activity-main'));
-    pending?.abort();
+    if (pending) {
+      pending.abort();
+      if (!pendingPush) restoreCommittedURL();
+    }
     const controller = new AbortController();
     pending = controller;
+    pendingPush = push;
     clearPending();
     showPending();
     document.dispatchEvent(new Event('workspace:navigating'));
@@ -157,6 +170,7 @@
       if (activityHistory && !nextActivity) throw new Error('The response did not contain Activity history.');
       interruptedWorkspaceLoad = false;
       if (push) history.pushState(null, '', url);
+      else if (location.href !== url) history.replaceState(history.state, '', url);
       document.querySelector('[data-resource-details-close]')?.click();
       const requestOwners = activityHistory ? '#activity-main.htmx-request, #activity-main .htmx-request'
         : '#workspace-content.htmx-request, #workspace-content .htmx-request, #workspace-sidebar .htmx-request';
@@ -182,6 +196,7 @@
     } catch (error) {
       if (pending !== controller) return;
       console.error('Unable to navigate workspace:', error);
+      if (!push) restoreCommittedURL();
       restoreInterruptedWorkspace();
       retryURL = url;
       retryPush = push;
@@ -227,7 +242,10 @@
     void navigate(url.href);
   });
   window.addEventListener('popstate', event => {
-    if (currentPath === '/containers/observability' && location.pathname === currentPath && !pending) return;
+    if (currentPath === '/containers/observability' && location.pathname === currentPath && !pending) {
+      committedURL = location.href;
+      return;
+    }
     event.stopImmediatePropagation();
     void navigate(location.href, false);
   }, true);

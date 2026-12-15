@@ -486,6 +486,54 @@ test('opening a resource drawer cancels pending workspace navigation', async ({ 
   await expect(page.locator('[data-resource-details]')).toBeVisible();
 });
 
+test('canceling pending history navigation restores the displayed page URL', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/settings');
+  await expect(page.getByRole('heading', { name: 'Observability settings', exact: true })).toBeVisible();
+  await page.locator('#main-navigation a[href="/projects"]').click();
+  await expect(page.getByRole('heading', { name: 'Compose projects', exact: true })).toBeVisible();
+
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let navigationRequested = false;
+  await page.route('**/settings', async route => {
+    navigationRequested = true;
+    await pending;
+    await serveNavigation(route);
+  });
+  await page.goBack();
+  await expect.poll(() => navigationRequested).toBe(true);
+  const aborted = page.waitForEvent('requestfailed', { predicate: request => new URL(request.url()).pathname === '/settings' });
+  try {
+    await page.locator('#workspace-content [data-resource-details-open]').first().click();
+    await aborted;
+    await expect(page.locator('[data-resource-details]')).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(page).toHaveURL(/\/projects$/);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Compose projects', exact: true })).toBeVisible();
+});
+
+test('failed history navigation restores the URL and retry commits the destination', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/settings');
+  await expect(page.getByRole('heading', { name: 'Observability settings', exact: true })).toBeVisible();
+  await page.locator('#main-navigation a[href="/projects"]').click();
+  await expect(page.getByRole('heading', { name: 'Compose projects', exact: true })).toBeVisible();
+
+  let fail = true;
+  await page.route('**/settings', route => fail ? route.fulfill({ status: 503 }) : serveNavigation(route));
+  await page.goBack();
+  await expect(page.locator('[data-navigation-feedback]')).toContainText('previous view is still displayed');
+  await expect(page).toHaveURL(/\/projects$/);
+  fail = false;
+  await page.getByRole('button', { name: 'Retry navigation' }).click();
+  await expect(page.getByRole('heading', { name: 'Observability settings', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
+});
+
 test('sidebar navigation failures retry without reloading and newer selections win', async ({ page }) => {
   await page.route('**/*', serveNavigation);
   await page.goto('/projects');
