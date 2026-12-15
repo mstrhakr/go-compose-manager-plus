@@ -279,6 +279,123 @@ test('Settings forms preserve the sidebar and show request failures without impl
   expect(await page.evaluate(() => document.getElementById('workspace-sidebar') === window.navigationSidebar)).toBe(true);
 });
 
+test('navigation aborts an older Activity filter request before restoring history', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/activity');
+  await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/activity$/);
+  await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let filterRequested = false;
+  await page.route('**/activity?*', async route => {
+    filterRequested = true;
+    await pending;
+    await serveNavigation(route);
+  });
+  await page.getByLabel('Action', { exact: true }).selectOption('update');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect.poll(() => filterRequested).toBe(true);
+  const aborted = page.waitForEvent('requestfailed', { predicate: request => new URL(request.url()).searchParams.get('action') === 'update' });
+  try {
+    await page.goForward();
+    await aborted;
+    await expect(page.getByRole('heading', { name: 'Observability settings', exact: true })).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByRole('navigation', { name: 'Settings categories' })).toBeVisible();
+});
+
+test('a newer Activity job selection cancels pending workspace navigation', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/activity');
+  await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let navigationRequested = false;
+  await page.route('**/settings', async route => {
+    navigationRequested = true;
+    await pending;
+    await serveNavigation(route);
+  });
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect.poll(() => navigationRequested).toBe(true);
+  const aborted = page.waitForEvent('requestfailed', { predicate: request => new URL(request.url()).pathname === '/settings' });
+  try {
+    await page.locator('[data-queue-job]').first().click();
+    await aborted;
+    await expect(page.getByRole('heading', { name: 'Selected job', exact: true })).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(page).toHaveURL(/\/activity\?job=/);
+  await expect(page.locator('#workspace-sidebar')).toHaveAttribute('aria-busy', 'false');
+});
+
+test('navigation aborts a pending settings response and reports its uncertain outcome', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/settings/projects');
+  await expect(page.getByRole('heading', { name: 'Project settings', exact: true })).toBeVisible();
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let saveRequested = false;
+  await page.route('**/discovery/root', async route => {
+    saveRequested = true;
+    await pending;
+    await route.fulfill({ contentType: 'text/html', body: projectSettingsFixture });
+  });
+  await page.getByLabel('Discovery root (application-visible path)').fill('/synthetic/stacks');
+  await page.getByRole('button', { name: 'Save root' }).click();
+  await expect.poll(() => saveRequested).toBe(true);
+  const aborted = page.waitForEvent('requestfailed', { predicate: request => new URL(request.url()).pathname === '/discovery/root' });
+  try {
+    await page.getByRole('link', { name: 'Activity', exact: true }).click();
+    await aborted;
+    await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(page.locator('[data-navigation-feedback]')).toContainText('settings request may have completed');
+  await expect(page.getByRole('navigation', { name: 'Activity views' })).toBeVisible();
+  await expect(page).toHaveURL(/\/activity$/);
+});
+
+test('a newer settings save cancels pending workspace navigation', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/settings/projects');
+  await expect(page.getByRole('heading', { name: 'Project settings', exact: true })).toBeVisible();
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let navigationRequested = false;
+  await page.route('**/activity', async route => {
+    navigationRequested = true;
+    await pending;
+    await serveNavigation(route);
+  });
+  await page.route('**/discovery/root', route => route.fulfill({
+    contentType: 'text/html',
+    body: projectSettingsFixture.replace('Project settings</h1>', 'Project settings</h1><p role="status">Synthetic saved root.</p>'),
+  }));
+  await page.getByRole('link', { name: 'Activity', exact: true }).click();
+  await expect.poll(() => navigationRequested).toBe(true);
+  const aborted = page.waitForEvent('requestfailed', { predicate: request => new URL(request.url()).pathname === '/activity' });
+  try {
+    await page.getByLabel('Discovery root (application-visible path)').fill('/synthetic/stacks');
+    await page.getByRole('button', { name: 'Save root' }).click();
+    await aborted;
+    await expect(page.getByText('Synthetic saved root.')).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(page).toHaveURL(/\/settings\/projects$/);
+  await expect(page.getByRole('navigation', { name: 'Settings categories' })).toBeVisible();
+});
+
 test('sidebar navigation failures retry without reloading and newer selections win', async ({ page }) => {
   await page.route('**/*', serveNavigation);
   await page.goto('/projects');

@@ -11,6 +11,7 @@
   let retryURL;
   let retryPush = false;
   let focusNextPage = false;
+  let unconfirmedShellForm = false;
 
   function initializeForms() {
     for (const form of document.querySelectorAll('#workspace-content form[method="post"]:not([hx-post])')) {
@@ -83,6 +84,28 @@
     sidebar.querySelector('.sidebar-navigation-loading')?.remove();
   }
 
+  function showUnconfirmedForm() {
+    if (!unconfirmedShellForm) return false;
+    message.textContent = 'A settings request may have completed. Review the settings to confirm its state.';
+    feedback.setAttribute('role', 'alert');
+    feedback.hidden = false;
+    retry.hidden = true;
+    unconfirmedShellForm = false;
+    return true;
+  }
+
+  function cancelPendingNavigation() {
+    if (!pending) return false;
+    const controller = pending;
+    pending = null;
+    controller.abort();
+    clearPending();
+    feedback.hidden = true;
+    const warningShown = showUnconfirmedForm();
+    document.dispatchEvent(new Event('workspace:navigation-finished'));
+    return warningShown;
+  }
+
   async function navigate(url, push = true) {
     const activityHistory = !push && currentPath === '/activity' && new URL(url).pathname === currentPath &&
       Boolean(document.getElementById('activity-main'));
@@ -92,6 +115,10 @@
     clearPending();
     showPending();
     document.dispatchEvent(new Event('workspace:navigating'));
+    unconfirmedShellForm ||= Boolean(document.querySelector('[data-shell-form].htmx-request'));
+    for (const owner of document.querySelectorAll('#workspace-content, #activity-main')) {
+      window.htmx.trigger(owner, 'htmx:abort');
+    }
     const timer = setTimeout(() => controller.abort(new Error('Navigation timed out.')), 30000);
     try {
       const response = await fetch(url, {
@@ -141,12 +168,17 @@
       syncShell();
       document.querySelector('#workspace-content main')?.focus({ preventScroll: true });
       feedback.hidden = true;
+      showUnconfirmedForm();
     } catch (error) {
       if (pending !== controller) return;
       console.error('Unable to navigate workspace:', error);
       retryURL = url;
       retryPush = push;
       message.textContent = 'Unable to load the requested page. The previous view is still displayed. Retry navigation.';
+      if (unconfirmedShellForm) {
+        message.textContent += ' A settings request may have completed; review settings to confirm its state.';
+        unconfirmedShellForm = false;
+      }
       feedback.setAttribute('role', 'alert');
       retry.hidden = false;
       if (activityHistory) {
@@ -205,7 +237,11 @@
     });
   }
   document.addEventListener('htmx:beforeRequest', event => {
-    if (event.detail.elt?.matches('[data-shell-form]')) feedback.hidden = true;
+    let warningShown = false;
+    if (event.detail.target?.id === 'activity-main' || event.detail.elt?.matches('[data-shell-form]')) {
+      warningShown = cancelPendingNavigation();
+    }
+    if (event.detail.elt?.matches('[data-shell-form]') && !warningShown) feedback.hidden = true;
   });
   syncShell();
 })();

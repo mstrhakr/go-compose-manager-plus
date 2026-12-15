@@ -207,6 +207,8 @@ remains visible until the new page is ready to start loading its content.
 Back and forward work without a full reload. If navigation fails, the previous
 view remains displayed; choose <strong>Retry navigation</strong>.
 Saving Settings or requesting a discovery scan also updates the page dynamically.
+If you navigate away while a Settings request is still in progress, it may
+already have taken effect; check the settings when prompted to confirm.
 An expired session may return you to sign-in.</p>
 
 ## View the shared queue

@@ -382,16 +382,16 @@ test('first login forces password setup before protected dashboard and works on 
         return {
           header: bounds('.console-header').height,
           rail: bounds('.console-rail').width,
-          sidebar: bounds('.host-sidebar').width,
+          sidebar: bounds('#workspace-sidebar').width,
           chart: bounds('.chart').height,
-          sidebarRight: bounds('.host-sidebar').right,
+          sidebarRight: bounds('#workspace-sidebar').right,
           mainLeft: bounds('.console-main').left,
         };
       });
       expect(layout.header).toBeGreaterThanOrEqual(44);
       expect(layout.header).toBeLessThanOrEqual(45);
       expect(layout.rail).toBe(48);
-      expect(layout.sidebar).toBe(272);
+      expect(layout.sidebar).toBe(240);
       expect(layout.chart).toBe(245);
       expect(layout.mainLeft).toBe(layout.sidebarRight);
       expect(await themedPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

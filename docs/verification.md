@@ -1,5 +1,28 @@
 # Product Staging Verification
 
+## Navigation Review Follow-up
+
+Date: 2026-12-15. PR #50 review found two navigation races. Workspace
+navigation now aborts active htmx synchronization owners before fetching;
+newer Activity requests or Settings saves cancel a pending workspace fetch.
+An interrupted Settings request is explicitly reported as possibly completed.
+
+Four focused race scenarios passed in Chromium, Firefox, WebKit and mobile
+Chromium. The existing five persistent-navigation scenarios passed in each
+browser project. One combined run passed 15 desktop cases but lost its mobile
+fixture when a concurrent HTTP runner cleared Playwright output; the five
+mobile cases passed in a separate run. The HTTP tests initially failed to start
+because the browser runner held the same port, then all seven passed after it
+finished. Node unit, asset, contract, documentation and link checks passed.
+
+The original PR CI run passed Go on Ubuntu, Windows and both macOS runners,
+but its browser job was canceled at its 20-minute limit after browser
+installation took over 17 minutes. Before cancellation, the first-login test
+also failed on its obsolete 272px sidebar expectation. Locally it reproduced
+and passed after measuring the approved 240px outer sidebar. A complete hosted
+run for the corrected head is still required. Local SQLite-backed Go tests,
+full `make check`, and live Docker verification remain unrun.
+
 ## Image Pull Response Timeout
 
 Date: 2026-12-15. On `feat/activity-shell`, based on `94f0c21`, the owner
