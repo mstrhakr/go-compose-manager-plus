@@ -15,6 +15,7 @@ let settingsFixture;
 let projectSettingsFixture;
 let fixtureStartedAt;
 let fixtureFinishedAt;
+let navigationFixtures;
 const previewCSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 test.beforeAll(() => {
   const outputDirectory = join(process.cwd(), 'test-results');
@@ -41,9 +42,638 @@ test.beforeAll(() => {
     observabilityAdvancedHistoryFixture = readFileSync(join(directory, 'observability-history-advanced.html'), 'utf8');
     observabilityStableHistoryFixtures = [0, 1].map(index =>
       readFileSync(join(directory, `observability-history-stable-${index}.html`), 'utf8'));
+    execFileSync('go', ['test', './internal/web', '-run', '^TestSyntheticResourceDetailsPreview$', '-count=1'], {
+      env: { ...process.env, CMP_UI_PREVIEW_DIR: directory }, stdio: 'pipe',
+    });
+    navigationFixtures = Object.fromEntries([
+      'projects', 'containers', 'activity', 'activity-selected', 'activity-list', 'workspace-loading',
+      'stack',
+      'navigation-shell-_', 'navigation-shell-_containers', 'navigation-shell-_settings',
+      'navigation-shell-_settings_projects', 'navigation-shell-_activity',
+      'update-overview-empty', 'action-output-done',
+    ].map(name => [name, readFileSync(join(directory, `${name}.html`), 'utf8')]));
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+async function serveNavigation(route) {
+  const url = new URL(route.request().url());
+  if (url.pathname === '/projects' && url.searchParams.has('details') &&
+      route.request().headers()['hx-request'] === 'true') {
+    return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': previewCSP }, body: navigationFixtures.stack });
+  }
+  if (url.pathname.startsWith('/containers/observability')) {
+    if (url.pathname === '/containers/observability' && !url.searchParams.has('_content') && !url.searchParams.has('container')) {
+      return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': previewCSP }, body: observabilityPendingFixture });
+    }
+    return serveObservability(route);
+  }
+  const partials = {
+    '/dashboard/history': dashboardHistoryFixture,
+    '/activity/queue': navigationFixtures['activity-list'],
+    '/projects/update/overview': navigationFixtures['update-overview-empty'],
+    '/projects/action-output': navigationFixtures['action-output-done'],
+  };
+  const pages = {
+    '/': fixture, '/projects': navigationFixtures.projects, '/containers': navigationFixtures.containers,
+    '/activity': navigationFixtures[url.searchParams.has('job') ? 'activity-selected' : 'activity'],
+    '/settings': settingsFixture, '/settings/projects': projectSettingsFixture,
+  };
+  const shell = url.pathname === '/projects' ? navigationFixtures['workspace-loading']
+    : navigationFixtures[`navigation-shell-${url.pathname.replaceAll('/', '_')}`];
+  const body = partials[url.pathname] || (url.searchParams.has('_content') || route.request().headers()['hx-request'] === 'true'
+    ? pages[url.pathname] : shell);
+  return body ? route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': previewCSP }, body }) : route.continue();
+}
+
+test('shared sidebar persists through page navigation, loading, history and uniform widths', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', serveNavigation);
+  await page.goto('/projects');
+  await expect(page.locator('#workspace-content > main h1')).toHaveText('Compose projects');
+  await page.evaluate(() => {
+    window.navigationDocument = document;
+    window.navigationSidebar = document.getElementById('workspace-sidebar');
+    window.navigationRail = document.getElementById('main-navigation');
+  });
+  let releaseSettings;
+  const settingsPending = new Promise(resolve => { releaseSettings = resolve; });
+  await page.route('**/settings', async route => {
+    await settingsPending;
+    return serveNavigation(route);
+  });
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  try {
+    await expect(page.locator('#workspace-sidebar')).toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('.sidebar-navigation-loading .skeleton-block')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Compose projects' })).toBeVisible();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(page.locator('.sidebar-navigation-loading .skeleton-block')).toHaveCSS('animation-name', 'none');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    if (testInfo.project.name === 'chromium') {
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const theme of ['light', 'dark']) {
+          await page.emulateMedia({ colorScheme: theme });
+          await page.screenshot({ path: `test-results/persistent-sidebar-loading-${width}-${theme}.png` });
+        }
+      }
+    }
+  } finally {
+    releaseSettings();
+  }
+  await expect(page.getByRole('heading', { name: 'Observability settings', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const pages = [
+    ['/settings/projects', 'Project settings'], ['/', 'System status'], ['/containers', 'Containers'],
+    ['/containers/observability', 'Container observability'], ['/activity', 'Activity'], ['/projects', 'Compose projects'],
+  ];
+  for (const [path, title] of pages) {
+    const link = page.locator(`a[href="${path}"]`).first();
+    if (testInfo.project.use.hasTouch) await link.tap();
+    else await link.click();
+    await expect(page.locator('#workspace-content > main h1')).toHaveText(title);
+    await expect(page.locator('#workspace-content > main.workspace-loading')).toHaveCount(0);
+    await expect(page.locator('#workspace-sidebar > .host-sidebar')).toBeVisible();
+    expect(await page.evaluate(() => document === window.navigationDocument &&
+      document.getElementById('workspace-sidebar') === window.navigationSidebar &&
+      document.getElementById('main-navigation') === window.navigationRail)).toBe(true);
+    expect((await page.locator('#workspace-sidebar').boundingBox()).width).toBe(240);
+    for (const width of [900, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      const side = await page.locator('#workspace-sidebar').boundingBox();
+      const main = await page.locator('#workspace-content > main').boundingBox();
+      expect(side.y + side.height).toBeLessThanOrEqual(main.y + 0.5);
+      if (testInfo.project.name === 'chromium') {
+        await page.screenshot({ path: `test-results/persistent-sidebar-${path.replaceAll('/', '_') || 'overview'}-${width}.png` });
+      }
+      const lastControl = page.locator('#workspace-sidebar button[type="submit"]').last();
+      if (await lastControl.count()) {
+        await lastControl.evaluate(element => element.blur());
+        await lastControl.focus();
+        await expect(lastControl).toBeFocused();
+        const bounds = await lastControl.boundingBox();
+        const frame = await page.locator('#workspace-sidebar').boundingBox();
+        expect(bounds.y).toBeGreaterThanOrEqual(frame.y);
+        expect(bounds.y + bounds.height).toBeLessThanOrEqual(frame.y + frame.height);
+        await page.locator('#workspace-sidebar').evaluate(element => { element.scrollTop = 0; });
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    if (path === '/containers/observability') {
+      await expect(page.locator('[data-live-status]')).toContainText('Following · updated');
+      await page.getByRole('navigation', { name: 'Filtered containers' }).getByRole('link').nth(1).click();
+      await expect(page.locator('[data-timeline]')).toHaveAttribute('data-container', 'b'.repeat(64));
+    }
+    if (testInfo.project.name === 'chromium') {
+      for (const theme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: theme });
+        await page.screenshot({ path: `test-results/persistent-sidebar-${path.replaceAll('/', '_') || 'overview'}-${theme}.png` });
+      }
+    }
+  }
+  await page.goBack();
+  await expect(page.locator('#workspace-content > main h1')).toHaveText('Activity');
+  await page.goBack();
+  await expect(page.locator('[data-timeline]')).toHaveAttribute('data-container', 'b'.repeat(64));
+  await page.goForward();
+  await expect(page.locator('#workspace-content > main h1')).toHaveText('Activity');
+  expect(await page.evaluate(() => document === window.navigationDocument &&
+    document.getElementById('workspace-sidebar') === window.navigationSidebar)).toBe(true);
+  expect(await page.evaluate(() => (localStorage.getItem('htmx-history-cache') || '').includes('Synthetic'))).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('fragment-only Back navigation does not reload the workspace', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/projects', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#workspace-content > main h1')).toHaveText('Compose projects');
+  await page.evaluate(() => {
+    const fetchWorkspace = window.fetch;
+    window.workspaceFetchCount = 0;
+    window.fetch = (...args) => {
+      window.workspaceFetchCount++;
+      return fetchWorkspace(...args);
+    };
+    history.pushState(null, '', '#projects-list-title');
+  });
+  await expect(page).toHaveURL(/\/projects#projects-list-title$/);
+  await page.evaluate(() => history.back());
+  await expect(page).toHaveURL(/\/projects$/);
+  await expect(page.locator('#workspace-content > main h1')).toHaveText('Compose projects');
+  expect(await page.evaluate(() => window.workspaceFetchCount)).toBe(0);
+});
+
+test('fragment-only Back after Activity selection preserves the workspace and sidebar', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/activity');
+  await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
+  await page.evaluate(() => { window.navigationSidebar = document.getElementById('workspace-sidebar'); });
+
+  let historyRestoreRequests = 0;
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/activity' &&
+        request.headers()['hx-history-restore-request'] === 'true') historyRestoreRequests++;
+  });
+  await page.locator('[data-queue-job]').first().click();
+  await expect(page.getByRole('heading', { name: 'Selected job', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/activity\?job=/);
+  expect(await page.evaluate(() => history.state?.htmx)).toBe(true);
+
+  await page.evaluate(() => history.pushState(history.state, '', `${location.href}#activity-fragment-probe`));
+  await expect(page).toHaveURL(/\/activity\?job=.*#activity-fragment-probe$/);
+  await page.evaluate(() => history.back());
+  await expect(page).toHaveURL(/\/activity\?job=[^#]+#queue-job$/);
+  await expect(page.getByRole('heading', { name: 'Selected job', exact: true })).toBeVisible();
+  expect(historyRestoreRequests).toBe(0);
+  expect(await page.evaluate(() => document.getElementById('workspace-sidebar') === window.navigationSidebar)).toBe(true);
+});
+
+test('inventory finishing during navigation keeps the sidebar skeleton and failed navigation resumes history', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  let releaseInventory;
+  const inventoryPending = new Promise(resolve => { releaseInventory = resolve; });
+  let inventoryRequested = false;
+  await page.route('**/containers/observability/inventory?*', async route => {
+    inventoryRequested = true;
+    await inventoryPending;
+    return serveObservability(route);
+  });
+  let historyRequests = 0;
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/containers/observability/history') historyRequests++;
+  });
+  let releaseNavigation;
+  const navigationPending = new Promise(resolve => { releaseNavigation = resolve; });
+  await page.route('**/settings', async route => {
+    await navigationPending;
+    return route.fulfill({ status: 503 });
+  });
+  await page.goto('/containers/observability');
+  await expect.poll(() => inventoryRequested).toBe(true);
+  try {
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await expect(page.locator('.sidebar-navigation-loading')).toBeVisible();
+    releaseInventory();
+    await expect(page.locator('#workspace-sidebar #inventory-filters')).toHaveCount(1);
+    await expect(page.locator('[data-container-id]')).toHaveCount(4);
+    await expect(page.locator('.sidebar-navigation-loading')).toBeVisible();
+    expect(historyRequests).toBe(0);
+  } finally {
+    releaseInventory();
+    releaseNavigation();
+  }
+  await expect(page.locator('[data-navigation-feedback]')).toContainText('previous view is still displayed');
+  await expect(page.locator('.sidebar-navigation-loading')).toHaveCount(0);
+  await expect(page.locator('[data-live-status]')).toContainText('Following · updated');
+  await expect(page.locator('#workspace-sidebar #inventory-filters')).toBeVisible();
+});
+
+test('late inventory cannot replace the rollback URL during failed Back navigation', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/settings');
+  await page.locator('#main-navigation a[href="/containers"]').click();
+  await expect(page.locator('#workspace-content > main h1')).toHaveText('Containers');
+
+  let releaseInventory;
+  const inventoryPending = new Promise(resolve => { releaseInventory = resolve; });
+  let inventoryRequested = false;
+  let inventoryResolved = false;
+  await page.route('**/containers/observability/inventory?*', async route => {
+    inventoryRequested = true;
+    await inventoryPending;
+    await serveObservability(route);
+    inventoryResolved = true;
+  });
+  await page.getByRole('link', { name: 'Observability', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Container observability', exact: true })).toBeVisible();
+  await expect.poll(() => inventoryRequested).toBe(true);
+  const committedURL = page.url();
+
+  let releaseNavigation;
+  const navigationPending = new Promise(resolve => { releaseNavigation = resolve; });
+  let navigationRequested = false;
+  await page.route(/\/containers$/, async route => {
+    navigationRequested = true;
+    await navigationPending;
+    await route.fulfill({ status: 503 });
+  });
+  try {
+    await page.goBack();
+    await expect.poll(() => navigationRequested).toBe(true);
+    releaseInventory();
+    await expect.poll(() => inventoryResolved).toBe(true);
+    await expect(page.locator('[data-inventory-status]')).toContainText('Synthetic read-only snapshot');
+    await expect(page).toHaveURL(/\/containers$/);
+  } finally {
+    releaseInventory();
+    releaseNavigation();
+  }
+  await expect(page.locator('[data-navigation-feedback]')).toContainText('previous view is still displayed');
+  await expect(page).toHaveURL(committedURL);
+  await expect(page.getByRole('heading', { name: 'Container observability', exact: true })).toBeVisible();
+});
+
+test('late initial content cannot replace a newer sidebar and expired navigation returns to login', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let initialRequested = false;
+  await page.route('**/projects?_content=1', async route => {
+    initialRequested = true;
+    await pending;
+    return serveNavigation(route);
+  });
+  await page.goto('/projects');
+  await expect.poll(() => initialRequested).toBe(true);
+  await page.evaluate(() => { window.navigationSidebar = document.getElementById('workspace-sidebar'); });
+  try {
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Observability settings', exact: true })).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('navigation', { name: 'Settings categories' })).toBeVisible();
+  await expect(page.locator('#workspace-content')).toHaveAttribute('data-view', 'settings');
+  expect(await page.evaluate(() => document.getElementById('workspace-sidebar') === window.navigationSidebar)).toBe(true);
+  await page.route('**/activity', route => route.continue());
+  await page.route('**/login', route => route.fulfill({ contentType: 'text/html', body: 'Synthetic expired-session login' }));
+  await page.getByRole('link', { name: 'Activity', exact: true }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByText('Synthetic expired-session login')).toBeVisible();
+});
+
+test('failed navigation makes an interrupted initial workspace load retryable', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let initialRequested = false;
+  await page.route('**/projects?_content=1', async route => {
+    initialRequested = true;
+    await pending;
+    await serveNavigation(route);
+  });
+  await page.route('**/settings', route => route.fulfill({ status: 503 }));
+  await page.goto('/projects');
+  await expect.poll(() => initialRequested).toBe(true);
+  const aborted = page.waitForEvent('requestfailed', { predicate: request => new URL(request.url()).searchParams.has('_content') });
+  try {
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await aborted;
+    await expect(page.locator('[data-navigation-feedback]')).toContainText('previous view is still displayed');
+    await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
+  } finally {
+    release();
+  }
+  await page.unroute('**/projects?_content=1');
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Compose projects', exact: true })).toBeVisible();
+});
+
+test('Settings forms preserve the sidebar and show request failures without implying success', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  let fail = true;
+  await page.route('**/discovery/root', route => {
+    expect(route.request().headers()['hx-request']).toBe('true');
+    expect(new URLSearchParams(route.request().postData()).get('root')).toBe('/synthetic/stacks');
+    return fail ? route.fulfill({ status: 503 }) : route.fulfill({
+      contentType: 'text/html', body: projectSettingsFixture
+        .replace('Project settings</h1>', 'Project settings</h1><p role="status">Synthetic saved root.</p>')
+        .replace(/<div id="mutation-warning-host">.*?<\/div>/s, '<div id="mutation-warning-host"><aside class="mutation-warning" role="alert">Synthetic changed-root safety warning.</aside></div>'),
+    });
+  });
+  await page.goto('/settings/projects');
+  await expect(page.getByRole('heading', { name: 'Project settings', exact: true })).toBeVisible();
+  await page.evaluate(() => { window.navigationSidebar = document.getElementById('workspace-sidebar'); });
+  await page.getByLabel('Discovery root (application-visible path)').fill('/synthetic/stacks');
+  await page.getByRole('button', { name: 'Save root' }).click();
+  await expect(page.locator('[data-navigation-feedback]')).toContainText('no success is implied');
+  await expect(page.getByRole('button', { name: 'Save root' })).toBeEnabled();
+  fail = false;
+  await page.getByRole('button', { name: 'Save root' }).click();
+  await expect(page.getByText('Synthetic saved root.')).toBeVisible();
+  await expect(page.locator('#mutation-warning-host')).toHaveText('Synthetic changed-root safety warning.');
+  await expect(page.locator('#mutation-warning-host .mutation-warning')).toBeVisible();
+  expect(await page.evaluate(() => document.getElementById('workspace-sidebar') === window.navigationSidebar)).toBe(true);
+});
+
+test('navigation aborts an older Activity filter request before restoring history', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/activity');
+  await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/activity$/);
+  await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let filterRequested = false;
+  await page.route('**/activity?*', async route => {
+    filterRequested = true;
+    await pending;
+    await serveNavigation(route);
+  });
+  await page.getByLabel('Action', { exact: true }).selectOption('update');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect.poll(() => filterRequested).toBe(true);
+  const aborted = page.waitForEvent('requestfailed', { predicate: request => new URL(request.url()).searchParams.get('action') === 'update' });
+  try {
+    await page.goForward();
+    await aborted;
+    await expect(page.getByRole('heading', { name: 'Observability settings', exact: true })).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByRole('navigation', { name: 'Settings categories' })).toBeVisible();
+});
+
+test('a newer Activity job selection cancels pending workspace navigation', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/activity');
+  await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let navigationRequested = false;
+  await page.route('**/settings', async route => {
+    navigationRequested = true;
+    await pending;
+    await serveNavigation(route);
+  });
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect.poll(() => navigationRequested).toBe(true);
+  const aborted = page.waitForEvent('requestfailed', { predicate: request => new URL(request.url()).pathname === '/settings' });
+  try {
+    await page.locator('[data-queue-job]').first().click();
+    await aborted;
+    await expect(page.getByRole('heading', { name: 'Selected job', exact: true })).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(page).toHaveURL(/\/activity\?job=/);
+  await expect(page.locator('#workspace-sidebar')).toHaveAttribute('aria-busy', 'false');
+});
+
+test('navigation aborts a pending settings response and reports its uncertain outcome', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/settings/projects');
+  await expect(page.getByRole('heading', { name: 'Project settings', exact: true })).toBeVisible();
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let saveRequested = false;
+  await page.route('**/discovery/root', async route => {
+    saveRequested = true;
+    await pending;
+    await route.fulfill({ contentType: 'text/html', body: projectSettingsFixture });
+  });
+  await page.getByLabel('Discovery root (application-visible path)').fill('/synthetic/stacks');
+  await page.getByRole('button', { name: 'Save root' }).click();
+  await expect.poll(() => saveRequested).toBe(true);
+  const aborted = page.waitForEvent('requestfailed', { predicate: request => new URL(request.url()).pathname === '/discovery/root' });
+  try {
+    await page.getByRole('link', { name: 'Activity', exact: true }).click();
+    await aborted;
+    await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(page.locator('[data-navigation-feedback]')).toContainText('settings request may have completed');
+  await expect(page.getByRole('navigation', { name: 'Activity views' })).toBeVisible();
+  await expect(page).toHaveURL(/\/activity$/);
+});
+
+test('a newer settings save cancels pending workspace navigation', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/settings/projects');
+  await expect(page.getByRole('heading', { name: 'Project settings', exact: true })).toBeVisible();
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let navigationRequested = false;
+  await page.route('**/activity', async route => {
+    navigationRequested = true;
+    await pending;
+    await serveNavigation(route);
+  });
+  await page.route('**/discovery/root', route => route.fulfill({
+    contentType: 'text/html',
+    body: projectSettingsFixture.replace('Project settings</h1>', 'Project settings</h1><p role="status">Synthetic saved root.</p>'),
+  }));
+  await page.getByRole('link', { name: 'Activity', exact: true }).click();
+  await expect.poll(() => navigationRequested).toBe(true);
+  const aborted = page.waitForEvent('requestfailed', { predicate: request => new URL(request.url()).pathname === '/activity' });
+  try {
+    await page.getByLabel('Discovery root (application-visible path)').fill('/synthetic/stacks');
+    await page.getByRole('button', { name: 'Save root' }).click();
+    await aborted;
+    await expect(page.getByText('Synthetic saved root.')).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(page).toHaveURL(/\/settings\/projects$/);
+  await expect(page.getByRole('navigation', { name: 'Settings categories' })).toBeVisible();
+});
+
+test('a newer paused Observability selection cancels pending workspace navigation', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/containers/observability');
+  const containers = page.getByRole('navigation', { name: 'Filtered containers' });
+  await expect(containers.getByRole('link')).toHaveCount(4);
+  const toggle = page.getByRole('button', { name: 'Pause following latest history' });
+  await expect(toggle).toBeEnabled();
+  await toggle.click();
+  await expect(page.getByRole('button', { name: 'Resume following latest history' })).toBeVisible();
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let navigationRequested = false;
+  await page.route('**/settings', async route => {
+    navigationRequested = true;
+    await pending;
+    await serveNavigation(route);
+  });
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect.poll(() => navigationRequested).toBe(true);
+  const aborted = page.waitForEvent('requestfailed', { predicate: request => new URL(request.url()).pathname === '/settings' });
+  try {
+    await containers.getByRole('link').nth(1).click();
+    await aborted;
+    await expect(containers.getByRole('link').nth(1)).toHaveAttribute('aria-current', 'page');
+  } finally {
+    release();
+  }
+  await expect(page).toHaveURL(/\/containers\/observability\?container=/);
+  await expect(page.getByRole('heading', { name: 'Container observability', exact: true })).toBeVisible();
+});
+
+test('opening a resource drawer cancels pending workspace navigation', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/projects');
+  await expect(page.getByRole('heading', { name: 'Compose projects', exact: true })).toBeVisible();
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let navigationRequested = false;
+  await page.route('**/settings', async route => {
+    navigationRequested = true;
+    await pending;
+    await serveNavigation(route);
+  });
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect.poll(() => navigationRequested).toBe(true);
+  const aborted = page.waitForEvent('requestfailed', { predicate: request => new URL(request.url()).pathname === '/settings' });
+  try {
+    await page.locator('#workspace-content [data-resource-details-open]').first().click();
+    await aborted;
+    await expect(page.locator('[data-resource-details]')).toBeVisible();
+    await expect(page.locator('[data-navigation-feedback]')).toBeHidden();
+  } finally {
+    release();
+  }
+  await expect(page).toHaveURL(/\/projects$/);
+  await expect(page.locator('[data-resource-details]')).toBeVisible();
+});
+
+test('canceling pending history navigation restores the displayed page URL', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/settings');
+  await expect(page.getByRole('heading', { name: 'Observability settings', exact: true })).toBeVisible();
+  await page.locator('#main-navigation a[href="/projects"]').click();
+  await expect(page.getByRole('heading', { name: 'Compose projects', exact: true })).toBeVisible();
+
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let navigationRequested = false;
+  await page.route('**/settings', async route => {
+    navigationRequested = true;
+    await pending;
+    await serveNavigation(route);
+  });
+  await page.goBack();
+  await expect.poll(() => navigationRequested).toBe(true);
+  const aborted = page.waitForEvent('requestfailed', { predicate: request => new URL(request.url()).pathname === '/settings' });
+  try {
+    await page.locator('#workspace-content [data-resource-details-open]').first().click();
+    await aborted;
+    await expect(page.locator('[data-resource-details]')).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(page).toHaveURL(/\/projects$/);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Compose projects', exact: true })).toBeVisible();
+});
+
+test('failed history navigation restores the URL and retry commits the destination', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/settings');
+  await expect(page.getByRole('heading', { name: 'Observability settings', exact: true })).toBeVisible();
+  await page.locator('#main-navigation a[href="/projects"]').click();
+  await expect(page.getByRole('heading', { name: 'Compose projects', exact: true })).toBeVisible();
+
+  let fail = true;
+  await page.route('**/settings', route => fail ? route.fulfill({ status: 503 }) : serveNavigation(route));
+  await page.goBack();
+  await expect(page.locator('[data-navigation-feedback]')).toContainText('previous view is still displayed');
+  await expect(page).toHaveURL(/\/projects$/);
+  fail = false;
+  await page.getByRole('button', { name: 'Retry navigation' }).click();
+  await expect(page.getByRole('heading', { name: 'Observability settings', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
+});
+
+test('failed Back navigation preserves a locally selected Activity job URL', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/settings');
+  await page.locator('#main-navigation a[href="/activity"]').click();
+  await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
+  await page.locator('[data-queue-job]').first().click();
+  await expect(page.getByRole('heading', { name: 'Selected job', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/activity\?job=/);
+
+  await page.route('**/activity*', route => {
+    const request = route.request();
+    return request.headers()['hx-history-restore-request'] === 'true'
+      ? route.fulfill({ status: 503 })
+      : serveNavigation(route);
+  });
+  await page.goBack();
+  await expect(page.locator('[data-activity-feedback]')).toContainText('Unable to load Activity history');
+  await expect(page).toHaveURL(/\/activity\?job=/);
+  await expect(page.getByRole('heading', { name: 'Selected job', exact: true })).toBeVisible();
+});
+
+test('sidebar navigation failures retry without reloading and newer selections win', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/projects');
+  await expect(page.locator('#workspace-content > main.workspace-loading')).toHaveCount(0);
+  await page.evaluate(() => { window.navigationSidebar = document.getElementById('workspace-sidebar'); });
+  let fail = true;
+  await page.route('**/settings', route => fail ? route.fulfill({ status: 503 }) : serveNavigation(route));
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(page.locator('[data-navigation-feedback]')).toContainText('previous view is still displayed');
+  await expect(page.locator('#workspace-sidebar')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.locator('.sidebar-navigation-loading')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/projects$/);
+  fail = false;
+  await page.getByRole('button', { name: 'Retry navigation' }).click();
+  await expect(page.getByRole('heading', { name: 'Observability settings', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route('**/containers', async route => { await pending; return serveNavigation(route); });
+  await page.getByRole('link', { name: 'Containers', exact: true }).first().click();
+  try {
+    await expect(page.locator('#workspace-sidebar')).toHaveAttribute('aria-busy', 'true');
+    await page.getByRole('link', { name: 'Activity', exact: true }).click();
+    await expect(page.locator('#workspace-content > main h1')).toHaveText('Activity');
+  } finally {
+    release();
+  }
+  await expect(page.locator('#workspace-content > main h1')).toHaveText('Activity');
+  expect(await page.evaluate(() => document.getElementById('workspace-sidebar') === window.navigationSidebar)).toBe(true);
 });
 
 function serveObservability(route) {
@@ -80,8 +710,40 @@ function serveObservability(route) {
   });
 }
 
+test('replacing a live page stops its refresh listeners and timers', async ({ page }) => {
+  const fastFixture = fixture.replace(/data-live-interval="\d+"/, 'data-live-interval="100"')
+    .replace(/data-refresh-interval="\d+"/g, 'data-refresh-interval="100"');
+  await page.route('**/dashboard/history*', route => route.fulfill({ contentType: 'text/html', body: dashboardHistoryFixture }));
+  await page.route('**/', route => route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': previewCSP }, body: fastFixture }));
+  await page.goto('/');
+  await expect(page.locator('[data-live-page]')).toHaveAttribute('data-live-ready', 'true');
+  const replacement = await page.locator('[data-live-page]').evaluate(element => {
+    const clone = element.cloneNode(true);
+    delete clone.dataset.liveReady;
+    return clone.outerHTML;
+  });
+  await page.route('**/synthetic-live-replacement', route => route.fulfill({ contentType: 'text/html', body: replacement }));
+  await page.evaluate(async () => {
+    window.oldLivePage = document.querySelector('[data-live-page]');
+    window.oldLiveRequests = 0;
+    window.newLiveRequests = 0;
+    const original = window.htmx.ajax;
+    window.htmx.ajax = function(method, url, options) {
+      if (options?.source === window.oldLivePage && !window.oldLivePage.isConnected) window.oldLiveRequests++;
+      if (options?.source?.matches?.('[data-live-page]') && options.source !== window.oldLivePage) window.newLiveRequests++;
+      return original.call(this, method, url, options);
+    };
+    await window.htmx.ajax('GET', '/synthetic-live-replacement', { target: window.oldLivePage, swap: 'outerHTML' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect.poll(() => page.evaluate(() => window.newLiveRequests)).toBeGreaterThan(0);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.oldLiveRequests)).toBe(0);
+});
+
 for (const width of [1440, 900]) {
   test(`timeline hover details stay above charts, series menus and record tabs at ${width}px`, async ({ page }, testInfo) => {
+    test.setTimeout(60_000);
     await page.setViewportSize({ width, height: 1024 });
     await page.route('**/containers/observability**', serveObservability);
     await page.goto('/containers/observability');
@@ -751,6 +1413,12 @@ test('container selection loads only history, preserves chrome, and retries loca
   try {
     await expect(page).toHaveURL(new RegExp(`container=${'b'.repeat(64)}`));
     await expect(page.locator('.observability-main')).toHaveAttribute('data-history-state', 'loading');
+    const loadingMessage = page.locator('.chart .history-panel-message').first();
+    await expect(loadingMessage).toHaveText('Loading history...');
+    expect(await loadingMessage.evaluate(element => getComputedStyle(element, '::before').animationName)).toBe('skeleton-shimmer');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    expect(await loadingMessage.evaluate(element => getComputedStyle(element, '::before').animationName)).toBe('none');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await expect(filters).toHaveAttribute('data-loading-probe', 'preserved');
     await expect(page.getByRole('heading', { name: 'CPU usage', exact: true })).toBeVisible();
     expect(await page.locator('.chart-axis').allTextContents()).toEqual(axes);
@@ -771,6 +1439,7 @@ test('container selection loads only history, preserves chrome, and retries loca
     releaseHistory();
   }
   await expect(page.getByRole('button', { name: 'Retry history', exact: true })).toBeVisible();
+  expect(await page.locator('.chart .history-panel-message').first().evaluate(element => getComputedStyle(element, '::before').display)).toBe('none');
   await expect(page.locator('[data-live-status]')).toHaveAttribute('data-live-state', 'stale');
   await expect(page.getByRole('heading', { name: 'CPU usage', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Retry history', exact: true }).click();
@@ -887,11 +1556,19 @@ test('fresh metadata loading resolves filters without changing the displayed ide
   await expect.poll(() => inventoryRequests).toBe(1);
   const filters = page.locator('.inventory-filter-controls');
   await expect(filters).toHaveAttribute('disabled', '');
+  const inventoryLoading = page.locator('[data-inventory-loading]');
+  await expect(inventoryLoading).toBeVisible();
+  await expect(inventoryLoading).toContainText('Loading containers...');
+  await expect(inventoryLoading.locator('.panel-skeleton')).toBeVisible();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await inventoryLoading.locator('.panel-skeleton').evaluate(element => getComputedStyle(element).animationName)).toBe('none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   const timeline = page.locator('[data-timeline]');
   await expect(timeline).toHaveAttribute('data-container', 'a'.repeat(64));
   await expect(page.getByRole('heading', { name: 'CPU usage', exact: true })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Filtered containers' }).getByRole('link')).toHaveCount(0);
   releaseInventory();
+  await expect(inventoryLoading).toBeHidden();
   await expect(filters).not.toHaveAttribute('disabled', '');
   await expect(page.locator('[data-inventory-status]')).toContainText('Synthetic read-only snapshot');
   await expect(timeline).toHaveAttribute('data-container', 'a'.repeat(64));

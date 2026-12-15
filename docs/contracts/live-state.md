@@ -144,6 +144,20 @@ collection, retention, authentication, other pages or source enablement.
 The local implementation has focused browser evidence; broader validation
 limits are recorded in [verification](../verification.md#granular-observability-loading-live-001-2026-12-04).
 
+#### Loading Presentation Direction (2026-12-15)
+
+The owner requested placeholder skeletons with a shimmer as the loading
+treatment throughout the signed-in interface. Loading, failure and retry
+remain distinguishable, and reduced-motion preferences must be respected.
+The shared initial workspace shell, Observability's granular inventory/history,
+drawer requests, initial Update status/output, Activity selections, foreground
+htmx requests and configuration-comparison initialization now use skeletons.
+Automatic refreshes retain existing data rather than replacing it with
+placeholders, and queued/running actions retain their actual status and
+progress. Skeleton presentation alone does not establish LIVE-014's persistent
+cross-page shell or resolve uncertain image-pull outcomes. The shared navigation
+frame is tracked separately under LIVE-014.
+
 ### LIVE-002: On-Demand Read-Only Runtime Snapshot
 
 On explicit request, show the current Docker container states for each discovered
@@ -1159,9 +1173,11 @@ implementation or history policy is adopted.
 
 **Enforcement:** The authenticated Activity Queue view lists matching active
 jobs and up to 100 recent outcomes, links to individual job details and exposes
-action, status and stack-path filters. Notifications and Queue controls remain
-unimplemented. Aggregate progress is not yet available in Queue. Storage-backed
-and live-Docker verification remain outstanding.
+action, status and stack-path filters in a secondary sidebar. Applying or
+clearing filters and opening a job dynamically updates the main content without
+replacing that sidebar. Queue Update progress is available when supported by
+the retained job data. Notifications and Queue controls remain unimplemented.
+Storage-backed and live-Docker verification remain outstanding.
 
 ### LIVE-014: Dynamic Signed-In Interactions And Navigation
 
@@ -1170,18 +1186,42 @@ dynamically without a full document reload. Preserve accurate state and provide
 visible failure and recovery feedback rather than implying success. Browser
 reloads explicitly requested by the user and navigation to login when a
 session expires remain permitted. This requirement does not change action
-permissions, effects, or confirmation policies.
+permissions, effects, or confirmation policies. Back/Forward transitions that
+change only the URL fragment within the same path and query preserve the current
+workspace view and do not request the workspace again.
 
 **Approval:** On 2026-12-14 the owner selected this app-wide scope, including
 navigation, after reporting the full-page reload on stack activation. The owner
 approved the browser-reload and expired-session login exceptions. LIVE-001's
 JavaScript requirement for signed-in pages remains applicable.
 
+**Persistent sidebar amendment (2026-12-15):** The owner requested that the
+secondary navigation/filter sidebar remain visible across page navigation,
+update its content dynamically with skeleton loading, and use one consistent
+desktop width instead of a wider Overview panel. The owner permitted widening
+the other panels or meeting between the existing sizes. The implementation uses
+a shared 240px desktop width, including Settings, with stacked, scrollable panels
+on compact screens. Observability retains its separate container-selection pane.
+This does not change action effects, data refresh scope or backend collection.
+
 **Enforcement:** Stack activation has a bounded dynamic response; its
 SQLite-backed integration checks passed hosted CI run `49396985424` on
-`5300980`. Existing ordinary page links still reload. This requirement is not
-yet implemented app-wide, and individual dynamic controls do not establish
-application-wide compliance.
+`5300980`. Activity's Queue filters and job selection also update dynamically.
+The signed-in shell now retains its header, main rail and secondary sidebar
+frame when navigating among Overview, Projects, Containers, Observability,
+Activity and Settings. Incoming sidebar content uses skeletons; old main content
+remains until the next shell arrives, followed by its independently loaded
+content. Settings saves and requested discovery scans use dynamic responses
+without changing their permission or scan policies. Navigation failure retains
+the previous view with retry feedback; superseded requests cannot commit a
+different page. Activity history retains main-only restoration and filter values.
+Fragment-only history transitions update the committed URL without a workspace
+fetch. Full-workspace responses also refresh the global read-only safety
+warning; preserving the shell must not leave the pre-save warning displayed.
+Browser evidence and remaining limits are recorded in
+[verification](../verification.md#persistent-sidebar-navigation).
+This bounded implementation does not prove all signed-in interactions compliant
+or establish successful live Update downloads.
 
 ## Dependencies
 
@@ -1220,6 +1260,12 @@ application-wide compliance.
   document reload, including keyboard and touch use. Failed or uncertain
   requests remain visible and do not claim success.
 - Explicit browser reload and expired-session navigation to login remain possible.
+- Navigation across the implemented signed-in pages preserves the document,
+  main rail and secondary sidebar frame. Expanded desktop panels share a width;
+  compact panels stack without horizontal overflow or overlapping the main view.
+- Pending navigation shows sidebar skeletons with reduced-motion support.
+  Failures clear loading and permit retry; back/forward and a newer destination
+  cannot publish an older page or silently substitute another container.
 
 ### Centralized Settings (LIVE-012)
 

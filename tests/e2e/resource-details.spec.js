@@ -24,7 +24,7 @@ test.beforeAll(() => {
       'update-overview-active', 'update-overview-failed', 'update-overview-unknown',
       'update-overview-unavailable', 'update-overview-viewed', 'update-overview-empty', 'update-overview-legacy',
       'update-overview-successor',
-      'manual-update-confirm', 'manual-update-reconfirm', 'activity', 'activity-selected', 'activity-list',
+      'manual-update-confirm', 'manual-update-reconfirm', 'activity', 'activity-selected', 'activity-list', 'workspace-loading',
       'activity-list-unavailable', 'activity-list-failed', 'activity-list-unknown', 'activity-list-unknown-unavailable', 'activity-list-queued',
     ].map(name => [name, readFileSync(join(directory, `${name}.html`), 'utf8')]));
   } finally {
@@ -67,6 +67,148 @@ async function routeInventory(page) {
     route.request().method() === 'GET' ? route.fulfill({ status: 204 }) : route.abort());
   await page.route('**/containers*', route => serve(route));
 }
+
+async function captureLoading(page, testInfo, loading, label) {
+  const viewport = page.viewportSize();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: theme });
+      await loading.scrollIntoViewIfNeeded();
+      await expect(loading.locator('.skeleton-block')).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      if (testInfo.project.name === 'chromium') {
+        await page.screenshot({ path: `test-results/skeleton-${label}-${width}-${theme}.png` });
+      }
+    }
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(loading.locator('.skeleton-block')).toHaveCSS('animation-name', 'none');
+  await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' });
+  await page.setViewportSize(viewport);
+}
+
+test('foreground Activity loads keep skeletons through nested output requests and clear failures', async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
+  let releaseNavigation;
+  let releaseOutput;
+  let failNavigation = true;
+  const navigationPending = new Promise(resolve => { releaseNavigation = resolve; });
+  const outputPending = new Promise(resolve => { releaseOutput = resolve; });
+  await page.route('**/activity*', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname === '/activity/queue') return route.fulfill({ status: 204 });
+    if (request.headers()['hx-request'] === 'true') {
+      await navigationPending;
+      if (failNavigation) return route.fulfill({ status: 503 });
+    }
+    return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+      body: fixtures[url.searchParams.has('job') ? 'activity-selected' : 'activity'] });
+  });
+  await page.route('**/projects/action-output*', async route => {
+    await outputPending;
+    return route.fulfill({ status: 503 });
+  });
+  await page.goto('/activity');
+  await page.getByLabel('Action', { exact: true }).selectOption('update');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  try {
+    const loading = page.locator('#activity-main > [data-request-loading]');
+    await expect(loading).toBeVisible();
+    await expect(page.locator('#queue-list')).toBeVisible();
+    await captureLoading(page, testInfo, loading, 'activity');
+  } finally {
+    releaseNavigation();
+  }
+  await expect(page.locator('[data-activity-feedback]')).toBeVisible();
+  await expect(page.locator('[data-request-loading]')).toHaveCount(0);
+  failNavigation = false;
+  await page.locator('[data-queue-job]').first().click();
+  try {
+    await expect(page.getByRole('heading', { name: 'Selected job' })).toBeVisible();
+    const loading = page.locator('#action-output > [data-initial-loading]');
+    await expect(loading).toBeVisible();
+    await expect(page.locator('[data-request-loading]')).toHaveCount(0);
+    await captureLoading(page, testInfo, loading, 'job-output');
+  } finally {
+    releaseOutput();
+  }
+  await expect(page.locator('[data-action-output-feedback]')).toBeVisible();
+  await expect(page.locator('#action-output .content-loading')).toBeHidden();
+});
+
+test('initial drawer status shows skeletons but background refresh preserves known progress', async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
+  await routeInventory(page);
+  let releaseStatus;
+  let releaseRefresh;
+  const statusPending = new Promise(resolve => { releaseStatus = resolve; });
+  const refreshPending = new Promise(resolve => { releaseRefresh = resolve; });
+  let requests = 0;
+  await page.route('**/projects/update/overview*', async route => {
+    requests++;
+    await (requests === 1 ? statusPending : refreshPending);
+    return route.fulfill({ contentType: 'text/html', body: fixtures['update-overview-active'] });
+  });
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  try {
+    const loading = page.locator('#update-overview > [data-initial-loading]');
+    await expect(loading).toBeVisible();
+    await captureLoading(page, testInfo, loading, 'update-status');
+  } finally {
+    releaseStatus();
+  }
+  await expect(page.locator('#update-overview')).toContainText('48% estimated');
+  const before = requests;
+  try {
+    await expect.poll(() => requests).toBeGreaterThan(before);
+    await expect(page.locator('#update-overview .content-loading')).toHaveCount(0);
+    await expect(page.locator('#update-overview')).toContainText('48% estimated');
+  } finally {
+    releaseRefresh();
+  }
+});
+
+test('workspace loading uses accessible placeholders and retries failures', async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
+  let releaseLoad;
+  const pending = new Promise(resolve => { releaseLoad = resolve; });
+  let loads = 0;
+  await page.route('**/projects*', async route => {
+    if (!new URL(route.request().url()).searchParams.has('_content')) {
+      return serve(route, 'workspace-loading');
+    }
+    if (loads++ === 0) {
+      await pending;
+      return route.fulfill({ status: 503 });
+    }
+    return serve(route, 'projects');
+  });
+  try {
+    await page.goto('/projects');
+    await expect(page.getByRole('status').filter({ hasText: 'Loading Compose projects' })).toBeVisible();
+    for (const [label, width] of [['desktop', 1440], ['compact', 390]]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const theme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: theme });
+        if (testInfo.project.name === 'chromium') await page.screenshot({ path: `test-results/workspace-shell-${label}-${theme}.png` });
+      }
+    }
+    await expect(page.locator('[data-workspace-skeleton]')).toBeVisible();
+    expect(await page.locator('.workspace-loading').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(page.locator('.skeleton-line').first()).toHaveCSS('animation-name', 'none');
+  } finally {
+    releaseLoad();
+  }
+  await expect(page.getByText('Unable to load this page. Check the connection and retry.')).toBeVisible();
+  await expect(page.locator('[data-workspace-skeleton]')).toBeHidden();
+  await expect(page.locator('#workspace-sidebar .content-skeleton')).toBeHidden();
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByRole('heading', { name: 'Compose projects' })).toBeVisible();
+});
 
 test('activation updates drawer and inventory without navigating, and reports failures', async ({ page }, testInfo) => {
   await routeInventory(page);
@@ -134,6 +276,7 @@ test('closing the drawer during activation reports the uncertain result', async 
     page.waitForRequest('**/discovery/activate'),
     page.getByRole('button', { name: 'Activate' }).click(),
   ]);
+  await expect(page.locator('[data-activation-form] [data-request-loading] .skeleton-block')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('#resource-details')).toHaveCount(0);
   await expect(page.locator('[data-resource-details-request]')).toContainText('Activation may have completed');
@@ -198,6 +341,8 @@ test('Overview Update progress opens the exact result and records only a visible
   let state = 'active';
   let opened = 0;
   let failSave = true;
+  let releaseSave;
+  const savePending = new Promise(resolve => { releaseSave = resolve; });
   const cspErrors = [];
   page.on('console', message => { if (/content.security.policy|refused to execute/i.test(message.text())) cspErrors.push(message.text()); });
   await page.route('**/projects/update/overview*', route => route.fulfill({
@@ -206,13 +351,14 @@ test('Overview Update progress opens the exact result and records only a visible
   await page.route('**/projects/action-output*', route => route.fulfill({
     contentType: 'text/html', body: fixtures['action-output-unknown'],
   }));
-  await page.route('**/projects/update/viewed', route => {
+  await page.route('**/projects/update/viewed', async route => {
     const form = new URLSearchParams(route.request().postData());
     expect(form.get('job_id')).toBe('a'.repeat(32));
     expect(form.get('path')).toBe('/projects/media-services');
     expect(form.get('csrf_token')).toBe('synthetic-csrf-token');
     opened++;
     if (failSave) return route.fulfill({ status: 503, body: 'Synthetic view-recording failure' });
+    await savePending;
     state = 'viewed';
     return route.fulfill({ contentType: 'text/html', body: fixtures['update-result-opened'] });
   });
@@ -262,6 +408,11 @@ test('Overview Update progress opens the exact result and records only a visible
   expect(opened).toBe(1);
   failSave = false;
   await page.getByRole('button', { name: 'Retry saving result-open status' }).click();
+  try {
+    await expect(page.locator('#update-result-opened [data-request-loading] .skeleton-block')).toBeVisible();
+  } finally {
+    releaseSave();
+  }
   await expect(page.locator('#update-result-opened')).toContainText('Recovery pauses are unchanged');
   await expect(page.locator('#update-result-opened [role="status"]')).toBeFocused();
   expect(opened).toBe(2);
@@ -378,7 +529,7 @@ test('Queue Update progress follows exact jobs and preserves outcome semantics',
   await expect(waiting).toContainText('Queued');
   await update.focus();
   const [selectedRequest] = await Promise.all([
-    page.waitForRequest(request => request.isNavigationRequest() && new URL(request.url()).searchParams.has('job')),
+    page.waitForRequest(request => request.headers()['hx-request'] === 'true' && new URL(request.url()).searchParams.has('job')),
     update.press('Enter'),
   ]);
   expect(new URL(selectedRequest.url()).searchParams.get('job')).toBe('a'.repeat(32));
@@ -402,16 +553,22 @@ test.describe('Queue progress without JavaScript', () => {
 
 test('synthetic shared queue exposes filters and job details', async ({ page }, testInfo) => {
   let failRefresh = false;
+  let failActivity = false;
   await page.route('**/projects/action-output*', route => serve(route));
   await page.route('**/activity/queue*', route => failRefresh
     ? route.fulfill({ status: 503, body: 'synthetic failure' })
     : route.fulfill({ contentType: 'text/html', body: fixtures['activity-list'] }));
-  await page.route('**/activity*', route => route.fulfill({
-    contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
-    body: fixtures[new URL(route.request().url()).searchParams.has('job') ? 'activity-selected' : 'activity'],
-  }));
+  await page.route('**/activity*', route => {
+    if (failActivity) return route.fulfill({ status: 503 });
+    const query = new URL(route.request().url()).searchParams;
+    let body = fixtures[query.has('job') ? 'activity-selected' : 'activity'];
+    if (query.get('action') === 'update') {
+      body = body.replaceAll('/activity?job=', '/activity?action=update&amp;stack=%2Fprojects%2Fmedia-services&amp;state=running&amp;job=');
+    }
+    return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': csp }, body });
+  });
   await page.goto('/activity');
-  await expect(page.getByRole('heading', { name: 'Queue' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Queue', exact: true })).toBeVisible();
   await expect(page.locator('#queue-list').getByText('Running', { exact: true })).toBeVisible();
   await expect(page.locator('#queue-list').getByText('Succeeded', { exact: true })).toBeVisible();
   const firstJob = page.locator('[data-queue-job]').first();
@@ -422,6 +579,11 @@ test('synthetic shared queue exposes filters and job details', async ({ page }, 
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.locator('.console-main').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect(await page.locator('.activity-sidebar').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    const sidebar = await page.locator('.activity-sidebar').boundingBox();
+    const main = await page.locator('.console-main').boundingBox();
+    if (width === 1440) expect(sidebar.x + sidebar.width).toBeLessThanOrEqual(main.x + 0.5);
+    else expect(sidebar.y + sidebar.height).toBeLessThanOrEqual(main.y + 0.5);
     if (testInfo.project.name === 'chromium') {
       await page.screenshot({ path: `test-results/queue-synthetic-${width}.png` });
     }
@@ -432,31 +594,84 @@ test('synthetic shared queue exposes filters and job details', async ({ page }, 
     await page.screenshot({ path: 'test-results/queue-synthetic-dark-390.png' });
   }
   await page.getByRole('button', { name: 'Switch to light theme' }).click();
+  await page.evaluate(() => {
+    window.activityDocument = document;
+    window.activitySidebar = document.querySelector('.activity-sidebar');
+  });
   await page.getByLabel('Action', { exact: true }).selectOption('update');
   await page.getByLabel('Status', { exact: true }).selectOption('running');
   await page.getByLabel('Stack path').fill('/projects/media-services');
   const [request] = await Promise.all([
-    page.waitForRequest(request => request.url().includes('/activity?') && request.isNavigationRequest()),
-    page.getByRole('button', { name: 'Apply filters' }).click(),
+    page.waitForRequest(request => request.url().includes('/activity?') && request.headers()['hx-request'] === 'true'),
+    testInfo.project.use.hasTouch
+      ? page.getByRole('button', { name: 'Apply filters' }).tap()
+      : page.getByRole('button', { name: 'Apply filters' }).click(),
   ]);
   const query = new URL(request.url()).searchParams;
   expect(query.get('action')).toBe('update');
   expect(query.get('state')).toBe('running');
   expect(query.get('stack')).toBe('/projects/media-services');
+  await expect(page).toHaveURL(/action=update/);
+  expect(await page.evaluate(() => window.activityDocument === document && window.activitySidebar === document.querySelector('.activity-sidebar'))).toBe(true);
   await page.getByRole('link', { name: /Update.*Running.*View job/ }).click();
   await expect(page.getByRole('heading', { name: 'Selected job' })).toBeVisible();
   await expect(page.locator('#action-output')).toContainText('Synthetic completed preview only.');
+  expect(await page.evaluate(() => (localStorage.getItem('htmx-history-cache') || '').includes('Synthetic completed preview only.'))).toBe(false);
+  expect(await page.evaluate(() => window.activityDocument === document && window.activitySidebar === document.querySelector('.activity-sidebar'))).toBe(true);
+  await page.goBack();
+  await expect(page).toHaveURL(/action=update/);
+  await expect(page.getByRole('heading', { name: 'Selected job' })).toHaveCount(0);
+  await expect(page.getByLabel('Stack path')).toHaveValue('/projects/media-services');
+  expect(await page.evaluate(() => (localStorage.getItem('htmx-history-cache') || '').includes('Synthetic completed preview only.'))).toBe(false);
+  await page.goForward();
+  await expect(page.getByRole('heading', { name: 'Selected job' })).toBeVisible();
+  failActivity = true;
+  await page.getByRole('link', { name: 'Clear filters' }).click();
+  await expect(page.locator('[data-activity-feedback]')).toBeVisible();
+  await expect(page.getByLabel('Stack path')).toHaveValue('/projects/media-services');
+  failActivity = false;
+  await page.getByRole('link', { name: 'Clear filters' }).click();
+  await expect(page.getByLabel('Stack path')).toHaveValue('');
+  await expect(page.getByLabel('Action', { exact: true })).toHaveValue('');
+  await expect(page.getByRole('heading', { name: 'Selected job' })).toHaveCount(0);
+  failActivity = true;
+  await page.goBack();
+  await expect(page.locator('[data-activity-feedback]')).toContainText('Unable to load Activity history');
+  failActivity = false;
+  await page.reload();
   failRefresh = true;
   await expect(page.locator('[data-queue-feedback]')).toContainText('may be out of date', { timeout: 10000 });
+});
+
+test('Activity history returns to login when the session expires', async ({ page }) => {
+  await page.route('**/projects/action-output*', route => serve(route));
+  await page.route('**/login', route => route.fulfill({ contentType: 'text/html', body: 'Synthetic login' }));
+  await page.route('**/activity*', route => {
+    if (route.request().headers()['hx-history-restore-request'] === 'true') {
+      return route.fulfill({ status: 401, headers: { 'HX-Redirect': '/login' } });
+    }
+    const selected = new URL(route.request().url()).searchParams.has('job');
+    return route.fulfill({ contentType: 'text/html', body: fixtures[selected ? 'activity-selected' : 'activity'] });
+  });
+  await page.goto('/activity');
+  await page.locator('[data-queue-job]').first().click();
+  await expect(page.getByRole('heading', { name: 'Selected job' })).toBeVisible();
+  await Promise.all([page.waitForURL('**/login'), page.goBack()]);
+  await expect(page.getByText('Synthetic login')).toBeVisible();
 });
 
 test('synthetic Update entry and confirmation', async ({ page }, testInfo) => {
   await routeInventory(page);
   let confirmations = 0;
-  await page.route('**/projects/update/prepare', route => route.fulfill({
-    contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
-    body: fixtures['manual-update-confirm'],
-  }));
+  let releasePreparation;
+  const preparationPending = new Promise(resolve => { releasePreparation = resolve; });
+  await page.route('**/projects/update/prepare', async route => {
+    await preparationPending;
+    return route.fulfill({
+      contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+      body: fixtures['manual-update-confirm'],
+    });
+  });
   await page.route('**/projects/update/confirm', route => {
     confirmations++;
     const form = new URLSearchParams(route.request().postData());
@@ -477,7 +692,15 @@ test('synthetic Update entry and confirmation', async ({ page }, testInfo) => {
     }
   }
   await drawer.getByRole('button', { name: 'Update', exact: true }).click();
+  try {
+    const loading = drawer.locator('#manual-update [data-request-loading]');
+    await expect(loading).toBeVisible();
+    await captureLoading(page, testInfo, loading, 'update-preparation');
+  } finally {
+    releasePreparation();
+  }
   await expect(drawer.locator('#manual-update')).toContainText('Rebuild images');
+  await expect(drawer.locator('[data-request-loading]')).toHaveCount(0);
   await expect(drawer.locator('#manual-update')).toContainText('/projects/media-services');
   await expect(drawer.locator('#manual-update')).toContainText('Stopped services remain stopped');
   for (const width of [1440, 390]) {
@@ -502,21 +725,33 @@ test('synthetic Update entry and confirmation', async ({ page }, testInfo) => {
 test('manual Update reconfirmation loads a read-only diff under the production CSP', async ({ page }, testInfo) => {
   const errors = [];
   let failConfirmation = false;
+  let releaseEditor;
+  let releaseConfirmation;
+  const editorPending = new Promise(resolve => { releaseEditor = resolve; });
+  const confirmationPending = new Promise(resolve => { releaseConfirmation = resolve; });
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => {
     if (/content.security.policy|refused to execute/i.test(message.text())) errors.push(message.text());
   });
   await routeInventory(page);
+  await page.route('**/static/ace-diff.js', async route => {
+    await editorPending;
+    await route.continue();
+  });
   await page.route('**/projects/update/prepare', route => route.fulfill({
     contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
     body: fixtures['manual-update-reconfirm'],
   }));
-  await page.route('**/projects/update/confirm', route => failConfirmation
-    ? route.fulfill({ status: 500, body: 'synthetic failure' })
-    : route.fulfill({
+  await page.route('**/projects/update/confirm', async route => {
+    if (failConfirmation) {
+      await confirmationPending;
+      return route.fulfill({ status: 500, body: 'synthetic failure' });
+    }
+    return route.fulfill({
       contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
       body: fixtures['manual-update-reconfirm'],
-    }));
+    });
+  });
   await page.goto('/projects');
   await page.getByRole('link', { name: 'media-services', exact: true }).click();
   const dialog = page.locator('[data-resource-details]');
@@ -526,7 +761,18 @@ test('manual Update reconfirmation loads a read-only diff under the production C
   await expect(modal).toBeVisible();
   await expect(modal.getByRole('heading', { name: 'Review configuration changes' })).toBeFocused();
   const diff = modal.locator('[data-configuration-diff]');
+  try {
+    await expect(diff.locator('[data-configuration-diff-loading]')).toBeVisible();
+    await expect(diff.locator('.skeleton-block')).toBeVisible();
+    await expect(diff).toHaveAttribute('aria-busy', 'true');
+    await expect(modal.getByRole('button', { name: 'Confirm updated configuration' })).toBeDisabled();
+    await captureLoading(page, testInfo, diff.locator('[data-configuration-diff-loading]'), 'comparison');
+  } finally {
+    releaseEditor();
+  }
   await expect(diff).toHaveAttribute('data-initialized', 'true');
+  await expect(diff.locator('[data-configuration-diff-loading]')).toBeHidden();
+  await expect(diff).toHaveAttribute('aria-busy', 'false');
   await expect(modal.getByRole('button', { name: 'Confirm updated configuration' })).toBeEnabled();
   await expect(diff.locator('.ace_editor')).toHaveCount(2);
   expect(await diff.evaluate(element =>
@@ -574,7 +820,13 @@ test('manual Update reconfirmation loads a read-only diff under the production C
   await expect(diff).toHaveAttribute('data-initialized', 'true');
   failConfirmation = true;
   await modal.getByRole('button', { name: 'Confirm updated configuration' }).click();
+  try {
+    await expect(modal.locator('[data-request-loading] .skeleton-block')).toBeVisible();
+  } finally {
+    releaseConfirmation();
+  }
   await expect(modal.getByRole('alert')).toContainText('Update request failed');
+  await expect(modal.locator('[data-request-loading]')).toHaveCount(0);
   failConfirmation = false;
   await modal.getByRole('button', { name: 'Confirm updated configuration' }).click();
   await expect.poll(() => page.evaluate(() => window.destroyedDiffEditors)).toBe(2);
@@ -590,6 +842,26 @@ test('manual Update reconfirmation loads a read-only diff under the production C
   await dialog.getByRole('link', { name: 'Close details' }).click();
   await expect.poll(() => page.evaluate(() => window.destroyedDiffEditors)).toBe(4);
   expect(errors).toEqual([]);
+});
+
+test('comparison asset failure clears skeletons and leaves confirmation disabled', async ({ page }) => {
+  await routeInventory(page);
+  await page.route('**/static/ace-diff.js', route => route.abort());
+  await page.route('**/projects/update/prepare', route => route.fulfill({
+    contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
+    body: fixtures['manual-update-reconfirm'],
+  }));
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  const drawer = page.locator('[data-resource-details]');
+  await drawer.getByRole('tab', { name: 'Updates' }).click();
+  await drawer.getByRole('button', { name: 'Update', exact: true }).click();
+  const modal = page.getByRole('dialog', { name: 'Review configuration changes' });
+  await expect(modal.locator('[data-configuration-diff-error]')).toContainText('could not be initialized');
+  await expect(modal.locator('[data-configuration-diff-loading]')).toBeHidden();
+  await expect(modal.locator('[data-configuration-diff]')).toHaveAttribute('aria-busy', 'false');
+  await expect(modal.getByRole('button', { name: 'Confirm updated configuration' })).toBeDisabled();
+  await expect(modal.getByRole('button', { name: 'Cancel preparation' })).toBeEnabled();
 });
 
 test('canceling from the comparison modal does not confirm the Update', async ({ page }) => {
@@ -727,11 +999,13 @@ test('queued image checks show shared status, results and explicit failures', as
   await button.click();
   await expect(check).toHaveAttribute('aria-busy', 'true');
   await expect(button).toBeDisabled();
-  await expect(check.getByRole('status')).toHaveText('Checking published images...');
+  await expect(check.locator('[data-image-check-feedback]')).toHaveText('Checking published images...');
+  await expect(check.locator('[data-request-loading] .skeleton-block')).toBeVisible();
   expect(await dialog.boundingBox()).toEqual(drawerBounds);
   await expect.poll(() => typeof release).toBe('function');
   release();
   await expect(check).toContainText('Accepted and queued');
+  await expect(check.locator('[data-request-loading]')).toHaveCount(0);
   await expect(button).toBeDisabled();
   state = 'results';
   await expect(check).toContainText('Published image differs', { timeout: 10_000 });
@@ -1051,6 +1325,10 @@ test('container selection replaces pending requests, reports errors and cannot r
   const second = page.getByRole('link', { name: 'media-services-database-1', exact: true });
   await first.click();
   await expect(page.locator('[data-resource-details-request]')).toContainText('Loading details');
+  await expect(page.locator('[data-resource-request-skeleton]')).toBeVisible();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('[data-resource-request-skeleton]')).toHaveCSS('animation-name', 'none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect.poll(() => typeof release).toBe('function');
   const aborted = page.waitForEvent('requestfailed', request => request.url().includes(firstID));
   await page.evaluate(() => { window.drawerSettled = new Promise(resolve => document.addEventListener('htmx:afterSettle', resolve, { once: true })); });
@@ -1059,6 +1337,8 @@ test('container selection replaces pending requests, reports errors and cannot r
   await page.evaluate(() => window.drawerSettled);
   const dialog = page.getByRole('dialog');
   await expect(dialog).toHaveAccessibleName('media-services-database-1');
+  await expect(page.locator('[data-resource-details-request]')).toBeHidden();
+  await expect(page.locator('[data-request-loading]')).toHaveCount(0);
   await expect(dialog.locator('.resource-details-fallback-heading').first()).toBeHidden();
   const late = new Promise(resolve => { fulfilled = resolve; });
   release();
@@ -1068,6 +1348,8 @@ test('container selection replaces pending requests, reports errors and cannot r
   fail = true;
   await first.click();
   await expect(dialog.getByRole('alert')).toContainText('Details could not be loaded');
+  await expect(page.locator('[data-resource-request-skeleton]')).toBeHidden();
+  await expect(page.locator('[data-request-loading]')).toHaveCount(0);
   await expect(dialog).toHaveAccessibleName('media-services-database-1');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);

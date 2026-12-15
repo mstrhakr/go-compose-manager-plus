@@ -1,3 +1,10 @@
+{{define "loading-skeleton"}}
+<div class="content-loading" data-initial-loading role="status">
+  <span>{{.}}</span>
+  <div class="content-skeleton" aria-hidden="true"><span class="skeleton-line short"></span><span class="skeleton-line"></span><span class="skeleton-block"></span></div>
+</div>
+{{end}}
+
 {{define "metric-panel"}}
 <section class="metric-panel" aria-labelledby="{{.ID}}">
   <div class="section-heading"><h2 id="{{.ID}}">{{.Title}}</h2><span>{{.Status}}</span></div>

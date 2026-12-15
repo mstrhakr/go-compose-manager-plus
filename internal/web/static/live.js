@@ -3,12 +3,17 @@ function initializeLive(root) {
   if (!page || !window.htmx) return;
   if (page.dataset.liveReady) return;
   page.dataset.liveReady = 'true';
+  const lifecycle = new AbortController();
+  const listenerOptions = { signal: lifecycle.signal };
+  let disposed = false;
+  let navigating = false;
 
   const status = page.querySelector('[data-live-status]');
   const toggle = page.querySelector('[data-live-toggle]');
   const historyRetry = page.querySelector('[data-history-retry]');
   const inventory = page.classList.contains('observability-main')
     ? document.getElementById('observability-inventory') : null;
+  const inventoryRoot = inventory ? page.closest('.console-body') : null;
   const targetID = page.classList.contains('dashboard-main')
     ? 'dashboard-live-content'
     : 'observability-live-content';
@@ -79,7 +84,7 @@ function initializeLive(root) {
     }
     const label = page.querySelector('[data-selected-container-label]');
     if (label) label.textContent = selected ? `${selected.dataset.containerLabel} · ` : '';
-    const input = inventory.querySelector('input[name="container"]');
+    const input = inventoryRoot.querySelector('input[name="container"]');
     if (input) input.value = id;
     const refresh = inventory.querySelector('.inventory-refresh-link');
     if (refresh) {
@@ -91,6 +96,7 @@ function initializeLive(root) {
   }
 
   function selectContainer(id, href, push = true) {
+    document.dispatchEvent(new Event('workspace:selection'));
     cancelTimer();
     invalidateRequest();
     syncSelection(id);
@@ -98,13 +104,17 @@ function initializeLive(root) {
     failed = false;
     lastUpdated = undefined;
     showHistoryState('loading');
-    if (href && push) window.history.pushState(null, '', href);
+    if (href && push) {
+      window.history.pushState(null, '', href);
+      document.dispatchEvent(new Event('workspace:url-committed'));
+    }
     renderFollowingStatus();
     refreshRequested = true;
     schedule(0);
   }
 
   function refreshInventory(url, push = false) {
+    document.dispatchEvent(new Event('workspace:selection'));
     cancelTimer();
     invalidateRequest();
     following = true;
@@ -112,7 +122,10 @@ function initializeLive(root) {
     failed = false;
     showHistoryState('loading', 'Waiting for container selection...');
     const requestURL = new URL(url, window.location.href);
-    if (push) window.history.pushState(null, '', requestURL.pathname + requestURL.search);
+    if (push) {
+      window.history.pushState(null, '', requestURL.pathname + requestURL.search);
+      document.dispatchEvent(new Event('workspace:url-committed'));
+    }
     syncSelection(requestURL.searchParams.get('container') || '');
     renderFollowingStatus();
     requestURL.pathname = '/containers/observability/inventory';
@@ -120,6 +133,7 @@ function initializeLive(root) {
     window.htmx.ajax('GET', requestURL.pathname + requestURL.search, {
       source: inventory, target: inventory, swap: 'innerHTML',
     }).catch(error => {
+      if (disposed) return;
       console.error('Unable to refresh container inventory:', error);
       renderStatus('Container list could not be loaded. Retry the container list.', 'stale');
       const retry = inventory.querySelector('[data-inventory-retry]');
@@ -179,7 +193,7 @@ function initializeLive(root) {
 
   function schedule(delay = interval) {
     cancelTimer();
-    if (!following || !visible || inventoryPending) return;
+    if (disposed || navigating || !following || !visible || inventoryPending) return;
     if (inFlight) {
       refreshRequested = true;
       return;
@@ -268,7 +282,7 @@ function initializeLive(root) {
 
   function refresh() {
     cancelTimer();
-    if (!following || !visible || inFlight) return;
+    if (disposed || navigating || !following || !visible || inFlight) return;
     refreshRequested = false;
     const target = currentTarget();
     if (!target) return;
@@ -314,7 +328,7 @@ function initializeLive(root) {
   }
 
   function markFailure(token) {
-    if (token !== generation) return;
+    if (disposed || token !== generation) return;
     failed = true;
     if (page.dataset.historyState) showHistoryState('error');
     const previous = displayTime(lastUpdated);
@@ -333,7 +347,7 @@ function initializeLive(root) {
       return;
     }
     pendingView = captureView(target);
-  });
+  }, listenerOptions);
 
   document.addEventListener('htmx:afterSwap', event => {
     const target = event.detail?.target;
@@ -353,15 +367,16 @@ function initializeLive(root) {
     if (toggle) toggle.disabled = false;
     const selected = target.querySelector('[data-container-id][aria-current="page"]');
     if (inventory) syncSelection(page.dataset.liveContainer || selected?.dataset.containerId || '');
-    if (page.dataset.liveContainer) {
+    if (page.dataset.liveContainer && !navigating) {
       const url = new URL(window.location.href);
       url.searchParams.set('container', page.dataset.liveContainer);
       window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+      document.dispatchEvent(new Event('workspace:url-committed'));
     }
     invalidateRequest();
     refreshRequested = true;
     schedule(0);
-  });
+  }, listenerOptions);
 
   for (const eventName of ['htmx:responseError', 'htmx:sendError', 'htmx:timeout']) {
     document.addEventListener(eventName, event => {
@@ -377,7 +392,7 @@ function initializeLive(root) {
           list.replaceChildren();
           list.hidden = false;
         }
-        const note = requestTarget.querySelector('[data-inventory-status]');
+        const note = inventoryRoot.querySelector('[data-inventory-status]');
         if (note && event.detail?.xhr?.status === 404) {
           following = false;
           cancelTimer();
@@ -396,7 +411,7 @@ function initializeLive(root) {
         }
       }
       if (requestTarget?.id === targetID) markFailure(requestTokens.get(event.detail.xhr) ?? activeGeneration);
-    });
+    }, listenerOptions);
   }
 
   document.addEventListener('observability:timechange', () => {
@@ -405,7 +420,7 @@ function initializeLive(root) {
     cancelTimer();
     invalidateRequest();
     renderFollowingStatus();
-  });
+  }, listenerOptions);
 
   toggle?.addEventListener('click', () => {
     following = !following;
@@ -418,7 +433,7 @@ function initializeLive(root) {
       invalidateRequest();
       renderFollowingStatus();
     }
-  });
+  }, listenerOptions);
 
   document.addEventListener('visibilitychange', () => {
     visible = document.visibilityState === 'visible';
@@ -431,7 +446,7 @@ function initializeLive(root) {
       refreshRequested = true;
       schedule(0);
     }
-  });
+  }, listenerOptions);
 
   if (page.classList.contains('observability-main')) {
     document.addEventListener('htmx:beforeRequest', event => {
@@ -444,14 +459,14 @@ function initializeLive(root) {
       if (retry) retry.hidden = true;
       const list = inventory.querySelector('.observability-container-list');
       if (list) list.hidden = true;
-    });
+    }, listenerOptions);
     inventory?.addEventListener('htmx:beforeSwap', event => {
       if (event.detail?.target?.id === 'observability-inventory') {
         const xhr = event.detail.xhr;
         if (xhr?.status >= 400) event.detail.shouldSwap = false;
       }
-    });
-    inventory?.addEventListener('click', event => {
+    }, listenerOptions);
+    inventoryRoot?.addEventListener('click', event => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target.closest('a');
       if (link?.matches('[data-container-id]')) {
@@ -463,28 +478,48 @@ function initializeLive(root) {
       } else if (event.target.closest('[data-inventory-retry]')) {
         refreshInventory(window.location.href);
       }
-    });
-    inventory?.addEventListener('submit', event => {
+    }, listenerOptions);
+    inventoryRoot?.addEventListener('submit', event => {
       const form = event.target;
-      if (!(form instanceof HTMLFormElement)) return;
+      if (!(form instanceof HTMLFormElement) || !form.closest('#inventory-filters')) return;
       event.preventDefault();
       const url = new URL(form.action, window.location.href);
       url.search = new URLSearchParams(new FormData(form)).toString();
       refreshInventory(url, true);
-    });
+    }, listenerOptions);
     window.addEventListener('popstate', () => {
+      if (window.location.pathname !== '/containers/observability') return;
       if (!inventoryPending && inventoryScope(window.location.href) === currentInventoryScope) {
         const id = new URL(window.location.href).searchParams.get('container') ||
           inventory.querySelector('[data-container-id]')?.dataset.containerId || '';
         selectContainer(id);
       } else refreshInventory(window.location.href);
-    });
+    }, listenerOptions);
     historyRetry?.addEventListener('click', () => {
       if (inventoryPending) refreshInventory(window.location.href);
       else selectContainer(page.dataset.liveContainer || '');
-    });
+    }, listenerOptions);
     if (page.dataset.historyState) showHistoryState('loading');
   }
+
+  page.addEventListener('htmx:beforeCleanupElement', event => {
+    if (event.target !== page) return;
+    disposed = true;
+    cancelTimer();
+    invalidateRequest();
+    if (inventory) window.htmx.trigger(inventory, 'htmx:abort');
+    lifecycle.abort();
+  }, listenerOptions);
+
+  document.addEventListener('workspace:navigating', () => {
+    navigating = true;
+    cancelTimer();
+    invalidateRequest();
+  }, listenerOptions);
+  document.addEventListener('workspace:navigation-finished', () => {
+    navigating = false;
+    if (!disposed && following && visible) schedule(0);
+  }, listenerOptions);
 
   renderFollowingStatus();
   toggle && (toggle.hidden = false);

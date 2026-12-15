@@ -55,8 +55,8 @@
       <form action="/logout" method="post"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button class="text-button" type="submit">Sign out</button></form>
     </div>
   </header>
-  {{if .MutationWarning}}<aside class="mutation-warning" role="alert"><strong>Docker mutations disabled</strong><span>{{.MutationWarning}}</span></aside>{{end}}
-  <div class="console-body{{if .LoadingShell}} workspace-loading-shell{{end}}{{if or (eq .View "settings") (eq .View "activity")}} settings-layout{{else if eq .View "observability"}} inventory-layout observability-layout{{else if ne .View "dashboard"}} inventory-layout{{end}}">
+  <div id="mutation-warning-host">{{if .MutationWarning}}<aside class="mutation-warning" role="alert"><strong>Docker mutations disabled</strong><span>{{.MutationWarning}}</span></aside>{{end}}</div>
+  <div class="console-body{{if .LoadingShell}} workspace-loading-shell{{end}}{{if eq .View "settings"}} settings-layout{{else if eq .View "activity"}} activity-layout{{else if eq .View "observability"}} inventory-layout observability-layout{{else if ne .View "dashboard"}} inventory-layout{{end}}">
     <nav class="console-rail" aria-label="Main navigation" id="main-navigation">
       <a class="rail-item{{if eq .View "dashboard"}} selected{{end}}" href="/" {{if eq .View "dashboard"}}aria-current="page"{{end}} aria-label="Overview" title="Overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h7V3H3v10Zm0 8h7v-5H3v5Zm11 0h7V11h-7v10Zm0-18v5h7V3h-7Z"/></svg><span class="rail-label">Overview</span></a>
       <a class="rail-item{{if eq .View "projects"}} selected{{end}}" href="/projects" {{if eq .View "projects"}}aria-current="page"{{end}} aria-label="Compose projects" title="Compose projects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v10H4zM6 7h12M8 4h8"/></svg><span class="rail-label">Compose projects</span></a>
@@ -67,17 +67,9 @@
       <button class="rail-toggle" type="button" data-rail-toggle aria-controls="main-navigation" aria-expanded="false" aria-label="Expand navigation" title="Expand navigation" hidden><span aria-hidden="true">&#187;</span><span class="rail-label">Collapse navigation</span></button>
       <span class="rail-notice" data-rail-notice role="status" hidden></span>
     </nav>
-    <div id="workspace-content" class="workspace-content" {{if and (eq .View "observability") (not .LoadingShell)}}hx-request='{"timeout":15000}'{{end}} {{if .LoadingShell}}hx-get="{{.InitialLoadURL}}" hx-trigger="load, click from:#workspace-retry" hx-request='{"timeout":30000}' hx-target="this" hx-select="#workspace-content" hx-select-oob="#resource-details-host:innerHTML" hx-swap="outerHTML"{{end}}>
+    <div id="workspace-sidebar" class="workspace-sidebar" aria-busy="{{if .LoadingShell}}true{{else}}false{{end}}">
     {{if .LoadingShell}}
-    <main class="console-main workspace-loading" tabindex="0" aria-busy="false" data-loading-label="Loading {{.Title}}...">
-      <h1>{{.Title}}</h1>
-      <div class="workspace-loading-state" role="status" aria-live="polite" hidden>
-        <span class="workspace-spinner" aria-hidden="true"></span>
-        <span data-workspace-loading-message>Loading {{.Title}}...</span>
-      </div>
-      <button class="quiet-button" type="button" id="workspace-retry" hidden>Retry</button>
-      <p data-javascript-required>JavaScript and application scripts are required to use signed-in pages. Enable them and reload.</p>
-    </main>
+    <aside class="host-sidebar" aria-label="Loading sidebar">{{template "loading-skeleton" "Loading navigation and filters..."}}</aside>
     {{else}}
     {{if eq .View "dashboard"}}
     <aside class="host-sidebar" aria-label="Host panel">
@@ -116,13 +108,39 @@
       </details>
     </aside>
     {{else if eq .View "observability"}}
-    <div id="observability-inventory" class="observability-inventory" hx-request='{"timeout":15000}' hx-sync="#observability-inventory:replace" {{if and (not .InventoryReady) .InventoryURL}}hx-get="{{.InventoryURL}}" hx-trigger="load" hx-target="this" hx-swap="innerHTML"{{end}}>
-      {{template "observability-inventory" .}}
-    </div>
-    {{else if and (ne .View "settings") (ne .View "activity")}}
+    {{template "inventory-filters" .}}
+    {{else if eq .View "activity"}}
+    {{template "activity-sidebar" .Queue}}
+    {{else if eq .View "settings"}}
+    <aside class="host-sidebar" aria-label="Settings navigation">{{template "settings-navigation" .}}</aside>
+    {{else}}
     {{template "inventory-filters" .}}
     {{end}}
-    <main class="console-main{{if eq .View "dashboard"}} dashboard-main{{else if eq .View "observability"}} observability-main{{end}}" tabindex="0" {{if .HistoryLoading}}data-history-state="loading"{{end}} {{if and (eq .View "dashboard") (gt .LiveRefreshInterval 0)}}data-live-page data-live-url="/dashboard/history" data-live-interval="{{.LiveRefreshInterval}}" aria-label="Overview history"{{else if and (eq .View "observability") (gt .LiveRefreshInterval 0)}}data-live-page data-live-url="/containers/observability/history?container={{.SelectedContainer}}" data-live-container="{{.SelectedContainer}}" data-live-interval="{{.LiveRefreshInterval}}" aria-label="Container history"{{end}}>
+    {{end}}
+    </div>
+    <div id="workspace-content" class="workspace-content" data-view="{{.View}}" data-page-title="{{.Title}}" {{if and (eq .View "observability") (not .LoadingShell)}}hx-request='{"timeout":15000}'{{end}} {{if .LoadingShell}}hx-get="{{.InitialLoadURL}}" hx-trigger="load, click from:#workspace-retry" hx-request='{"timeout":30000}' hx-target="this" hx-select="#workspace-content" hx-select-oob="#workspace-sidebar:innerHTML,#resource-details-host:innerHTML,#mutation-warning-host:innerHTML" hx-swap="outerHTML"{{end}}>
+    {{if .LoadingShell}}
+    <main class="console-main workspace-loading" tabindex="0" aria-busy="false" data-loading-label="Loading {{.Title}}...">
+      <h1>{{.Title}}</h1>
+      <div class="workspace-loading-state" role="status" aria-live="polite" hidden>
+        <span data-workspace-loading-message>Loading {{.Title}}...</span>
+        <div class="workspace-skeleton" data-workspace-skeleton aria-hidden="true">
+          <div class="workspace-skeleton-content">
+            <span class="skeleton-line short"></span><span class="skeleton-block"></span>
+            <span class="skeleton-block"></span><span class="skeleton-block"></span>
+          </div>
+        </div>
+      </div>
+      <button class="quiet-button" type="button" id="workspace-retry" hidden>Retry</button>
+      <p data-javascript-required>JavaScript and application scripts are required to use signed-in pages. Enable them and reload.</p>
+    </main>
+    {{else}}
+    {{if eq .View "observability"}}
+    <div id="observability-inventory" class="observability-inventory" hx-request='{"timeout":15000}' hx-sync="#observability-inventory:replace" hx-select=".observability-sidebar" hx-select-oob="#workspace-sidebar:innerHTML" {{if and (not .InventoryReady) .InventoryURL}}hx-get="{{.InventoryURL}}" hx-trigger="load" hx-target="this" hx-swap="innerHTML"{{end}}>
+      {{template "observability-container-list" .}}
+    </div>
+    {{end}}
+    <main {{if eq .View "activity"}}id="activity-main" hx-history="false"{{end}} class="console-main{{if eq .View "dashboard"}} dashboard-main{{else if eq .View "observability"}} observability-main{{end}}" tabindex="0" {{if .HistoryLoading}}data-history-state="loading"{{end}} {{if and (eq .View "dashboard") (gt .LiveRefreshInterval 0)}}data-live-page data-live-url="/dashboard/history" data-live-interval="{{.LiveRefreshInterval}}" aria-label="Overview history"{{else if and (eq .View "observability") (gt .LiveRefreshInterval 0)}}data-live-page data-live-url="/containers/observability/history?container={{.SelectedContainer}}" data-live-container="{{.SelectedContainer}}" data-live-interval="{{.LiveRefreshInterval}}" aria-label="Container history"{{end}}>
       {{if eq .View "dashboard"}}
       <div class="workspace-toolbar">
         <div><h1>System status</h1><p>Local instance / Overview</p></div>
@@ -179,16 +197,22 @@
     </div>
   </div>
   <div id="resource-details-host">{{if .ResourceDetails}}{{template "resource-details" .ResourceDetails}}{{end}}</div>
-  <div class="resource-details-request" data-resource-details-request role="status" hidden><span data-resource-details-message></span><button type="button" data-resource-details-close>Dismiss</button></div>
+  <div class="workspace-navigation-feedback" data-navigation-feedback role="status" hidden><span data-navigation-message></span><button class="quiet-button" type="button" data-navigation-retry hidden>Retry navigation</button></div>
+  <template id="request-loading-template">{{template "loading-skeleton" "Loading requested content..."}}</template>
+  <div class="resource-details-request" data-resource-details-request role="status" hidden><span data-resource-details-message></span><span class="skeleton-block" data-resource-request-skeleton aria-hidden="true" hidden></span><button type="button" data-resource-details-close>Dismiss</button></div>
 </div>
 {{end}}
 {{end}}
 
 {{define "observability-inventory"}}
-{{template "inventory-filters" .}}
+<div id="workspace-sidebar">{{template "inventory-filters" .}}</div>
+{{template "observability-container-list" .}}
+{{end}}
+
+{{define "observability-container-list"}}
 <aside class="host-sidebar observability-sidebar" aria-label="Filtered containers">
   <div class="filter-heading"><h2>Name</h2><span>{{if .HistoryLoading}}Loading{{else}}{{.Filters.Shown}} / {{.Filters.Total}}{{end}}</span></div>
-  <p class="panel-loading" data-inventory-loading role="status" {{if not .HistoryLoading}}hidden{{end}}><span class="workspace-spinner" aria-hidden="true"></span><span>Loading containers...</span></p>
+  <p class="panel-loading inventory-loading" data-inventory-loading role="status" {{if not .HistoryLoading}}hidden{{end}}><span class="panel-skeleton" aria-hidden="true"></span><span>Loading containers...</span></p>
   <button class="quiet-button" type="button" data-inventory-retry hidden>Retry container list</button>
   <nav class="observability-container-list" aria-label="Filtered containers">
     {{range .ObservedContainers}}<a href="{{.Href}}" title="{{.Label}} · {{.ID}} · {{.State}}" data-container-id="{{.ID}}" data-container-label="{{.Label}}" {{if .Current}}aria-current="page"{{end}}><span class="state-dot state-dot-{{if eq .State "running"}}running{{else if or (eq .State "created") (eq .State "exited") (eq .State "dead")}}stopped{{else}}unknown{{end}}" aria-hidden="true"></span><span>{{.Label}}</span></a>{{end}}

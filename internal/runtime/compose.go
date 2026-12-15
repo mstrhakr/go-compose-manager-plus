@@ -152,6 +152,7 @@ func (c *ComposeExecutor) Close() error {
 	if identity, ok := c.identity.(*Client); ok {
 		identity.http.CloseIdleConnections()
 		identity.stream.CloseIdleConnections()
+		identity.pull.CloseIdleConnections()
 	}
 	if c.client == nil {
 		return nil

@@ -238,6 +238,20 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 	base.Filters, base.Projects, _ = filterInventory("projects", nil, []projectView{project}, nil)
 	base.ProjectList = projectInventoryList(base.Projects, base.Filters.Total, base.RuntimeState)
 	save("projects", "page", base)
+	loading := base
+	loading.Title, loading.LoadingShell, loading.InitialLoadURL = "Compose projects", true, "/projects?_content=1"
+	save("workspace-loading", "page", loading)
+	for _, entry := range []struct{ view, title, path string }{
+		{"dashboard", "Overview", "/"},
+		{"containers", "Containers", "/containers"},
+		{"settings", "Settings", "/settings"},
+		{"settings", "Project settings", "/settings/projects"},
+		{"activity", "Activity", "/activity"},
+	} {
+		shell := loading
+		shell.View, shell.Title, shell.InitialLoadURL = entry.view, entry.title, entry.path+"?_content=1"
+		save("navigation-shell-"+strings.ReplaceAll(entry.path, "/", "_"), "page", shell)
+	}
 	inactive := project
 	inactive.Active = false
 	inactiveDetails := stackDetails(inactive, nil, notice)
@@ -267,6 +281,10 @@ func TestSyntheticResourceDetailsPreview(t *testing.T) {
 	checkedStack.Updates = checked
 	save("projects-checked", "page", base)
 	base.View, base.Projects, base.Containers, base.ResourceDetails = "containers", nil, list, nil
+	base.SubviewNav = viewNavigation{Label: "Container views", Tabs: []viewTab{
+		{Label: "Containers", Href: "/containers", Current: true},
+		{Label: "Observability", Href: "/containers/observability"},
+	}}
 	base.Filters, _, _ = filterInventory("containers", nil, nil, containers)
 	save("containers", "page", base)
 	base.ResourceDetails = first

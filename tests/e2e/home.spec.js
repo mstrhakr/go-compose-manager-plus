@@ -252,26 +252,35 @@ test('first login forces password setup before protected dashboard and works on 
     } finally {
       await interactiveContext.close();
     }
+    const saveButton = page.getByRole('button', { name: 'Save observability preferences' });
+    const saveSettings = async submit => {
+      const response = page.waitForResponse(response =>
+        response.request().method() === 'POST' && new URL(response.url()).pathname === '/settings/metrics');
+      await submit();
+      await response;
+      await expect(page.locator('[data-observability-settings]')).not.toHaveClass(/htmx-request/);
+    };
     await page.getByLabel('Metrics/state storage target').fill('10.48576');
     await page.getByLabel('Metrics storage unit').selectOption('MB');
-    await page.getByRole('button', { name: 'Save observability preferences' }).click();
+    await saveSettings(() => saveButton.click());
     await expect(page.getByRole('status').filter({ hasText: 'Observability preferences saved' })).toBeVisible();
     const stats = page.getByRole('group', { name: 'Container stats' });
     await expect(stats.getByRole('radio', { name: 'Off', exact: true })).toBeChecked();
     await expect(page.getByLabel('Metrics/state storage target')).toHaveValue('10.48576');
     await page.getByRole('group', { name: 'Overall collection profile' }).getByRole('radio', { name: 'Custom', exact: true }).press('Space');
-    await page.getByRole('button', { name: 'Save observability preferences' }).click();
+    await saveSettings(() => saveButton.click());
     await expect(page.getByRole('status').filter({ hasText: 'Observability preferences saved' })).toBeVisible();
     await stats.getByRole('radio', { name: 'Medium', exact: true }).press('Space');
-    await page.getByRole('button', { name: 'Save observability preferences' }).click();
+    await expect(stats.getByRole('radio', { name: 'Medium', exact: true })).toBeChecked();
+    await saveSettings(() => saveButton.click());
     await expect(page.locator('.form-error')).toContainText('Configure a Docker socket');
     await stats.getByRole('radio', { name: 'Off', exact: true }).press('Space');
     await page.setViewportSize({ width: 375, height: 812 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.getByLabel('Log storage target').fill('300');
     await page.getByLabel('Log storage unit').selectOption('MB');
-    await page.getByRole('button', { name: 'Save observability preferences' }).focus();
-    await page.keyboard.press('Enter');
+    await saveButton.focus();
+    await saveSettings(() => page.keyboard.press('Enter'));
     await expect(page.getByRole('status').filter({ hasText: 'Observability preferences saved' })).toBeVisible();
     await expect(page.getByLabel('Log storage target')).toHaveValue('300');
     const touchContext = await browser.newContext({ baseURL, viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
@@ -382,16 +391,16 @@ test('first login forces password setup before protected dashboard and works on 
         return {
           header: bounds('.console-header').height,
           rail: bounds('.console-rail').width,
-          sidebar: bounds('.host-sidebar').width,
+          sidebar: bounds('#workspace-sidebar').width,
           chart: bounds('.chart').height,
-          sidebarRight: bounds('.host-sidebar').right,
+          sidebarRight: bounds('#workspace-sidebar').right,
           mainLeft: bounds('.console-main').left,
         };
       });
       expect(layout.header).toBeGreaterThanOrEqual(44);
       expect(layout.header).toBeLessThanOrEqual(45);
       expect(layout.rail).toBe(48);
-      expect(layout.sidebar).toBe(272);
+      expect(layout.sidebar).toBe(240);
       expect(layout.chart).toBe(245);
       expect(layout.mainLeft).toBe(layout.sidebarRight);
       expect(await themedPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

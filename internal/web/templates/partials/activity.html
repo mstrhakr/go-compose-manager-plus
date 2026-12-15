@@ -1,10 +1,12 @@
-{{define "activity-page"}}
-<div class="workspace-toolbar"><div><h1>Activity</h1><p>Shared action queue</p></div></div>
-<nav class="activity-tabs" aria-label="Activity views">
+{{define "activity-sidebar"}}
+<aside class="host-sidebar activity-sidebar" aria-label="Activity navigation and filters">
+<nav class="view-navigation activity-tabs" aria-label="Activity views">
   <span aria-disabled="true">Notifications (not available yet)</span>
-  <a href="/activity" aria-current="page">Queue</a>
+  <a href="/activity" aria-current="page" data-clear-queue-filters hx-get="/activity" hx-target="#activity-main" hx-select="#activity-main" hx-swap="outerHTML" hx-push-url="true" hx-sync="#activity-main:replace">Queue</a>
 </nav>
-<form class="queue-filters" action="/activity" method="get">
+<h2>Queue filters</h2>
+<p data-activity-feedback role="alert" hidden></p>
+<form class="queue-filters" action="/activity" method="get" hx-get="/activity" hx-target="#activity-main" hx-select="#activity-main" hx-swap="outerHTML" hx-push-url="true" hx-sync="#activity-main:replace">
   <div><label for="queue-action">Action</label>
     <select id="queue-action" name="action">
       <option value="">All actions</option>
@@ -26,8 +28,13 @@
     </select></div>
   <div><label for="queue-stack">Stack path</label><input id="queue-stack" type="text" name="stack" value="{{.Filter.Path}}" placeholder="All stacks"></div>
   <button class="quiet-button" type="submit">Apply filters</button>
-  <a href="/activity">Clear filters</a>
+  <a href="/activity" data-clear-queue-filters hx-get="/activity" hx-target="#activity-main" hx-select="#activity-main" hx-swap="outerHTML" hx-push-url="true" hx-sync="#activity-main:replace">Clear filters</a>
 </form>
+</aside>
+{{end}}
+
+{{define "activity-page"}}
+<div class="workspace-toolbar"><div><h1>Activity</h1><p>Shared action queue</p></div></div>
 {{if .Selected}}
 <section class="queue-selected resource-details-card" id="queue-job" aria-labelledby="queue-job-title">
   <h2 id="queue-job-title">Selected job</h2>
@@ -37,7 +44,7 @@
   <p>Job: {{.Selected.ID}}. Refresh this page for the latest job status.</p>
   {{if .OutputHref}}
     <div id="action-output" hx-get="{{.OutputHref}}" hx-trigger="load" hx-target="this" hx-swap="outerHTML" hx-sync="this:drop" aria-busy="true">
-      <p>Loading this job's progress and result.</p><p data-action-output-feedback role="alert" hidden></p>
+      {{template "loading-skeleton" "Loading this job's progress and result."}}<p data-action-output-feedback role="alert" hidden></p>
     </div>
     <noscript><p><a href="{{.OutputHref}}">Open this job's progress and result</a></p></noscript>
   {{else if eq .Selected.Action "check"}}
@@ -71,7 +78,7 @@
 
 {{define "queue-jobs"}}
 {{if .}}<ul class="queue-jobs">{{range .}}{{$job := .}}
-  <li><a href="{{.Href}}" data-queue-job="{{.ID}}"><strong>{{.ActionLabel}}</strong><span>{{.State}}</span><span>{{.Path}}</span><time>{{.Created}}</time><span class="queue-job-link">View job</span>
+  <li><a href="{{.Href}}" data-queue-job="{{.ID}}" hx-get="{{.Href}}" hx-target="#activity-main" hx-select="#activity-main" hx-swap="outerHTML" hx-push-url="true" hx-sync="#activity-main:replace"><strong>{{.ActionLabel}}</strong><span>{{.State}}</span><span>{{.Path}}</span><time>{{.Created}}</time><span class="queue-job-link">View job</span>
     {{with .Progress}}<span class="queue-progress">
       {{if .Unavailable}}Update progress unavailable
       {{else if .Estimate.Determinate}}<span class="queue-progress-value"><progress max="100" value="{{.Estimate.Percent}}" aria-label="Overall Update progress for {{$job.Path}} (job {{$job.ID}})">{{.Estimate.Percent}}%</progress><span>{{.Estimate.Percent}}%{{if .Estimate.Estimated}} estimated{{end}}</span></span>

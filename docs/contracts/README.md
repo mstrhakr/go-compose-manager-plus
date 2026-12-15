@@ -45,6 +45,10 @@ further refinement. See the [verification record](../verification.md).
 The owner approved app-wide dynamic signed-in interactions and navigation under
 [LIVE-014](live-state.md#live-014-dynamic-signed-in-interactions-and-navigation)
 on 2026-12-14. This is not yet implemented app-wide.
+On 2026-12-15 the owner requested a persistent, consistently sized secondary
+sidebar with skeleton loading. The bounded shared shell and dynamic navigation
+among the current signed-in pages are implemented; synthetic browser evidence
+and remaining limits are recorded in [verification](../verification.md#persistent-sidebar-navigation).
 
 The owner also authorized bounded [LIVE-011 replacement numeric history](live-state.md#live-011-numeric-history-across-proven-container-replacements)
 and [granular Observability loading](live-state.md#granular-loading-amendment-2026-12-04)

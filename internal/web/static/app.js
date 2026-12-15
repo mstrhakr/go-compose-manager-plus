@@ -1,3 +1,36 @@
+const requestLoaders = new WeakMap();
+document.addEventListener('htmx:beforeRequest', event => {
+  const { elt, target, xhr } = event.detail;
+  const initialLoaders = [...target?.querySelectorAll(':scope > [data-initial-loading]') || []];
+  for (const loading of initialLoaders) loading.hidden = false;
+  const pending = { initialLoaders };
+  requestLoaders.set(xhr, pending);
+  const automaticResultMarker = elt?.matches('[data-update-result-opened]') &&
+    event.detail.requestConfig?.triggeringEvent?.type !== 'submit';
+  if (!elt?.matches('a, button, form') || automaticResultMarker ||
+      initialLoaders.length) return;
+  let container = elt.matches('form') && !elt.matches('.queue-filters') ? elt : target;
+  if (target?.id === 'resource-details-host') {
+    container = target.querySelector('.resource-details-body');
+  }
+  if (!container) return;
+  const template = document.getElementById('request-loading-template');
+  if (!template) return;
+  const loader = template.content.firstElementChild.cloneNode(true);
+  loader.removeAttribute('data-initial-loading');
+  loader.dataset.requestLoading = '';
+  if (container === elt) container.append(loader);
+  else container.prepend(loader);
+  pending.loader = loader;
+});
+document.addEventListener('htmx:afterRequest', event => {
+  const { xhr } = event.detail;
+  const pending = requestLoaders.get(xhr);
+  pending?.loader?.remove();
+  for (const loading of pending?.initialLoaders || []) loading.hidden = true;
+  requestLoaders.delete(xhr);
+});
+
 document.addEventListener('htmx:beforeRequest', event => {
   const error = document.querySelector('#request-error');
   if (error) {
@@ -6,21 +39,72 @@ document.addEventListener('htmx:beforeRequest', event => {
   }
   if (event.detail.elt?.id === 'workspace-content') {
     const loading = event.detail.elt.querySelector('.workspace-loading');
+    if (!loading) return;
     loading.setAttribute('aria-busy', 'true');
     loading.querySelector('[data-workspace-loading-message]').textContent = loading.dataset.loadingLabel;
-    loading.querySelector('.workspace-spinner').hidden = false;
+    loading.querySelector('[data-workspace-skeleton]').hidden = false;
     loading.querySelector('#workspace-retry').hidden = true;
+    const sidebarLoading = document.querySelector('#workspace-sidebar [data-initial-loading]');
+    if (sidebarLoading) {
+      document.getElementById('workspace-sidebar').setAttribute('aria-busy', 'true');
+      sidebarLoading.querySelector('span').textContent = 'Loading navigation and filters...';
+      sidebarLoading.querySelector('.content-skeleton').hidden = false;
+    }
   }
 });
 
 document.addEventListener('htmx:beforeSwap', event => {
-  if (event.detail.elt?.id !== 'workspace-content') return;
+  if (event.detail.elt?.id !== 'workspace-content' && event.detail.target?.id !== 'activity-main') return;
   const responseURL = new URL(event.detail.xhr.responseURL, location.href);
   if (responseURL.origin === location.origin && (responseURL.pathname === '/login' || responseURL.pathname === '/setup/password')) {
     event.detail.shouldSwap = false;
     window.location.assign(responseURL.href);
   }
 });
+
+document.addEventListener('htmx:beforeRequest', event => {
+  if (event.detail.target?.id !== 'activity-main') return;
+  const feedback = document.querySelector('[data-activity-feedback]');
+  if (feedback) feedback.hidden = true;
+});
+
+document.addEventListener('htmx:afterSwap', event => {
+  if (event.detail.target?.id !== 'activity-main') return;
+  if (event.detail.requestConfig?.elt?.matches('[data-clear-queue-filters]')) {
+    for (const control of document.querySelectorAll('.queue-filters select, .queue-filters input')) control.value = '';
+  }
+  event.detail.target.focus({ preventScroll: true });
+});
+
+document.addEventListener('htmx:historyRestore', () => {
+  const filters = document.querySelector('.queue-filters');
+  if (!filters || location.pathname !== '/activity') return;
+  const query = new URLSearchParams(location.search);
+  for (const control of filters.querySelectorAll('select, input')) control.value = query.get(control.name) || '';
+});
+
+document.addEventListener('htmx:historyCacheMissLoadError', event => {
+  const redirect = event.detail.xhr.getResponseHeader('HX-Redirect');
+  if (redirect === '/login' || redirect === '/setup/password') {
+    window.location.assign(redirect);
+    return;
+  }
+  if (new URL(event.detail.path, location.href).pathname !== '/activity') return;
+  const feedback = document.querySelector('[data-activity-feedback]');
+  if (!feedback) return;
+  feedback.textContent = 'Unable to load Activity history. Reload the page to retry.';
+  feedback.hidden = false;
+});
+
+for (const name of ['htmx:responseError', 'htmx:sendError', 'htmx:timeout']) {
+  document.addEventListener(name, event => {
+    if (event.detail.target?.id !== 'activity-main') return;
+    const feedback = document.querySelector('[data-activity-feedback]');
+    if (!feedback) return;
+    feedback.textContent = 'Unable to update Activity. Check your filters and connection, then try again.';
+    feedback.hidden = false;
+  });
+}
 
 if (window.htmx) {
   const required = document.querySelector('[data-javascript-required]');
@@ -93,18 +177,29 @@ document.addEventListener('htmx:afterSwap', event => {
   }
 });
 
+function showWorkspaceLoadError(loading, unavailable = false) {
+  if (!loading) return;
+  loading.setAttribute('aria-busy', 'false');
+  loading.querySelector('[data-workspace-loading-message]').textContent = unavailable
+    ? 'The requested page or selected resource is unavailable. Check your selection and retry.'
+    : 'Unable to load this page. Check the connection and retry.';
+  loading.querySelector('[data-workspace-skeleton]').hidden = true;
+  loading.querySelector('#workspace-retry').hidden = false;
+  const sidebarLoading = document.querySelector('#workspace-sidebar [data-initial-loading]');
+  if (sidebarLoading) {
+    document.getElementById('workspace-sidebar').setAttribute('aria-busy', 'false');
+    sidebarLoading.querySelector('span').textContent = 'Navigation and filters could not be loaded. Retry this page.';
+    sidebarLoading.querySelector('.content-skeleton').hidden = true;
+  }
+}
 for (const name of ['htmx:responseError', 'htmx:sendError', 'htmx:timeout']) {
   document.addEventListener(name, event => {
-    const loading = event.detail?.target?.querySelector('.workspace-loading');
-    if (!loading) return;
-    loading.setAttribute('aria-busy', 'false');
-    loading.querySelector('[data-workspace-loading-message]').textContent = event.detail.xhr?.status === 404
-      ? 'The requested page or selected resource is unavailable. Check your selection and retry.'
-      : 'Unable to load this page. Check the connection and retry.';
-    loading.querySelector('.workspace-spinner').hidden = true;
-    loading.querySelector('#workspace-retry').hidden = false;
+    showWorkspaceLoadError(event.detail?.target?.querySelector('.workspace-loading'), event.detail.xhr?.status === 404);
   });
 }
+document.addEventListener('workspace:initial-load-interrupted', () => {
+  showWorkspaceLoadError(document.querySelector('#workspace-content .workspace-loading'));
+});
 
 function initializeSettings(root) {
   const observabilityForm = root.querySelector('[data-observability-settings]');

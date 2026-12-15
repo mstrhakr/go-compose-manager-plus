@@ -27,6 +27,7 @@ export default defineConfig({
     env: {
       APP_ADDR: `127.0.0.1:${port}`,
       APP_DATA_DIR: testDataDir,
+      APP_DOCKER_SOCKET: '',
       APP_PUBLIC_URL: baseURL,
       APP_BOOTSTRAP_USERNAME: 'playwright-admin',
       APP_BOOTSTRAP_PASSWORD: 'playwright-temporary-bootstrap-password',

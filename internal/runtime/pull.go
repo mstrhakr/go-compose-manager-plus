@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -54,7 +55,7 @@ func (c *Client) pullImage(ctx context.Context, image, platform string) error {
 	if platform != "" && !pullPlatformPattern.MatchString(platform) {
 		return errors.New("unsupported Docker image platform")
 	}
-	if c.stream == nil {
+	if c.pull == nil {
 		return errors.New("Docker image pull client is not configured")
 	}
 	query := url.Values{"fromImage": {ref.Context().Name()}, "tag": {ref.Identifier()}}
@@ -80,6 +81,10 @@ func (c *Client) pullImage(ctx context.Context, image, platform string) error {
 			outcomeReported = true
 		}
 	}
+	uncertain := func(detail string) error {
+		report(api.Resource{ID: ref.Name(), Text: "Image pull outcome uncertain", Details: detail, Status: api.Warning})
+		return ErrImagePullUncertain
+	}
 	defer func() {
 		if processor != nil {
 			if !success && !outcomeReported {
@@ -88,9 +93,17 @@ func (c *Client) pullImage(ctx context.Context, image, platform string) error {
 			processor.Done("pull image", success)
 		}
 	}()
-	response, err := c.stream.Do(request)
+	response, err := c.pull.Do(request)
 	if err != nil {
-		return ErrImagePullUncertain
+		var timeout net.Error
+		switch {
+		case errors.Is(ctx.Err(), context.Canceled):
+			return uncertain("The request was canceled before Docker returned response headers.")
+		case errors.Is(ctx.Err(), context.DeadlineExceeded), errors.As(err, &timeout) && timeout.Timeout():
+			return uncertain("The request timed out before Docker returned response headers.")
+		default:
+			return uncertain("Communication with Docker failed before response headers were received.")
+		}
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
@@ -107,7 +120,7 @@ func (c *Client) pullImage(ctx context.Context, image, platform string) error {
 	for scanner.Scan() {
 		total += len(scanner.Bytes()) + 1
 		if total > maxPullOutputBytes {
-			return ErrImagePullUncertain
+			return uncertain("Docker's pull output exceeded the total size limit.")
 		}
 		var message struct {
 			ID             string `json:"id"`
@@ -123,7 +136,7 @@ func (c *Client) pullImage(ctx context.Context, image, platform string) error {
 			} `json:"errorDetail"`
 		}
 		if err := json.Unmarshal(scanner.Bytes(), &message); err != nil {
-			return ErrImagePullUncertain
+			return uncertain("A pull progress message could not be decoded; Docker's output may be incomplete.")
 		}
 		if message.Error != "" || message.ErrorDetail != nil && message.ErrorDetail.Message != "" {
 			detail := message.Error
@@ -134,8 +147,7 @@ func (c *Client) pullImage(ctx context.Context, image, platform string) error {
 			return ErrImagePullFailed
 		}
 		if message.ErrorDetail != nil {
-			report(api.Resource{ID: ref.Name(), Text: "Image pull outcome uncertain", Status: api.Warning})
-			return ErrImagePullUncertain
+			return uncertain("Docker returned an error indication without an error message.")
 		}
 		if processor != nil && message.Status != "" {
 			resourceID := message.ID
@@ -167,15 +179,22 @@ func (c *Client) pullImage(ctx context.Context, image, platform string) error {
 		if downloaded {
 			reported, err := name.ParseReference(target)
 			if err != nil || reported.Name() != ref.Name() {
-				report(api.Resource{ID: ref.Name(), Text: "Image pull outcome uncertain", Status: api.Warning})
-				return ErrImagePullUncertain
+				return uncertain("Docker's completion message did not match the requested image.")
 			}
 			completed = true
 		}
 	}
-	if scanner.Err() != nil || ctx.Err() != nil || !completed {
-		report(api.Resource{ID: ref.Name(), Text: "Image pull outcome uncertain", Status: api.Warning})
-		return ErrImagePullUncertain
+	switch {
+	case errors.Is(ctx.Err(), context.Canceled):
+		return uncertain("The request was canceled while reading Docker's pull output.")
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return uncertain("The request deadline expired while reading Docker's pull output.")
+	case ctx.Err() != nil:
+		return uncertain("The request ended while reading Docker's pull output.")
+	case scanner.Err() != nil:
+		return uncertain("Docker's pull output could not be read or a message exceeded the size limit.")
+	case !completed:
+		return uncertain("Docker's pull output ended without a matching completion message.")
 	}
 	success = true
 	report(api.Resource{ID: ref.Name(), Text: "Image ready", Status: api.Done})

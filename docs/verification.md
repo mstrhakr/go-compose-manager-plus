@@ -1,5 +1,262 @@
 # Product Staging Verification
 
+## Navigation Review Follow-up
+
+Date: 2026-12-15. PR #50 review found two navigation races. Workspace
+navigation now aborts active htmx synchronization owners before fetching;
+newer Activity requests or Settings saves cancel a pending workspace fetch.
+An interrupted Settings request is explicitly reported as possibly completed.
+
+Four focused race scenarios passed in Chromium, Firefox, WebKit and mobile
+Chromium. The existing five persistent-navigation scenarios passed in each
+browser project. One combined run passed 15 desktop cases but lost its mobile
+fixture when a concurrent HTTP runner cleared Playwright output; the five
+mobile cases passed in a separate run. The HTTP tests initially failed to start
+because the browser runner held the same port, then all seven passed after it
+finished. Node unit, asset, contract, documentation and link checks passed.
+
+The original PR CI run passed Go on Ubuntu, Windows and both macOS runners,
+but its browser job was canceled at its 20-minute limit after browser
+installation took over 17 minutes. Before cancellation, the first-login test
+also failed on its obsolete 272px sidebar expectation. Locally it reproduced
+and passed after measuring the approved 240px outer sidebar. A complete hosted
+run for the corrected head is still required. Local SQLite-backed Go tests,
+full `make check`, and live Docker verification remain unrun.
+
+The follow-up review of `30974a0` identified interrupted initial loading and
+Observability selection races. The subsequent review also found drawer
+selection could be overwritten by pending navigation. These were reproduced
+and corrected: a failed navigation exposes the retained workspace's retry,
+and newer Activity, Settings, container, inventory or resource-drawer
+interactions cancel pending navigation. Thirty-six focused navigation cases
+passed across Chromium, Firefox, WebKit and mobile Chromium. Hosted CI passed
+on `30974a0`; the follow-up correction requires its own CI run.
+
+A later review found canceled Back/Forward loads could leave the displayed page
+and address bar out of sync. Navigation now restores the last committed URL
+when a history load is canceled or fails, and syncs it after local Activity
+and Observability navigation. The Back-plus-drawer-and-reload regression,
+failed-load retry, preserved local Activity job URL, Observability selection,
+late inventory completion and adjacent Activity/drawer cancellation cases
+passed: 28 tests
+across Chromium, Firefox, WebKit and mobile Chromium.
+
+A later review assessment identified fragment-only Back/Forward as refetching
+the current workspace. LIVE-014 now requires same-path/query fragment changes
+to preserve the view and update the committed URL without another workspace
+request. The focused regression passed in all four browser projects with
+`npm run test:e2e -- --grep "fragment-only Back navigation" --workers=1`.
+
+The follow-up review of `729700c` found that htmx could still process a
+fragment-only Back transition whose history entry came from Activity job
+selection, replacing the shared workspace. The same-path/query handler now
+stops that event before htmx's history listener. A regression confirms the
+selected job and persistent sidebar survive Back without an htmx history
+restore request; it passed in Chromium, Firefox, WebKit and mobile Chromium
+with `npm run test:e2e -- --grep "fragment-only Back after Activity selection"
+--workers=1`. Hosted CI run `49645710641` passed all required checks and the CI
+gate on `729700c`; this review correction requires its own hosted run.
+
+Hosted CI run `49635734189` still failed the first-login settings assertion.
+Its browser artifact showed the final settings view with Stats Off after the
+test selected Medium; the old success-status check could match an earlier save.
+The test now waits for each settings POST and htmx request to settle, verifies
+Medium is selected before submitting, and the Playwright server explicitly
+clears `APP_DOCKER_SOCKET`. The focused first-login test passed against an
+isolated local server with `PLAYWRIGHT_PORT=19837 npx playwright test
+tests/e2e/home.spec.js --project=chromium --workers=1 --grep "first login
+forces password setup"`. A full hosted rerun is still required.
+
+The local `PLAYWRIGHT_PORT=19837 make check` attempt failed during Go race
+tests: the output-store ownership probe was killed, and action/metrics tests
+timed out while SQLite `fsync` calls remained blocked. No Go files changed.
+Separate `npm run test:js`, `make docs`, `make check-docs` and
+`make check-contracts` checks passed. The full local browser suite was not
+reached; the focused browser cases above passed. The latest hosted run must
+validate the remaining checks on the updated head.
+
+## Image Pull Response Timeout
+
+Date: 2026-12-15. On `feat/activity-shell`, based on `94f0c21`, the owner
+selected a two-minute response-header timeout for image pulls only. The pull
+transport is separate from the existing five-second ordinary and streaming
+response-header timeout. There is still no whole-pull HTTP timeout. Uncertain
+pulls continue to block application and are not automatically retried.
+
+Race-enabled runtime tests passed, including an isolated Unix-socket response
+after five seconds, a shortened real response-header timeout and the exact
+two-minute transport configuration. Focused race-enabled Update preparation
+and executor barrier tests passed. Compile-only Go tests, vet, build, asset and
+contract checks, and documentation build/link checks passed. The two-minute
+deadline was not waited out in real time. No live Docker calls, retries, queue
+changes or uncertainty acknowledgements were performed. Local SQLite-backed Go
+tests, live pull verification and full `make check` remain unrun. The earlier
+uncertain pull's cause is still unknown.
+
+## Image Pull Uncertainty Diagnostics
+
+Date: 2026-12-15. The reported Update prepared two images, then the final
+image was uncertain; Compose application was not attempted. The retained
+warning does not distinguish the cause. The Docker streaming transport has a
+five-second response-header timeout, but existing evidence does not establish
+whether that timeout or another condition caused the reported outcome.
+
+On `feat/activity-shell`, based on `7ba9827`, future pull warnings now include
+bounded, fixed diagnostics for pre-header transport failure/timeout,
+cancellation, HTTP status, undecodable or interrupted output, output limits,
+empty error details, mismatched image completion and absent completion.
+The messages do not expose raw transport errors or response contents. They do
+not retroactively identify the previous failure, change timeouts, retry pulls,
+or mark uncertain preparation successful. The existing unknown-outcome and
+no-application barriers remain unchanged.
+
+Focused in-memory runtime, output-template and Update executor tests exercise
+diagnostics, sanitization, cancellation and uncertain preparation barriers.
+An isolated Unix-socket server that withholds response headers also reproduced
+the configured five-second timeout and its new warning; it does not prove that
+the reported live pull followed the same path. Focused tests passed with the
+race detector. Go compile-only, vet and build, asset and contract checks, and
+documentation builds and link checks passed.
+No live Docker calls, job retries, queue changes or uncertainty acknowledgement
+were performed. Local SQLite-backed Go tests, live pull verification and full
+`make check` remain unrun.
+
+## Persistent Sidebar Navigation
+
+Date: 2026-12-15. Scope: the owner's LIVE-014 persistent-sidebar amendment
+on `feat/activity-shell`, based on `ec673fa`. The document, header, main rail
+and secondary sidebar frame remain in place across the current signed-in
+pages. All expanded desktop secondary panels use 240px; compact layouts stack
+and scroll long filters without covering the main content. Settings categories
+now occupy that shared frame rather than a separate nested panel.
+
+Navigation uses skeletons, a bounded request timeout, explicit failure/retry
+feedback and latest-request ownership. Main content retains shell-first loading;
+Observability still loads inventory/history independently. Pending navigation
+pauses old live following, including when inventory finishes during navigation.
+Failed navigation resumes the retained view. Activity back/forward preserves
+its filter values and main-only restoration without caching job output.
+Settings saves/scans update dynamically and refresh the global read-only safety
+warning without changing permission, scan or mutation-gate policy.
+
+Real-template browser screenshots with synthetic data and production CSP were
+opened and compared at desktop, 900px and 390px widths in light/dark themes.
+Geometry checks measure the shared width, retained DOM identity and absence of
+compact overlap/overflow; focused controls remain reachable inside scrolling
+panels. Checks also cover keyboard/touch, reduced motion, retry, superseded
+requests, late initial/inventory responses, session expiry, no-JavaScript output,
+drawer activation and existing history/Update presentation.
+
+The two browser files passed 62 Chromium cases. The other three projects
+reported 178 passes, six existing screenshot/popup skips and two Firefox
+timeouts. Those two cases subsequently passed with one worker. An earlier
+parallel HTTP runner removed the browser runner's trace directory; the affected
+run was repeated with isolated output. No automatic test retries were enabled.
+The multi-surface, two-theme timeline layering check has a 60-second test budget;
+its WebKit runs completed in approximately 33-35 seconds.
+After the final safety-warning refresh change, 44 focused checks passed across
+all four browser projects with one worker, including both timed-out Firefox
+cases, persistent navigation, Settings responses, activation, initial loading
+and Activity history/session expiry.
+
+Node unit checks (19), HTTP checks (7), Go compilation without executing tests,
+vet, build, assets, contract structure and documentation variants passed.
+Full `make check`, SQLite-backed Go tests, live Docker and native non-Linux
+verification remain unrun. Browser fixtures do not establish persisted Settings
+or queue outcomes. The uncertain Update image pull remains unexplained; no
+live retry, queue resume, acknowledgement or Docker mutation was performed.
+This branch remains local, unpushed and unreleased.
+
+## Signed-In Loading Skeleton Pass
+
+Date: 2026-12-15. Scope: LIVE-001 loading presentation on `feat/activity-shell`,
+based on `c10e19b`. A shared escaped template supplies placeholders for initial
+Update status/output, Activity selections and foreground htmx requests. Drawer
+requests and Observability filter metadata have local placeholders; the
+configuration comparison shows placeholders until its editor is ready.
+Request-scoped cleanup removes the originating indicator on completion,
+failure or cancellation without hiding a newly inserted nested loader.
+Automatic polls preserve existing content and action percentages are unchanged.
+
+Real-template browser captures use synthetic data and production CSP, not live
+Docker or queue persistence. Desktop and compact light/dark captures were opened
+and compared with prior states. The comparison's initial overlay covered a
+compact label; a second iteration confines it to the editor frame.
+The resource-details browser suite passed 129 cases across Chromium, Firefox,
+WebKit and mobile Chromium, with three existing non-Chromium popup skips.
+After including explicit result-marker retry requests, 20 focused browser
+checks passed for that retry, live cleanup and Observability loading/failures.
+The Node unit suite (19), HTTP suite (7), embedded assets, contract structure
+and documentation variants passed.
+Compilation without executing Go tests (`go test ./... -run '^$'`), `go vet ./...`
+and whitespace checks passed. Full `make check` remains unrun because the owner
+prohibits local SQLite-backed Go tests.
+
+### Follow-ups At That Stage
+
+- The shared persistent sidebar and dynamic cross-page navigation were still
+  outstanding after this loading-only slice. Subsequent implementation is
+  tracked under LIVE-014; skeletons alone do not satisfy that requirement.
+- The reported final image's uncertain pull outcome remains unexplained. This
+  UI pass neither fixes the pull nor establishes successful Update completion.
+  More-specific pull diagnostics and Update workflow refinement remain pending.
+  No live job retry, queue resume, acknowledgement or Docker mutation was
+  performed.
+- This branch is local, unpushed and unreleased; current development images do
+  not contain these UI changes.
+
+## Granular Observability Skeletons
+
+Date: 2026-12-15. Observability inventory and selected-history loading use
+shimmer placeholders while retaining text, local failure and retry states, and
+reduced-motion support. Twelve synthetic tests passed across Chromium,
+Firefox, WebKit and mobile Chromium, covering loading, failures, retry and
+selection. Desktop and compact light/dark history screenshots were compared
+against the prior indicators. Asset, contract and documentation checks passed.
+At that stage other loading states remained outstanding. This does not verify
+a live Docker connection or cross-page navigation.
+
+## Live View Cleanup
+
+Date: 2026-12-15. As a prerequisite for dynamic page navigation, htmx
+cleanup of an Overview or Observability live view now cancels its refresh
+timer and in-flight work and detaches its document/window listeners. Synthetic
+Chromium, Firefox, WebKit and mobile Chromium tests exercised replacement,
+following and granular container selection. This is not yet cross-page
+navigation implementation or live-Docker verification.
+
+## Initial Workspace Skeletons
+
+Date: 2026-12-15. The initial signed-in workspace shell uses placeholder
+shapes, with an accessible loading message, reduced-motion support and an
+explicit error/retry state. At that stage independent loading indicators in
+granular Observability and other controls were unchanged. Synthetic delayed
+responses passed focused Chromium, Firefox, WebKit and mobile Chromium tests
+for loading, failure, retry and reduced motion. Desktop and compact light/dark
+captures were compared with the pre-change shell. The browser test server
+initializes a fresh SQLite database; fixtures do not verify live backend state.
+
+## Activity Queue Sidebar
+
+Date: 2026-12-15. Scope: LIVE-013/014 Activity Queue presentation and local
+filter/job navigation on `feat/activity-shell`, based on `411372d`. The
+secondary sidebar remains in place when filtering or opening a job. Back and
+forward restore filter values; Activity is excluded from htmx's local history
+cache. Request and history-load failures remain visible. Ordinary navigation
+between application pages, a shared persistent sidebar across those pages and
+the requested app-wide skeleton loading treatment remain outstanding.
+
+Synthetic browser tests use actual templates and production CSP, not live queue
+data. Desktop and compact captures were compared with the prior view and the
+owner's private reference. Focused Chromium, Firefox, WebKit and mobile Chromium
+checks passed for queue output, filters, exact-job navigation, failure feedback
+and server-rendered no-JavaScript output, including session expiry during
+history restoration. `go test ./... -run '^$'`, `make test-js check-assets`,
+`make check-contracts check-docs` and whitespace checks passed. The browser
+test server initializes a fresh SQLite database; fixtures do not verify queue
+persistence or live Docker. Full `make check` was not run because the owner
+prohibits local SQLite-backed Go tests.
+
 ## Browser Regression Follow-up
 
 Date: 2026-12-14. Updated the stale refresh-error assertion to match the

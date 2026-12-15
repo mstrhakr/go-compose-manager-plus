@@ -173,6 +173,13 @@ updated: stopped copies are not started, and a service with mixed running and
 stopped replicas is skipped as a whole. A failed application may leave partial
 changes; the app does not automatically roll them back. Review the reported
 applied and skipped services before taking further action.</p>
+<p>For a pull with an uncertain outcome, the image's progress entry may
+include a diagnostic such as a timeout before Docker responded, an interrupted
+stream or a missing completion message. This does not establish whether the
+image was prepared. Older output and unavailable progress may not include a
+diagnostic; an unknown outcome is not automatically retried. Image pulls allow
+two minutes for Docker to begin responding; this is not a time limit on the
+download itself.</p>
 <p>The stack's <strong>Overview</strong> tab follows its most recently started
 Update, showing overall progress and how many Updates are waiting for that
 stack. A waiting successor does not hide an earlier result. Success, partial
@@ -188,14 +195,37 @@ Updates tab is not marked opened. If saving this status fails, use the displayed
 retry control. Opening an unknown result does not acknowledge the uncertainty
 for recovery, resume a paused queue or remove its Activity history.</p>
 
+## Move between pages
+
+<p>Overview, Projects, Containers, Observability, Activity and Settings update
+without reloading the signed-in page. The navigation rail and secondary sidebar
+frame stay in place; the sidebar's navigation and filters change for the selected
+page. Expanded desktop sidebars share one width. On smaller screens the panels
+stack, and long filter panels scroll independently.</p>
+<p>While a page loads, the sidebar shows placeholders and the previous main view
+remains visible until the new page is ready to start loading its content.
+Back and forward work without a full reload. If navigation fails, the previous
+view remains displayed; choose <strong>Retry navigation</strong>.
+Saving Settings or requesting a discovery scan also updates the page dynamically.
+If you navigate away while a Settings request is still in progress, it may
+already have taken effect; check the settings when prompted to confirm.
+An expired session may return you to sign-in.</p>
+
 ## View the shared queue
 
 <p>Open <strong>Activity &gt; Queue</strong> to see waiting and running actions
-and up to 100 recent outcomes. Filter by action, status, or exact stack path.
-Select a job to view its own status and, when retained and accessible, its
+and up to 100 recent outcomes. Use the Activity sidebar to filter by action,
+status, or exact stack path. Applying or clearing filters and selecting a job
+updates the Queue without reloading the page. Select a job to view its own status and, when retained and accessible, its
 progress and result. Historical check observations are not proof of the current
 image state. Queue status refreshes while the page is open; if refresh fails,
 the displayed status may be out of date.</p>
+<p>Placeholder shapes shimmer while workspaces, detail drawers, Update
+status/output, Activity selections or configuration comparisons load.
+Reduced-motion preferences disable the shimmer. Automatic background refreshes
+keep existing content visible instead of replacing it with placeholders, and
+running actions keep their actual status and progress. If a request fails,
+read the displayed error and use its retry or refresh guidance.</p>
 <p>Each Update has its own overall work percentage when available. Queued or
 not-yet-discovered work is indeterminate; estimated progress is labeled and
 may decrease as more work becomes known. Failed or interrupted jobs retain
