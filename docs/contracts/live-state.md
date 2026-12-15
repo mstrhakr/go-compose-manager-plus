@@ -1163,6 +1163,26 @@ action, status and stack-path filters. Notifications and Queue controls remain
 unimplemented. Aggregate progress is not yet available in Queue. Storage-backed
 and live-Docker verification remain outstanding.
 
+### LIVE-014: Dynamic Signed-In Interactions And Navigation
+
+Signed-in application actions and navigation must update the relevant content
+dynamically without a full document reload. Preserve accurate state and provide
+visible failure and recovery feedback rather than implying success. Browser
+reloads explicitly requested by the user and navigation to login when a
+session expires remain permitted. This requirement does not change action
+permissions, effects, or confirmation policies.
+
+**Approval:** On 2026-12-14 the owner selected this app-wide scope, including
+navigation, after reporting the full-page reload on stack activation. The owner
+approved the browser-reload and expired-session login exceptions. LIVE-001's
+JavaScript requirement for signed-in pages remains applicable.
+
+**Enforcement:** Stack activation has a bounded dynamic response; its
+SQLite-backed integration checks passed hosted CI run `49396985424` on
+`5300980`. Existing ordinary page links still reload. This requirement is not
+yet implemented app-wide, and individual dynamic controls do not establish
+application-wide compliance.
+
 ## Dependencies
 
 - Depends on [AUTH-001 through AUTH-006](authentication.md) for user-bound local-session
@@ -1190,6 +1210,16 @@ and live-Docker verification remain outstanding.
   Desktop/mobile presentation does not grant authority to execute actions.
 
 ## Acceptance Cases
+
+### Dynamic Signed-In Interactions (LIVE-014)
+
+- Activating an eligible discovered stack updates its details and the relevant
+  project inventory without a document navigation; activation remains
+  permission-only under PROJ-003.
+- Signed-in navigation and actions update their relevant content without a
+  document reload, including keyboard and touch use. Failed or uncertain
+  requests remain visible and do not claim success.
+- Explicit browser reload and expired-session navigation to login remain possible.
 
 ### Centralized Settings (LIVE-012)
 

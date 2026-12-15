@@ -90,7 +90,8 @@ does not imply an empty stack. A removed/recreated container may no longer be
 available when selected. Environment values and arbitrary Docker labels are
 not displayed. The existing permission-only <strong>Activate</strong> control
 is in stack details; general Up/Down actions, editing and tags/groups are not
-yet available.</p>
+yet available. Activating an eligible discovered stack updates its details and
+the project list without leaving the page; activation does not start it.</p>
 <p>When retained progress is available, a stack's <strong>Updates</strong> tab
 shows the latest per-resource progress from a manager-run operation. This is
 progress data, not a terminal log. Manual Update submission is also available

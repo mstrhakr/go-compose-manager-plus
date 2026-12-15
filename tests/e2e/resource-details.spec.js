@@ -16,8 +16,8 @@ test.beforeAll(() => {
       env: { ...process.env, CMP_UI_PREVIEW_DIR: directory }, stdio: 'pipe',
     });
     fixtures = Object.fromEntries([
-      'projects', 'projects-selected', 'projects-queued', 'projects-checked', 'containers', 'containers-selected',
-      'stack', 'container-a', 'container-b', 'container-long',
+      'projects', 'projects-selected', 'projects-queued', 'projects-checked', 'projects-inactive', 'projects-activated', 'containers', 'containers-selected',
+      'stack', 'stack-inactive', 'container-a', 'container-b', 'container-long',
       'image-check-initial', 'image-check-queued', 'image-check-failed', 'image-check-results',
       'action-output-active', 'action-output-done',
       'action-output-unknown', 'stack-update-job', 'projects-update-job', 'update-result-opened',
@@ -67,6 +67,131 @@ async function routeInventory(page) {
     route.request().method() === 'GET' ? route.fulfill({ status: 204 }) : route.abort());
   await page.route('**/containers*', route => serve(route));
 }
+
+test('activation updates drawer and inventory without navigating, and reports failures', async ({ page }, testInfo) => {
+  await routeInventory(page);
+  await page.route('**/projects*', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname !== '/projects') return serve(route);
+    return serve(route, url.searchParams.has('details') ? 'stack-inactive' : 'projects-inactive');
+  });
+  let fail = true;
+  await page.route('**/discovery/activate', route => {
+    const form = new URLSearchParams(route.request().postData());
+    expect(form.get('path')).toBe('/projects/media-services');
+    expect(form.get('csrf_token')).toBe('synthetic-csrf-token');
+    expect(form.get('tab')).toBe('configuration');
+    if (fail) return route.fulfill({ status: 422, body: 'Synthetic unavailable project' });
+    return route.fulfill({ contentType: 'text/html', body: fixtures['projects-activated'] });
+  });
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  await page.getByRole('tab', { name: 'Configuration', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: 'media-services', exact: true });
+  if (['chromium', 'mobile-chromium'].includes(testInfo.project.name)) {
+    await page.screenshot({ path: `test-results/activation-${testInfo.project.name}-before.png` });
+  }
+  await page.evaluate(() => { window.activationNavigationSentinel = true; });
+  await drawer.getByRole('button', { name: 'Activate' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(drawer.locator('[data-activation-feedback]')).toContainText('Synthetic unavailable project');
+  await expect(drawer.getByRole('button', { name: 'Activate' })).toBeEnabled();
+  expect(await page.evaluate(() => window.activationNavigationSentinel)).toBe(true);
+  fail = false;
+  if (testInfo.project.name === 'mobile-chromium') await drawer.getByRole('button', { name: 'Activate' }).tap();
+  else await drawer.getByRole('button', { name: 'Activate' }).click();
+  await expect(drawer.locator('[data-activation-notice]')).toContainText('No Compose operation was performed');
+  await expect(drawer.locator('[data-activation-notice]')).toBeFocused();
+  await expect(drawer.getByRole('tab', { name: 'Configuration', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(drawer.getByRole('button', { name: 'Activate' })).toHaveCount(0);
+  await expect(page.getByRole('row').filter({ hasText: 'media-services' })).toContainText('Active');
+  expect(await page.evaluate(() => window.activationNavigationSentinel)).toBe(true);
+  if (['chromium', 'mobile-chromium'].includes(testInfo.project.name)) {
+    await page.screenshot({ path: `test-results/activation-${testInfo.project.name}-after.png` });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.screenshot({ path: `test-results/activation-${testInfo.project.name}-dark.png` });
+  }
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('link', { name: 'media-services', exact: true })).toBeFocused();
+});
+
+test('closing the drawer during activation reports the uncertain result', async ({ page }) => {
+  await routeInventory(page);
+  await page.route('**/projects*', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname !== '/projects') return serve(route);
+    return serve(route, url.searchParams.has('details') ? 'stack-inactive' : 'projects-inactive');
+  });
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route('**/discovery/activate', async route => {
+    await pending;
+    await route.fulfill({ contentType: 'text/html', body: fixtures['projects-activated'] });
+  });
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  await Promise.all([
+    page.waitForRequest('**/discovery/activate'),
+    page.getByRole('button', { name: 'Activate' }).click(),
+  ]);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#resource-details')).toHaveCount(0);
+  await expect(page.locator('[data-resource-details-request]')).toContainText('Activation may have completed');
+  release();
+  await expect(page.locator('#resource-details')).toHaveCount(0);
+});
+
+test('switching tabs during activation keeps the current tab', async ({ page }) => {
+  await routeInventory(page);
+  await page.route('**/projects*', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname !== '/projects') return serve(route);
+    return serve(route, url.searchParams.has('details') ? 'stack-inactive' : 'projects-inactive');
+  });
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route('**/discovery/activate', async route => {
+    await pending;
+    await route.fulfill({ contentType: 'text/html', body: fixtures['projects-activated'] });
+  });
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  await page.getByRole('tab', { name: 'Configuration', exact: true }).click();
+  await Promise.all([
+    page.waitForRequest('**/discovery/activate'),
+    page.getByRole('button', { name: 'Activate' }).click(),
+  ]);
+  await page.getByRole('tab', { name: 'Updates', exact: true }).click();
+  release();
+  await expect(page.locator('[data-activation-notice]')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Updates', exact: true })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('refreshing details during activation reports the uncertain result', async ({ page }) => {
+  await routeInventory(page);
+  await page.route('**/projects*', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname !== '/projects') return serve(route);
+    return serve(route, url.searchParams.has('details') ? 'stack-inactive' : 'projects-inactive');
+  });
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route('**/discovery/activate', async route => {
+    await pending;
+    await route.fulfill({ contentType: 'text/html', body: fixtures['projects-activated'] });
+  });
+  await page.goto('/projects');
+  await page.getByRole('link', { name: 'media-services', exact: true }).click();
+  await Promise.all([
+    page.waitForRequest('**/discovery/activate'),
+    page.getByRole('button', { name: 'Activate' }).click(),
+  ]);
+  const previous = await page.locator('#resource-details').elementHandle();
+  await page.getByRole('link', { name: 'Refresh details', exact: true }).click();
+  await page.waitForFunction(drawer => !drawer.isConnected, previous);
+  await expect(page.locator('[data-resource-details-request]')).toContainText('Activation may have completed');
+  release();
+});
 
 test('Overview Update progress opens the exact result and records only a visible result', async ({ page }, testInfo) => {
   await routeInventory(page);

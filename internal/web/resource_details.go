@@ -33,20 +33,21 @@ type resourceDetailTab struct {
 }
 
 type resourceDetails struct {
-	Key          string
-	Kind         string
-	Title        string
-	Subtitle     string
-	Notice       string
-	Href         string
-	CloseHref    string
-	OutputHref   string
-	OverviewHref string
-	SelectedTab  string
-	Tabs         []resourceDetailTab
-	Activation   *resourceDetailActivation
-	Updates      *imageCheckView
-	ManualUpdate *manualUpdateView
+	Key              string
+	Kind             string
+	Title            string
+	Subtitle         string
+	Notice           string
+	Href             string
+	CloseHref        string
+	OutputHref       string
+	OverviewHref     string
+	SelectedTab      string
+	Tabs             []resourceDetailTab
+	Activation       *resourceDetailActivation
+	ActivationNotice string
+	Updates          *imageCheckView
+	ManualUpdate     *manualUpdateView
 }
 
 type resourceDetailActivation struct {

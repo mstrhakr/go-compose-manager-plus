@@ -5,6 +5,7 @@
   let manualUpdateRestoreFocus = false;
   let overviewRestoreFocus = false;
   let resultRestoreFocus = false;
+  let activationInterrupted = false;
   const narrow = window.matchMedia('(max-width: 620px)');
   const host = () => document.getElementById('resource-details-host');
   const notice = () => document.querySelector('[data-resource-details-request]');
@@ -50,18 +51,23 @@
   function highlight() {
     const key = drawer()?.dataset.resourceKey;
     for (const link of document.querySelectorAll('.resource-detail-link')) {
-      if (key && new URL(link.href).searchParams.get('details') === key) link.setAttribute('aria-current', 'true');
+      if (key && new URL(link.href).searchParams.get('details') === key) {
+        link.setAttribute('aria-current', 'true');
+        if (opener && !opener.isConnected) opener = link;
+      }
       else link.removeAttribute('aria-current');
     }
   }
 
   function close() {
+    const interrupted = Boolean(drawer()?.querySelector('[data-activation-form].htmx-request'));
     host()?.dispatchEvent(new CustomEvent('htmx:abort', { bubbles: true, detail: {} }));
     drawer()?.close();
     drawer()?.remove();
-    report('');
+    report(interrupted ? 'Activation may have completed. Refresh project inventory to confirm its state.' : '', interrupted);
     highlight();
     if (opener?.isConnected) opener.focus({ preventScroll: true });
+    else if (opener) document.querySelector('#workspace-content main')?.focus({ preventScroll: true });
     opener = null;
   }
 
@@ -81,6 +87,8 @@
     dialog.querySelector('.resource-details-tabs').setAttribute('role', 'tablist');
     function select(tab, focus = false) {
       dialog.dataset.selectedTab = tab.dataset.resourceTab;
+      const activationTab = dialog.querySelector('[data-activation-tab]');
+      if (activationTab) activationTab.value = tab.dataset.resourceTab;
       for (const candidate of tabs) {
         const selected = candidate === tab;
         candidate.setAttribute('role', 'tab');
@@ -109,12 +117,17 @@
       });
     }
     select(tabs.find(tab => tab.dataset.resourceTab === dialog.dataset.selectedTab) || tabs[0]);
-    dialog.querySelector('h2').focus({ preventScroll: true });
+    (dialog.querySelector('[data-activation-notice]') || dialog.querySelector('h2')).focus({ preventScroll: true });
     highlight();
   }
 
   document.addEventListener('click', event => {
-    if (event.target instanceof Element && event.target.closest('[data-resource-details-open]') &&
+    if (!(event.target instanceof Element)) return;
+    const link = event.target.closest('[data-resource-details-open]');
+    if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.button === 0) {
+      activationInterrupted ||= Boolean(drawer()?.querySelector('[data-activation-form].htmx-request'));
+    }
+    if (link &&
         (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0)) {
       event.stopPropagation();
     }
@@ -169,6 +182,7 @@
       return;
     }
     if (event.detail.target !== host()) return;
+    activationInterrupted ||= Boolean(drawer()?.querySelector('[data-activation-form].htmx-request'));
     if (!event.detail.elt.closest('[data-resource-details]')) opener = event.detail.elt;
     report('Loading details...');
   });
@@ -198,6 +212,16 @@
         ? active.closest('[data-output-summary]')?.dataset.outputSummary
         : undefined,
     };
+  });
+  document.addEventListener('htmx:oobBeforeSwap', event => {
+    if (event.detail.target !== host()) return;
+    const current = drawer();
+    const replacement = event.detail.fragment.querySelector('[data-resource-details]');
+    if (current?.querySelector('[data-activation-form].htmx-request') &&
+        replacement?.querySelector('[data-activation-notice]') &&
+        current.dataset.resourceKey === replacement.dataset.resourceKey) {
+      replacement.dataset.selectedTab = current.dataset.selectedTab;
+    }
   });
   document.addEventListener('htmx:afterSwap', event => {
     if (event.detail.target?.id === 'update-result-opened') {
@@ -261,7 +285,8 @@
       return;
     }
     if (event.detail.target !== host() && event.target.id !== 'workspace-content') return;
-    report('');
+    report(activationInterrupted ? 'Activation may have completed. Refresh project inventory to confirm its state.' : '', activationInterrupted);
+    activationInterrupted = false;
     initialize();
     recordOpenedResult();
   });
@@ -299,6 +324,15 @@
   });
   for (const name of ['htmx:responseError', 'htmx:sendError', 'htmx:timeout']) {
     document.addEventListener(name, event => {
+      if (event.detail.elt?.matches('[data-activation-form]')) {
+        const feedback = event.detail.elt.querySelector('[data-activation-feedback]');
+        if (feedback) {
+          const reason = event.detail.xhr?.status === 422 ? ` ${event.detail.xhr.responseText.trim()}` : '';
+          feedback.textContent = `Activation could not be confirmed.${reason} Refresh details before retrying.`;
+          feedback.hidden = false;
+        }
+        return;
+      }
       if (event.detail.target?.id === 'update-result-opened') {
         const feedback = event.detail.target.querySelector('[data-update-result-feedback]');
         if (feedback) {
@@ -355,7 +389,10 @@
         return;
       }
       if (event.detail.target !== host()) return;
-      report('Details could not be loaded. Try again or refresh inventory.', true);
+      report(activationInterrupted
+        ? 'Details could not be loaded. Activation may have completed; refresh project inventory to confirm its state.'
+        : 'Details could not be loaded. Try again or refresh inventory.', true);
+      activationInterrupted = false;
     });
   }
   narrow.addEventListener('change', () => {

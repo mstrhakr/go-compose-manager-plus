@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -153,11 +154,32 @@ func (server *authServer) activateProject(w http.ResponseWriter, r *http.Request
 		err = server.discovery.Activate(r.Context(), settings, path)
 	}
 	if err != nil {
+		if r.Header.Get("HX-Request") == "true" {
+			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+			return
+		}
 		server.discoveryMessage(w, r, "discovery_error", err.Error())
 		return
 	}
 	if server.scheduler != nil {
 		server.scheduler.Notify()
+	}
+	if r.Header.Get("HX-Request") == "true" {
+		server.manager.SessionManager().Put(r.Context(), "discovery_notice", "Project activated. No Compose operation was performed.")
+		query := url.Values{"_content": {"1"}, "details": {path}}
+		if previous, parseErr := url.ParseRequestURI(r.FormValue("inventory_context")); parseErr == nil && previous.Path == "/projects" && previous.Host == "" {
+			for _, name := range []string{"q", "sort", "state", "group", "project"} {
+				query[name] = previous.Query()[name]
+			}
+		}
+		switch tab := r.FormValue("tab"); tab {
+		case "overview", "configuration", "updates":
+			query.Set("tab", tab)
+		}
+		request := r.Clone(r.Context())
+		request.URL.RawQuery = query.Encode()
+		server.workspaceContent(w, request, "projects", nil)
+		return
 	}
 	server.discoveryMessage(w, r, "discovery_notice", "Project activated. No Compose operation was performed.")
 }
