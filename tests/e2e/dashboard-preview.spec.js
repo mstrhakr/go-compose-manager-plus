@@ -188,6 +188,26 @@ test('shared sidebar persists through page navigation, loading, history and unif
   expect(errors).toEqual([]);
 });
 
+test('fragment-only Back navigation does not reload the workspace', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/projects', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#workspace-content > main h1')).toHaveText('Compose projects');
+  await page.evaluate(() => {
+    const fetchWorkspace = window.fetch;
+    window.workspaceFetchCount = 0;
+    window.fetch = (...args) => {
+      window.workspaceFetchCount++;
+      return fetchWorkspace(...args);
+    };
+    history.pushState(null, '', '#projects-list-title');
+  });
+  await expect(page).toHaveURL(/\/projects#projects-list-title$/);
+  await page.evaluate(() => history.back());
+  await expect(page).toHaveURL(/\/projects$/);
+  await expect(page.locator('#workspace-content > main h1')).toHaveText('Compose projects');
+  expect(await page.evaluate(() => window.workspaceFetchCount)).toBe(0);
+});
+
 test('inventory finishing during navigation keeps the sidebar skeleton and failed navigation resumes history', async ({ page }) => {
   await page.route('**/*', serveNavigation);
   let releaseInventory;

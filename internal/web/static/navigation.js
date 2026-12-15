@@ -251,6 +251,16 @@
       committedURL = location.href;
       return;
     }
+    const targetURL = new URL(location.href);
+    const previousURL = new URL(committedURL);
+    if (targetURL.pathname === previousURL.pathname && targetURL.search === previousURL.search) {
+      if (pending) {
+        cancelPendingNavigation();
+        if (location.href !== targetURL.href) history.replaceState(history.state, '', targetURL.href);
+      }
+      committedURL = targetURL.href;
+      return;
+    }
     event.stopImmediatePropagation();
     void navigate(location.href, false);
   }, true);

@@ -1186,7 +1186,9 @@ dynamically without a full document reload. Preserve accurate state and provide
 visible failure and recovery feedback rather than implying success. Browser
 reloads explicitly requested by the user and navigation to login when a
 session expires remain permitted. This requirement does not change action
-permissions, effects, or confirmation policies.
+permissions, effects, or confirmation policies. Back/Forward transitions that
+change only the URL fragment within the same path and query preserve the current
+workspace view and do not request the workspace again.
 
 **Approval:** On 2026-12-14 the owner selected this app-wide scope, including
 navigation, after reporting the full-page reload on stack activation. The owner
@@ -1213,8 +1215,9 @@ content. Settings saves and requested discovery scans use dynamic responses
 without changing their permission or scan policies. Navigation failure retains
 the previous view with retry feedback; superseded requests cannot commit a
 different page. Activity history retains main-only restoration and filter values.
-Full-workspace responses also refresh the global read-only safety warning;
-preserving the shell must not leave the pre-save warning displayed.
+Fragment-only history transitions update the committed URL without a workspace
+fetch. Full-workspace responses also refresh the global read-only safety
+warning; preserving the shell must not leave the pre-save warning displayed.
 Browser evidence and remaining limits are recorded in
 [verification](../verification.md#persistent-sidebar-navigation).
 This bounded implementation does not prove all signed-in interactions compliant
