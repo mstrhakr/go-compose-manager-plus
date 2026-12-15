@@ -104,7 +104,10 @@ function initializeLive(root) {
     failed = false;
     lastUpdated = undefined;
     showHistoryState('loading');
-    if (href && push) window.history.pushState(null, '', href);
+    if (href && push) {
+      window.history.pushState(null, '', href);
+      document.dispatchEvent(new Event('workspace:url-committed'));
+    }
     renderFollowingStatus();
     refreshRequested = true;
     schedule(0);
@@ -119,7 +122,10 @@ function initializeLive(root) {
     failed = false;
     showHistoryState('loading', 'Waiting for container selection...');
     const requestURL = new URL(url, window.location.href);
-    if (push) window.history.pushState(null, '', requestURL.pathname + requestURL.search);
+    if (push) {
+      window.history.pushState(null, '', requestURL.pathname + requestURL.search);
+      document.dispatchEvent(new Event('workspace:url-committed'));
+    }
     syncSelection(requestURL.searchParams.get('container') || '');
     renderFollowingStatus();
     requestURL.pathname = '/containers/observability/inventory';
@@ -365,6 +371,7 @@ function initializeLive(root) {
       const url = new URL(window.location.href);
       url.searchParams.set('container', page.dataset.liveContainer);
       window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+      document.dispatchEvent(new Event('workspace:url-committed'));
     }
     invalidateRequest();
     refreshRequested = true;

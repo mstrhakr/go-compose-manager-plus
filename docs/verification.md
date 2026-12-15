@@ -34,9 +34,10 @@ on `30974a0`; the follow-up correction requires its own CI run.
 
 A later review found canceled Back/Forward loads could leave the displayed page
 and address bar out of sync. Navigation now restores the last committed URL
-when a history load is canceled or fails. The Back-plus-drawer-and-reload
-regressions for cancellation and failed-load retry, plus adjacent
-Activity/drawer cancellation cases passed: 16 tests
+when a history load is canceled or fails, and syncs it after local Activity
+and Observability navigation. The Back-plus-drawer-and-reload regression,
+failed-load retry, preserved local Activity job URL, Observability selection,
+and adjacent Activity/drawer cancellation cases passed: 24 tests
 across Chromium, Firefox, WebKit and mobile Chromium.
 
 ## Image Pull Response Timeout

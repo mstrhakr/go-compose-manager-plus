@@ -534,6 +534,27 @@ test('failed history navigation restores the URL and retry commits the destinati
   await expect(page).toHaveURL(/\/settings$/);
 });
 
+test('failed Back navigation preserves a locally selected Activity job URL', async ({ page }) => {
+  await page.route('**/*', serveNavigation);
+  await page.goto('/settings');
+  await page.locator('#main-navigation a[href="/activity"]').click();
+  await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
+  await page.locator('[data-queue-job]').first().click();
+  await expect(page.getByRole('heading', { name: 'Selected job', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/activity\?job=/);
+
+  await page.route('**/activity*', route => {
+    const request = route.request();
+    return request.headers()['hx-history-restore-request'] === 'true'
+      ? route.fulfill({ status: 503 })
+      : serveNavigation(route);
+  });
+  await page.goBack();
+  await expect(page.locator('[data-activity-feedback]')).toContainText('Unable to load Activity history');
+  await expect(page).toHaveURL(/\/activity\?job=/);
+  await expect(page.getByRole('heading', { name: 'Selected job', exact: true })).toBeVisible();
+});
+
 test('sidebar navigation failures retry without reloading and newer selections win', async ({ page }) => {
   await page.route('**/*', serveNavigation);
   await page.goto('/projects');

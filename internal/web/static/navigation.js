@@ -69,6 +69,10 @@
     if (location.href !== committedURL) history.replaceState(history.state, '', committedURL);
   }
 
+  function commitCurrentURL() {
+    committedURL = location.href;
+  }
+
   function showPending() {
     sidebar.classList.add('is-navigating');
     sidebar.setAttribute('aria-busy', 'true');
@@ -275,5 +279,7 @@
     if (event.detail.elt?.matches('[data-shell-form]') && !warningShown) feedback.hidden = true;
   });
   document.addEventListener('workspace:selection', cancelPendingNavigation);
+  document.addEventListener('workspace:url-committed', commitCurrentURL);
+  document.addEventListener('htmx:pushedIntoHistory', commitCurrentURL);
   syncShell();
 })();
