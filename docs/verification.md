@@ -1,5 +1,14 @@
 # Product Staging Verification
 
+## Live View Cleanup
+
+Date: 2026-12-15. As a prerequisite for dynamic page navigation, htmx
+cleanup of an Overview or Observability live view now cancels its refresh
+timer and in-flight work and detaches its document/window listeners. Synthetic
+Chromium, Firefox, WebKit and mobile Chromium tests exercised replacement,
+following and granular container selection. This is not yet cross-page
+navigation implementation or live-Docker verification.
+
 ## Initial Workspace Skeletons
 
 Date: 2026-12-15. The initial signed-in workspace shell uses placeholder

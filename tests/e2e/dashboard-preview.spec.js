@@ -80,6 +80,37 @@ function serveObservability(route) {
   });
 }
 
+test('replacing a live page stops its refresh listeners and timers', async ({ page }) => {
+  const fastFixture = fixture.replace(/data-live-interval="\d+"/, 'data-live-interval="100"')
+    .replace(/data-refresh-interval="\d+"/g, 'data-refresh-interval="100"');
+  await page.route('**/dashboard/history*', route => route.fulfill({ contentType: 'text/html', body: dashboardHistoryFixture }));
+  await page.route('**/', route => route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': previewCSP }, body: fastFixture }));
+  await page.goto('/');
+  await expect(page.locator('[data-live-page]')).toHaveAttribute('data-live-ready', 'true');
+  const replacement = await page.locator('[data-live-page]').evaluate(element => {
+    const clone = element.cloneNode(true);
+    delete clone.dataset.liveReady;
+    return clone.outerHTML;
+  });
+  await page.route('**/synthetic-live-replacement', route => route.fulfill({ contentType: 'text/html', body: replacement }));
+  await page.evaluate(async () => {
+    window.oldLivePage = document.querySelector('[data-live-page]');
+    window.oldLiveRequests = 0;
+    window.newLiveRequests = 0;
+    const original = window.htmx.ajax;
+    window.htmx.ajax = function(method, url, options) {
+      if (options?.source === window.oldLivePage && !window.oldLivePage.isConnected) window.oldLiveRequests++;
+      if (options?.source?.matches?.('[data-live-page]') && options.source !== window.oldLivePage) window.newLiveRequests++;
+      return original.call(this, method, url, options);
+    };
+    await window.htmx.ajax('GET', '/synthetic-live-replacement', { target: window.oldLivePage, swap: 'outerHTML' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect.poll(() => page.evaluate(() => window.newLiveRequests)).toBeGreaterThan(0);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.oldLiveRequests)).toBe(0);
+});
+
 for (const width of [1440, 900]) {
   test(`timeline hover details stay above charts, series menus and record tabs at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 1024 });

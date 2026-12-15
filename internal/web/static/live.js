@@ -3,6 +3,9 @@ function initializeLive(root) {
   if (!page || !window.htmx) return;
   if (page.dataset.liveReady) return;
   page.dataset.liveReady = 'true';
+  const lifecycle = new AbortController();
+  const listenerOptions = { signal: lifecycle.signal };
+  let disposed = false;
 
   const status = page.querySelector('[data-live-status]');
   const toggle = page.querySelector('[data-live-toggle]');
@@ -120,6 +123,7 @@ function initializeLive(root) {
     window.htmx.ajax('GET', requestURL.pathname + requestURL.search, {
       source: inventory, target: inventory, swap: 'innerHTML',
     }).catch(error => {
+      if (disposed) return;
       console.error('Unable to refresh container inventory:', error);
       renderStatus('Container list could not be loaded. Retry the container list.', 'stale');
       const retry = inventory.querySelector('[data-inventory-retry]');
@@ -179,7 +183,7 @@ function initializeLive(root) {
 
   function schedule(delay = interval) {
     cancelTimer();
-    if (!following || !visible || inventoryPending) return;
+    if (disposed || !following || !visible || inventoryPending) return;
     if (inFlight) {
       refreshRequested = true;
       return;
@@ -268,7 +272,7 @@ function initializeLive(root) {
 
   function refresh() {
     cancelTimer();
-    if (!following || !visible || inFlight) return;
+    if (disposed || !following || !visible || inFlight) return;
     refreshRequested = false;
     const target = currentTarget();
     if (!target) return;
@@ -314,7 +318,7 @@ function initializeLive(root) {
   }
 
   function markFailure(token) {
-    if (token !== generation) return;
+    if (disposed || token !== generation) return;
     failed = true;
     if (page.dataset.historyState) showHistoryState('error');
     const previous = displayTime(lastUpdated);
@@ -333,7 +337,7 @@ function initializeLive(root) {
       return;
     }
     pendingView = captureView(target);
-  });
+  }, listenerOptions);
 
   document.addEventListener('htmx:afterSwap', event => {
     const target = event.detail?.target;
@@ -361,7 +365,7 @@ function initializeLive(root) {
     invalidateRequest();
     refreshRequested = true;
     schedule(0);
-  });
+  }, listenerOptions);
 
   for (const eventName of ['htmx:responseError', 'htmx:sendError', 'htmx:timeout']) {
     document.addEventListener(eventName, event => {
@@ -396,7 +400,7 @@ function initializeLive(root) {
         }
       }
       if (requestTarget?.id === targetID) markFailure(requestTokens.get(event.detail.xhr) ?? activeGeneration);
-    });
+    }, listenerOptions);
   }
 
   document.addEventListener('observability:timechange', () => {
@@ -405,7 +409,7 @@ function initializeLive(root) {
     cancelTimer();
     invalidateRequest();
     renderFollowingStatus();
-  });
+  }, listenerOptions);
 
   toggle?.addEventListener('click', () => {
     following = !following;
@@ -418,7 +422,7 @@ function initializeLive(root) {
       invalidateRequest();
       renderFollowingStatus();
     }
-  });
+  }, listenerOptions);
 
   document.addEventListener('visibilitychange', () => {
     visible = document.visibilityState === 'visible';
@@ -431,7 +435,7 @@ function initializeLive(root) {
       refreshRequested = true;
       schedule(0);
     }
-  });
+  }, listenerOptions);
 
   if (page.classList.contains('observability-main')) {
     document.addEventListener('htmx:beforeRequest', event => {
@@ -444,13 +448,13 @@ function initializeLive(root) {
       if (retry) retry.hidden = true;
       const list = inventory.querySelector('.observability-container-list');
       if (list) list.hidden = true;
-    });
+    }, listenerOptions);
     inventory?.addEventListener('htmx:beforeSwap', event => {
       if (event.detail?.target?.id === 'observability-inventory') {
         const xhr = event.detail.xhr;
         if (xhr?.status >= 400) event.detail.shouldSwap = false;
       }
-    });
+    }, listenerOptions);
     inventory?.addEventListener('click', event => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target.closest('a');
@@ -463,7 +467,7 @@ function initializeLive(root) {
       } else if (event.target.closest('[data-inventory-retry]')) {
         refreshInventory(window.location.href);
       }
-    });
+    }, listenerOptions);
     inventory?.addEventListener('submit', event => {
       const form = event.target;
       if (!(form instanceof HTMLFormElement)) return;
@@ -471,20 +475,29 @@ function initializeLive(root) {
       const url = new URL(form.action, window.location.href);
       url.search = new URLSearchParams(new FormData(form)).toString();
       refreshInventory(url, true);
-    });
+    }, listenerOptions);
     window.addEventListener('popstate', () => {
       if (!inventoryPending && inventoryScope(window.location.href) === currentInventoryScope) {
         const id = new URL(window.location.href).searchParams.get('container') ||
           inventory.querySelector('[data-container-id]')?.dataset.containerId || '';
         selectContainer(id);
       } else refreshInventory(window.location.href);
-    });
+    }, listenerOptions);
     historyRetry?.addEventListener('click', () => {
       if (inventoryPending) refreshInventory(window.location.href);
       else selectContainer(page.dataset.liveContainer || '');
-    });
+    }, listenerOptions);
     if (page.dataset.historyState) showHistoryState('loading');
   }
+
+  page.addEventListener('htmx:beforeCleanupElement', event => {
+    if (event.target !== page) return;
+    disposed = true;
+    cancelTimer();
+    invalidateRequest();
+    if (inventory) window.htmx.trigger(inventory, 'htmx:abort');
+    lifecycle.abort();
+  }, listenerOptions);
 
   renderFollowingStatus();
   toggle && (toggle.hidden = false);
